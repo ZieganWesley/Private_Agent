@@ -2613,13 +2613,14 @@ async def _run_agent_cli_session(
                     ):
                         chat_screen.reset_with_banner()
                     continue
-                from .interactive import handle_scroll_command
+                from .interactive import handle_scroll_command, resolve_footer_command
 
-                if handle_scroll_command(
+                _footer_action = resolve_footer_command(user_input)
+                if _footer_action == "scroll" and handle_scroll_command(
                     user_input, chat_screen=chat_screen, session_ui=session_ui
                 ):
                     continue
-                if user_input.lower() in {"/help", "/commands"}:
+                if _footer_action == "help":
                     from .commands.help import print_help
 
                     print_help(
@@ -2705,7 +2706,7 @@ async def _run_agent_cli_session(
                         "queued files or `/context clear` to remove them."
                     )
                     continue
-                if user_input.lower() == "/status":
+                if _footer_action == "status":
                     from .commands.status import print_session_status
 
                     print_session_status(
@@ -2911,7 +2912,7 @@ async def _run_agent_cli_session(
                     )
                     continue
                 _thinking_command = user_input.lower()
-                if _thinking_command in {
+                if _footer_action == "thinking" and _thinking_command in {
                     "/thinking on",
                     "/thinking off",
                     "/think on",
@@ -2937,7 +2938,7 @@ async def _run_agent_cli_session(
                         llm_with_tools = new_llm_with_tools
                     continue
                 _effort_command = user_input.lower()
-                if _effort_command.startswith(("/effort", "/think-effort")):
+                if _footer_action == "effort":
                     parts = _effort_command.split()
                     if len(parts) != 2 or parts[1] not in {"low", "medium", "high"}:
                         session_ui.print(
@@ -3024,7 +3025,7 @@ async def _run_agent_cli_session(
                         f"({len(context_summary)} chars); {len(chat_history)} message(s) kept verbatim."
                     )
                     continue
-                if user_input.lower() == "exit":
+                if _footer_action == "exit":
                     if non_interactive:
                         if output == "json":
                             sys.stdout.write(
@@ -3051,7 +3052,7 @@ async def _run_agent_cli_session(
                         chat_screen.stop()
                     _print_session_statistics()
                     return
-                if user_input.lower() == "switch":
+                if _footer_action == "switch":
                     session_ui.print(
                         "[info][Info] Returning to model selection...[/info]"
                     )

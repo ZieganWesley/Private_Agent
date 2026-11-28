@@ -6,7 +6,13 @@ import io
 
 from rich.console import Console
 
-from agent.interactive import SESSION_COMMANDS, SLASH_COMMANDS, format_help
+from agent import runtime
+from agent.interactive import (
+    SESSION_COMMANDS,
+    SLASH_COMMANDS,
+    format_help,
+    resolve_footer_command,
+)
 from ui.startup import (
     COMMAND_FOOTER,
     advertised_commands,
@@ -169,15 +175,41 @@ def test_runtime_info_panel_keeps_values_literal():
     assert "0 · —" in rendered
 
 
-def test_every_advertised_command_has_a_handler():
+def test_every_advertised_command_has_a_live_session_dispatch():
+    import inspect
+
     advertised = advertised_commands()
     handlers = {**SLASH_COMMANDS, **SESSION_COMMANDS}
     help_text = format_help()
+    session_source = inspect.getsource(runtime._run_agent_cli_session)
 
     assert advertised
     for command in advertised:
-        assert command in handlers, f"{command} has no handler"
+        action = resolve_footer_command(command)
+        assert action is not None, f"{command} has no session action"
+        assert command in handlers, f"{command} has no handler registry entry"
         assert command in help_text, f"{command} is missing from /help"
+        # The resolver alone is not enough: the session loop must contain the
+        # branch that consumes this action.
+        assert f'_footer_action == "{action}"' in session_source, (
+            f"{command} resolves to {action!r}, but the session loop has no "
+            "dispatch branch for it"
+        )
+
+
+def test_removed_footer_commands_are_no_longer_advertised():
+    removed = {"/mode", "/net", "/up", "/down"}
+    advertised = set(advertised_commands())
+
+    assert removed.isdisjoint(advertised)
+    for command in removed:
+        assert command not in COMMAND_FOOTER
+    # /up and /down remain supported scroll commands in /help; /mode and /net
+    # were removed from both the footer and the command inventory.
+    assert "/mode" not in format_help()
+    assert "/net" not in format_help()
+    assert resolve_footer_command("/mode") is None
+    assert resolve_footer_command("/net") is None
 
 
 def test_capability_icons_uses_unknown_and_no_states():
