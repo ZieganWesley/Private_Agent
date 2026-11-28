@@ -232,6 +232,49 @@ def test_chat_screen_commits_streamed_assistant_once():
     assert len(screen.history) == 2
 
 
+def test_chat_screen_finalize_renders_when_stream_had_no_visible_text():
+    console = Console(file=StringIO(), width=100, height=30, no_color=True)
+    screen = ChatScreenUI(console)
+
+    screen.begin_assistant_stream("local-model")
+    screen.commit_assistant_stream()
+    screen.finalize_assistant("recovered final answer")
+
+    assert len(screen.history) == 1
+    assert "recovered final answer" in _render(screen.render())
+
+
+def test_chat_screen_finalize_upgrades_a_partial_stream_in_place():
+    console = Console(file=StringIO(), width=100, height=30, no_color=True)
+    screen = ChatScreenUI(console)
+
+    screen.begin_assistant_stream("local-model")
+    screen.set_streaming_text("partial")
+    screen.commit_assistant_stream()
+    screen.finalize_assistant("partial final answer")
+
+    assert len(screen.history) == 1
+    assert screen._last_assistant_text == "partial final answer"
+    rendered = _render(screen.render())
+    assert rendered.count("AI:") == 1
+    assert "partial final answer" in rendered
+
+
+def test_chat_screen_finalize_does_not_overwrite_later_tool_output():
+    console = Console(file=StringIO(), width=100, height=30, no_color=True)
+    screen = ChatScreenUI(console)
+
+    screen.begin_assistant_stream("local-model")
+    screen.set_streaming_text("partial")
+    screen.commit_assistant_stream()
+    screen.append(Text("tool output"))
+    screen.finalize_assistant("partial final answer")
+
+    assert len(screen.history) == 3
+    assert "tool output" in _render(screen.render())
+    assert "partial final answer" in _render(screen.render())
+
+
 def test_chat_screen_processing_toggles_the_ribbon():
     console = Console(file=StringIO(), width=100, height=30, no_color=True)
     screen = ChatScreenUI(console)

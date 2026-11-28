@@ -2260,16 +2260,21 @@ async def _store_turn_output(
     )
     if not isinstance(response, AIMessageChunk):
         chat_transcript.add_message("assistant", full_output_content, echo=False)
-        # One render of the whole reply: slicing it into 120-character chunks
-        # rendered every slice as its own Markdown document, which broke tables
-        # and code fences that straddled a boundary.
-        if full_output_content:
-            if chat_screen is not None:
-                if not getattr(chat_screen, "streamed_assistant", False):
-                    chat_screen.add_assistant(full_output_content)
-            else:
-                chat_transcript.stream_chunk("assistant", full_output_content)
-                chat_transcript.stream_chunk("assistant", "\n", markdown=False)
+    # One render of the whole reply: slicing it into 120-character chunks
+    # rendered every slice as its own Markdown document, which broke tables
+    # and code fences that straddled a boundary. A streamed response may have
+    # produced no visible text, so always hand the final content to the screen
+    # and let it decide whether the stream already covers it.
+    if full_output_content:
+        if chat_screen is not None:
+            finalize = getattr(chat_screen, "finalize_assistant", None)
+            if finalize is not None:
+                finalize(full_output_content)
+            elif not getattr(chat_screen, "streamed_assistant", False):
+                chat_screen.add_assistant(full_output_content)
+        elif not isinstance(response, AIMessageChunk):
+            chat_transcript.stream_chunk("assistant", full_output_content)
+            chat_transcript.stream_chunk("assistant", "\n", markdown=False)
     elif not full_output_content and not getattr(response, "tool_calls", None):
         session_ui.print_markup(
             "[warning]The model returned no visible response text.[/warning]"
