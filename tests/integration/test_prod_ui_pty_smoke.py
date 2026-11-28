@@ -6,7 +6,8 @@ import re
 import sys
 
 import pytest
-from pty_cli import ansi_screen, plain_text, run_cli_in_pty
+from pty_cli import PROMPT_MARKER, ansi_screen, plain_text, run_cli_in_pty
+from rich.cells import cell_len
 
 pytestmark = pytest.mark.skipif(
     sys.platform == "win32", reason="PTY tests require a POSIX terminal"
@@ -33,3 +34,23 @@ def test_prod_ui_pty_smoke_captures_ready_header_user_prompt_and_input_pane(
     assert "[Context & Caps]" in screen, screen
     assert "Caps:" in screen, screen
     assert str(tmp_path / "workspace") in _unwrapped(screen), screen
+
+
+def test_prod_ui_pty_refreshes_the_chat_layout_after_a_resize(tmp_path):
+    raw, _ = run_cli_in_pty(
+        tmp_path,
+        width=100,
+        replies=((PROMPT_MARKER, b"exit\r"),),
+        extra_env={"PA_REAL_PROMPT": "1"},
+        resize=(34, 160),
+        resize_delay=0.5,
+        reply_delay=0.5,
+        emulate_cpr=True,
+    )
+    screen = ansi_screen(raw)
+    ribbon = [line for line in screen.splitlines() if "Live Status Ribbon" in line]
+
+    assert ribbon, screen
+    assert len(ribbon) == 1, screen
+    assert cell_len(ribbon[0]) == 160, screen
+    assert "[Context & Caps]" in screen, screen
