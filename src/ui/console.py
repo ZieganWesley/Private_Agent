@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from typing import Any
 
 from rich.console import Console
@@ -33,19 +34,24 @@ class ThemedConsole(Console):
         from .status_bar import get_active_footer
 
         screen = active_chat_screen()
-        if screen is not None:
-            screen.pause_live()
         footer = get_active_footer(self)
         footer_started = footer is not None and getattr(footer, "started", False)
-        if footer_started:
-            footer.stop()
-        try:
-            return super().input(*args, **kwargs)
-        finally:
+        with screen.console_prompt() if screen is not None else nullcontext():
             if footer_started:
-                footer.start()
-            if screen is not None:
-                screen.resume_live()
+                footer.stop()
+            try:
+                answer = super().input(*args, **kwargs)
+            finally:
+                if footer_started:
+                    footer.start()
+        if screen is not None and args and isinstance(args[0], str):
+            # The question was printed on the real terminal while the
+            # alternate screen was paused.  Keep it in the transcript so the
+            # answer's context does not vanish when the screen resumes.
+            from .chat_screen import _console_arg_to_renderable
+
+            screen.append(_console_arg_to_renderable(args[0], kwargs))
+        return answer
 
     def _print_level(self, level: str, *args: Any, **kwargs: Any) -> None:
         symbol = MESSAGE_SYMBOLS.get(level, "")

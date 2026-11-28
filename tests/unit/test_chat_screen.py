@@ -220,7 +220,10 @@ def test_chat_screen_commits_streamed_assistant_once():
     console = Console(file=StringIO(), width=100, height=30, no_color=True)
     screen = ChatScreenUI(console)
 
+    assert not hasattr(screen, "_streaming_text")
     screen.begin_assistant_stream("local-model")
+    assert screen.transcript.streaming is not None
+    assert screen.transcript.streaming.content == ""
     screen.set_streaming_text("streamed reply")
     screen.commit_assistant_stream()
 
@@ -230,6 +233,20 @@ def test_chat_screen_commits_streamed_assistant_once():
     screen.add_user("next request")
     assert not screen.streamed_assistant
     assert len(screen.history) == 2
+
+
+def test_chat_screen_commit_reads_streaming_text_from_transcript_model():
+    console = Console(file=StringIO(), width=100, height=30, no_color=True)
+    screen = ChatScreenUI(console)
+
+    screen.begin_assistant_stream("local-model")
+    screen.transcript.replace_streaming(Text("draft"), content="transcript-owned reply")
+    screen.commit_assistant_stream()
+
+    assert screen.streamed_assistant
+    assert len(screen.history) == 1
+    assert "transcript-owned reply" in _render(screen.render())
+    assert screen.transcript.streaming is None
 
 
 def test_chat_screen_streaming_writes_through_transcript_model(monkeypatch):

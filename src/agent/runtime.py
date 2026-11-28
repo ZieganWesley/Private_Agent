@@ -113,7 +113,7 @@ from .context_engine import plan_turn_compaction
 from .console import console
 from .commands import mission_runtime as _mission_runtime
 from .commands.mission_runtime import mission_slash_command as _mission_slash_command
-from .steering_session import begin_steering_turn
+from .steering_session import begin_steering_turn, start_steering_channel
 from .lazy_imports import install_lazy_globals
 from .memory_context import (
     _build_learned_context,
@@ -2308,6 +2308,23 @@ async def _store_turn_output(
     return full_output_content
 
 
+def _run_doctor_command(*, session_ui: Any, non_interactive: bool) -> None:
+    """Run doctor diagnostics on the real terminal while the screen is active."""
+    from diagnostics.doctor import doctor_interactive
+    from ui.chat_screen import active_chat_screen
+
+    screen = active_chat_screen()
+    with screen.console_prompt() if screen is not None else contextlib.nullcontext():
+        if not non_interactive:
+            session_ui._footer.stop()
+        try:
+            doctor_interactive()
+        finally:
+            if not non_interactive:
+                session_ui._footer.start()
+                session_ui._footer.update(session_ui._current_state())
+
+
 async def _run_agent_cli_session(
     *,
     verbose_startup: bool = False,
@@ -2525,6 +2542,7 @@ async def _run_agent_cli_session(
         )
         _local_model_has_answered = False
         _pending_user_input = None
+        _steering_channel = None
         try:
             while True:
                 try:
@@ -2535,6 +2553,11 @@ async def _run_agent_cli_session(
                         user_input = (prompt or "").strip() or "exit"
                         prompt = None
                     else:
+                        # A pre-turn failure can leave the previous turn's
+                        # steering reader alive.  Stop it before the screen
+                        # takes stdin back, or it consumes the next prompt.
+                        if _steering_channel is not None:
+                            _steering_channel.stop()
                         session_ui._footer.stop()
                         if SHOW_TURN_DIVIDER and chat_screen is None:
                             session_ui.console.rule(style="dim")
@@ -2637,16 +2660,9 @@ async def _run_agent_cli_session(
                     continue
                 user_input = _mission_input
                 if user_input.lower() == "/doctor":
-                    from diagnostics.doctor import doctor_interactive
-
-                    if not non_interactive:
-                        session_ui._footer.stop()
-                    try:
-                        doctor_interactive()
-                    finally:
-                        if not non_interactive:
-                            session_ui._footer.start()
-                            session_ui._footer.update(session_ui._current_state())
+                    _run_doctor_command(
+                        session_ui=session_ui, non_interactive=non_interactive
+                    )
                     continue
                 if user_input.lower() == "/context":
                     if not pending_folder_context:
@@ -3869,8 +3885,11 @@ Create or update a relevant unit-test file in this project. Before each subtask 
                 _tool_context = get_tool_context()
                 _tool_context.turn_id = turn_id
                 set_tool_context(_tool_context)
+                # Create the controller now, but start the stdin reader only
+                # immediately before the turn body.  A pre-turn failure must
+                # not leave a background reader competing with the prompt.
                 _turn_control, _steering_channel = begin_steering_turn(
-                    interactive=interactive, session_ui=session_ui
+                    interactive=False, session_ui=session_ui
                 )
                 start_time = time.monotonic()
                 chat_transcript = ChatTranscript(console=console, sink=chat_screen)
@@ -4151,6 +4170,9 @@ Create or update a relevant unit-test file in this project. Before each subtask 
                     reset_internet_check_cache()
                 with contextlib.suppress(Exception):  # noqa: BLE001 - optional best-effort context feature
                     reset_internet_check_for_turn()
+                _steering_channel = start_steering_channel(
+                    _turn_control, interactive=interactive, session_ui=session_ui
+                )
                 try:
                     response = await _run_agent_turn(response)
                 finally:

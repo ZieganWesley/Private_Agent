@@ -324,6 +324,21 @@ def test_input_channel_stays_inert_for_a_non_fd_stdin(monkeypatch):
     assert channel.running is False
 
 
+def test_steering_channel_is_disabled_while_full_screen_owns_stdin(monkeypatch):
+    from types import SimpleNamespace
+
+    from agent import steering_session
+    from ui import chat_screen
+
+    monkeypatch.setattr(
+        steering_session.sys, "stdin", SimpleNamespace(isatty=lambda: True)
+    )
+    monkeypatch.setattr(chat_screen, "active_chat_screen", lambda: object())
+    controller = TurnController()
+
+    assert steering_session.start_steering_channel(controller, interactive=True) is None
+
+
 def test_input_channel_reads_lines_in_a_thread():
     controller = TurnController()
     lines = iter(["queued from thread", ""])

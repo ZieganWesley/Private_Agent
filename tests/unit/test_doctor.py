@@ -259,11 +259,9 @@ def test_runtime_suspends_footer_around_doctor():
 
     import agent.runtime as runtime_mod
 
-    source = inspect.getsource(runtime_mod)
-    assert "session_ui._footer.stop()" in source
-    start = source.index('if user_input.lower() == "/doctor":')
-    end = source.index("continue", start)
-    block = source[start:end]
+    session_source = inspect.getsource(runtime_mod._run_agent_cli_session)
+    assert "_run_doctor_command(" in session_source
+    block = inspect.getsource(runtime_mod._run_doctor_command)
     assert "doctor_interactive()" in block
     # stop must come before the call, start after it.
     assert block.index("session_ui._footer.stop()") < block.index(

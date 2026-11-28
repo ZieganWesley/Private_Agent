@@ -33,6 +33,7 @@ def test_cli_pty_erases_the_ribbon_after_goodbye(tmp_path):
 
 def test_cli_pty_network_consent_waits_and_blocks_the_tool(tmp_path):
     tool_marker = tmp_path / "tool-ran.txt"
+    consent_snapshot = tmp_path / "consent-screen.raw"
 
     def assert_tool_has_not_run(marker):
         if b"Full permission mode does not include internet access" in marker:
@@ -50,12 +51,17 @@ def test_cli_pty_network_consent_waits_and_blocks_the_tool(tmp_path):
             "PA_TOOL_MARKER": str(tool_marker),
         },
         before_reply=assert_tool_has_not_run,
+        snapshot_path=consent_snapshot,
     )
     plain = plain_text(raw)
-    screen = ansi_screen(raw)
+    consent_screen = ansi_screen(
+        consent_snapshot.read_bytes().decode("utf-8", "replace")
+    )
 
     assert "Full permission mode does not include internet access" in plain, plain
-    assert "Full permission mode does not include internet access" in screen, screen
+    assert "Full permission mode does not include internet access" in consent_screen, (
+        consent_screen
+    )
     assert "web_search" in plain
     assert "release notes for the local runtime" in plain
     assert "[y/N]" in plain

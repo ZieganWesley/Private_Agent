@@ -11,9 +11,9 @@ import termios
 import time
 import tty
 from collections import deque
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Iterable, Iterator
 
 import pyfiglet
 from rich.align import Align
@@ -1428,7 +1428,7 @@ class ChatScreenUI:
                     self.input_buffer += ch
                     self.refresh()
 
-    def __enter__(self) -> "ChatScreenUI":
+    def __enter__(self) -> ChatScreenUI:
         self.live.start()
         return self
 
