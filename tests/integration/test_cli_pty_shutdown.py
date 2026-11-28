@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 
 import pytest
-from pty_cli import ansi_screen, plain_text, run_cli_in_pty
+from pty_cli import PROMPT_MARKER, ansi_screen, plain_text, run_cli_in_pty
 
 pytestmark = pytest.mark.skipif(
     sys.platform == "win32", reason="PTY tests require a POSIX terminal"
@@ -41,9 +41,9 @@ def test_cli_pty_network_consent_waits_and_blocks_the_tool(tmp_path):
     raw, _ = run_cli_in_pty(
         tmp_path,
         replies=(
-            (b"User:", b"search for the runtime release notes\n"),
+            (PROMPT_MARKER, b"search for the runtime release notes\n"),
             (b"Full permission mode does not include internet access", b"n\n"),
-            (b"User:", b"exit\n"),
+            (PROMPT_MARKER, b"exit\n"),
         ),
         extra_env={
             "PA_PTY_TOOL_CALL": "1",
@@ -68,9 +68,9 @@ def test_cli_pty_answers_the_doctor_confirmation_prompt(tmp_path):
     raw, _ = run_cli_in_pty(
         tmp_path,
         replies=(
-            (b"User:", b"/doctor\n"),
+            (PROMPT_MARKER, b"/doctor\n"),
             (b"Is this information correct?", b"n\n"),
-            (b"User:", b"exit\n"),
+            (PROMPT_MARKER, b"exit\n"),
         ),
     )
     plain = plain_text(raw)

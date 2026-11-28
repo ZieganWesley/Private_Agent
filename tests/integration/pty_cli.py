@@ -83,6 +83,22 @@ async def _prepare_session(**_kwargs):
 
 
 async def _choose_provider(**_kwargs):
+    from ui.startup import ready_header
+
+    runtime.console.print(
+        ready_header(
+            model="pty-model",
+            provider="Local (pty-local)",
+            permission="Full",
+            isolation="Available — bubblewrap + prlimit",
+            workspace=os.environ["PA_WORKSPACE"],
+            rag="disabled",
+            rag_active=False,
+            skills=0,
+            capabilities={},
+            width=runtime.console.size.width,
+        )
+    )
     model = _FakeLLM()
     return ProviderSelection(
         provider_type="local",
@@ -112,7 +128,9 @@ async def _choose_provider(**_kwargs):
 
 
 async def _prompt_user_input(*_args, **_kwargs):
-    sys.stdout.write("User: ")
+    # The sentinel is an OSC sequence, so it marks the live prompt without
+    # showing up on screen; action markers elsewhere can never match it.
+    sys.stdout.write("\x1b]1337;pa-prompt\x07User: ")
     sys.stdout.flush()
     line = sys.stdin.readline()
     return "exit" if not line else line.strip()
@@ -234,10 +252,13 @@ def ansi_screen(raw: str) -> str:
     return "\n".join("".join(line).rstrip() for line in lines)
 
 
+PROMPT_MARKER = b"pa-prompt"
+
+
 def run_cli_in_pty(
     tmp_path: Path,
     *,
-    replies: Sequence[tuple[bytes, bytes]] = ((b"User:", b"exit\n"),),
+    replies: Sequence[tuple[bytes, bytes]] = ((PROMPT_MARKER, b"exit\n"),),
     extra_env: dict[str, str] | None = None,
     before_reply: Callable[[bytes], None] | None = None,
 ) -> tuple[str, bytes]:
@@ -346,4 +367,10 @@ def run_cli_in_pty(
     return output.decode("utf-8", "replace"), bytes(output)
 
 
-__all__ = ["HARNESS", "ansi_screen", "plain_text", "run_cli_in_pty"]
+__all__ = [
+    "HARNESS",
+    "PROMPT_MARKER",
+    "ansi_screen",
+    "plain_text",
+    "run_cli_in_pty",
+]
