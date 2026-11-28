@@ -85,6 +85,44 @@ def test_prod_ui_pty_refreshes_the_chat_layout_after_a_height_resize(tmp_path):
     ), screen
 
 
+def test_prod_ui_pty_runs_real_configuration_and_reconfigure_gate(tmp_path):
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    raw, _ = run_cli_in_pty(
+        tmp_path,
+        width=100,
+        cwd=run_dir,
+        replies=(
+            (b"Select a number", b"c\r"),
+            (b"Select a number", b"s\r"),
+            (b"Enter chat window now?", b"r\r"),
+            (b"Select a number", b"c\r"),
+            (b"Select a number", b"s\r"),
+            (b"Enter chat window now?", b"y\r"),
+            (PROMPT_MARKER, b"exit\r"),
+        ),
+        extra_env={
+            "PA_PTY_REAL_SETUP": "1",
+            "PA_REAL_PROMPT": "1",
+        },
+    )
+    plain = plain_text(raw)
+
+    assert "Private Agent Setup" in plain, plain
+    assert "✓ 1. Workspace" in plain, plain
+    assert "✓ 2. RAG & Runtime" in plain, plain
+    assert "✓ 3. Session & Permissions" in plain, plain
+    assert "▸ 4. Provider & Model" in plain, plain
+    assert plain.count("Select Workspace Directory") == 2, plain
+    assert plain.count("Select RAG Documents Directory") == 2, plain
+    assert plain.count("Configuration Complete — Ready for Chat") == 2, plain
+    assert "Local (pty-local) · pty-model" in plain, plain
+    assert re.search(r"Local RAG\s+disabled", plain), plain
+    assert plain.count("Enter chat window now?") == 2, plain
+    assert "READY · Local-first AI assistant" in plain, plain
+    assert "Goodbye." in plain, plain
+
+
 def test_prod_ui_pty_resize_keeps_the_full_transcript_after_tool_output(tmp_path):
     snapshot = tmp_path / "transcript-resized.raw"
     raw, _ = run_cli_in_pty(
