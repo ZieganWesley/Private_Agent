@@ -113,7 +113,6 @@ def test_runtime_info_panel_shows_runtime_facts_and_capability_icons():
                 "vision": "no",
                 "audio": "unknown",
             },
-            platform="Linux (x86_64)",
         ),
         width=120,
     )
@@ -184,7 +183,6 @@ def test_ready_header_combines_banner_panel_and_command_footer():
             rag_active=True,
             skills=3,
             capabilities={"tools": "yes"},
-            platform="Linux (x86_64)",
         ),
         width=120,
     )

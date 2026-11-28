@@ -160,7 +160,6 @@ def runtime_info_panel(
     rag_active: bool,
     skills: int,
     capabilities: dict[str, Any] | None = None,
-    platform: str = "",
     rag_detail: str = "",
     command_footer: str = "Commands: /help · /mode · /think · /net · /up · /down · switch · exit",
 ) -> Panel:
@@ -230,7 +229,6 @@ def ready_header(
     rag_active: bool,
     skills: int,
     capabilities: dict[str, Any] | None = None,
-    platform: str = "",
     rag_detail: str = "",
     title: str = "Private Agent",
     subtitle: str = "READY · Local-first AI assistant with repository intelligence, memory and tools",
@@ -256,7 +254,6 @@ def ready_header(
             rag_active=rag_active,
             skills=skills,
             capabilities=capabilities,
-            platform=platform,
             rag_detail=rag_detail,
             command_footer=command_footer,
         ),
