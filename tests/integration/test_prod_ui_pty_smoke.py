@@ -78,9 +78,55 @@ def test_prod_ui_pty_refreshes_the_chat_layout_after_a_height_resize(tmp_path):
     assert screen.count("Live Status Ribbon") == 1, screen
     assert screen.count("You ›") == 1, screen
     assert "[Context & Caps]" in screen, screen
-    assert screen.index("Conversation") < screen.index("You ›") < screen.index(
-        "Live Status Ribbon"
+    assert (
+        screen.index("Conversation")
+        < screen.index("You ›")
+        < screen.index("Live Status Ribbon")
     ), screen
+
+
+def test_prod_ui_pty_resize_keeps_the_full_transcript_after_tool_output(tmp_path):
+    snapshot = tmp_path / "transcript-resized.raw"
+    raw, _ = run_cli_in_pty(
+        tmp_path,
+        width=100,
+        replies=(
+            (PROMPT_MARKER, b"run the transcript probe\r"),
+            (PROMPT_MARKER, b"exit\r"),
+        ),
+        extra_env={
+            "PA_PTY_TRANSCRIPT_OUTPUT": "1",
+            "PA_REAL_PROMPT": "1",
+        },
+        resize=(80, 72),
+        resize_delay=1.0,
+        reply_delay=0.5,
+        emulate_cpr=True,
+        snapshot_path=snapshot,
+    )
+    plain = plain_text(raw)
+    screen = _latest_frame(ansi_screen(snapshot.read_text(encoding="utf-8")))
+    folded = _unwrapped(screen)
+
+    assert "run the transcript probe" in plain, plain
+    assert "Final answer survives the resize reflow with its full text." in plain, plain
+    # The resize must rebuild the whole conversation, not just the banner and
+    # the live frame: every block written before the resize is still there.
+    for expected in (
+        "Model&RuntimeInfo",
+        "User:runthetranscriptprobe",
+        "Calling'pty_probe'",
+        "PTYCitation:resizereflowsourcehttps://example.test/source",
+        "[PTYWarning]warningoutputsurvivesresizereflow",
+        "tooloutput:probecompletedandmustsurviveresizereflow",
+        "Finalanswersurvivestheresizereflowwithitsfulltext.",
+    ):
+        assert expected in folded, screen
+    history = re.search(r"History: (\d+) block\(s\)", screen)
+    assert history is not None, screen
+    assert int(history.group(1)) >= 7, screen
+    assert screen.count("Conversation") == 1, screen
+    assert screen.count("Live Status Ribbon") == 1, screen
 
 
 def test_prod_ui_pty_refreshes_the_chat_layout_after_a_height_shrink(tmp_path):
@@ -91,6 +137,8 @@ def test_prod_ui_pty_refreshes_the_chat_layout_after_a_height_shrink(tmp_path):
     assert screen.count("Live Status Ribbon") == 1, screen
     assert screen.count("[Context & Caps]") == 1, screen
     assert screen.count("You ›") == 1, screen
-    assert screen.index("Conversation") < screen.index("You ›") < screen.index(
-        "Live Status Ribbon"
+    assert (
+        screen.index("Conversation")
+        < screen.index("You ›")
+        < screen.index("Live Status Ribbon")
     ), screen

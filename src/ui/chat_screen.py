@@ -369,7 +369,11 @@ class ChatScreenUI:
                 + 1,
             )
         else:
-            estimate = 4
+            # Tables, panels and other rich blocks have no safe fixed height.
+            # Guessing four lines undercounted the ready banner and tool
+            # panels, so a reflow selected more blocks than the pane could
+            # show and clipped the newest transcript entries.
+            estimate = max(1, self._rendered_height(item, effective_width))
 
         self._height_cache[key] = estimate
         return estimate

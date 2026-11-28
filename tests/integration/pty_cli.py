@@ -52,6 +52,24 @@ class _FakeLLM:
         return self
 
     async def ainvoke(self, _messages):
+        if os.environ.get("PA_PTY_TRANSCRIPT_OUTPUT"):
+            self.calls += 1
+            if self.calls == 1:
+                return AIMessage(
+                    content="",
+                    tool_calls=[
+                        {
+                            "name": "pty_probe",
+                            "args": {"query": "resize reflow"},
+                            "id": "pty-transcript-call",
+                        }
+                    ],
+                )
+            return AIMessage(
+                content=(
+                    "Final answer survives the resize reflow with its full text."
+                )
+            )
         if not os.environ.get("PA_PTY_TOOL_CALL"):
             raise RuntimeError("the PTY test must not call the model")
         self.calls += 1
@@ -175,6 +193,26 @@ if os.environ.get("PA_TOOL_MARKER"):
     runtime.ENABLE_WEB_RESEARCH = True
     runtime.WEB_RESEARCH_CONSENT = "ask"
     runtime.has_internet_connection = lambda: True
+
+if os.environ.get("PA_PTY_TRANSCRIPT_OUTPUT"):
+    from tools import AVAILABLE_TOOLS
+    from ui.console import console
+    from ui.markup import citation_line
+
+    class _TranscriptProbe:
+        async def ainvoke(self, _args):
+            console.print("[bold info][Retrieved Sources][/bold info]")
+            console.print(
+                citation_line(
+                    "PTY Citation: resize reflow source https://example.test/source"
+                )
+            )
+            console.print(
+                "[warning][PTY Warning][/warning] warning output survives resize reflow"
+            )
+            return "tool output: probe completed and must survive resize reflow"
+
+    AVAILABLE_TOOLS["pty_probe"] = _TranscriptProbe()
 
 from cli import main
 
