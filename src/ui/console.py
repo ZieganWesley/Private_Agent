@@ -13,24 +13,39 @@ from .theme import MESSAGE_SYMBOLS, build_theme, fallback_style
 class ThemedConsole(Console):
     """A shared console that also exposes one method per message level."""
 
+    def print(self, *args: Any, **kwargs: Any) -> None:
+        """Render through the live chat transcript while it owns the terminal."""
+        from .chat_screen import capture_console_print
+
+        if capture_console_print(self, *args, **kwargs):
+            return
+        super().print(*args, **kwargs)
+
     def input(self, *args: Any, **kwargs: Any) -> str:
-        """Prompt for input without hiding the prompt under the live footer.
+        """Prompt for input without hiding the prompt under live regions.
 
         Rich renders ``Console.input`` through the active ``Live`` region, so a
         prompt issued mid-turn is painted into the footer and scrolls away. Stop
-        the footer for the duration of the prompt and repaint it afterwards so
-        the cursor and the question are always visible.
+        the chat screen and footer for the duration of the prompt and repaint
+        them afterwards so the cursor and the question are always visible.
         """
+        from .chat_screen import active_chat_screen
         from .status_bar import get_active_footer
 
+        screen = active_chat_screen()
+        if screen is not None:
+            screen.pause_live()
         footer = get_active_footer(self)
-        if footer is None or not getattr(footer, "started", False):
-            return super().input(*args, **kwargs)
-        footer.stop()
+        footer_started = footer is not None and getattr(footer, "started", False)
+        if footer_started:
+            footer.stop()
         try:
             return super().input(*args, **kwargs)
         finally:
-            footer.start()
+            if footer_started:
+                footer.start()
+            if screen is not None:
+                screen.resume_live()
 
     def _print_level(self, level: str, *args: Any, **kwargs: Any) -> None:
         symbol = MESSAGE_SYMBOLS.get(level, "")

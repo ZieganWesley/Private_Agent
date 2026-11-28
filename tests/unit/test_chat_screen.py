@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 from io import StringIO
 
 from rich.console import Console
+from rich.text import Text
 
 from ui.chat_screen import ChatScreenUI
+from ui.console import ThemedConsole
 from ui.state import StatusState
 
 
@@ -143,3 +146,97 @@ def test_ribbon_uses_two_content_rows_at_160_columns():
 
     assert len(screen._ribbon_lines(160)) == 2
     assert screen.render()["ribbon"].size == 4
+
+
+def test_chat_screen_read_line_uses_reader_and_clears_buffer():
+    screen = ChatScreenUI(Console(file=StringIO(), width=100, height=30))
+    screen._started = True
+
+    async def reader() -> str:
+        assert screen.prompt_active
+        assert screen.input_buffer == ""
+        return "  inspect this  "
+
+    screen._prompt_reader = reader
+    assert asyncio.run(screen.read_line()) == "inspect this"
+    assert not screen.prompt_active
+    assert screen.input_buffer == ""
+
+
+def test_chat_screen_captures_console_prints_into_the_transcript():
+    output = StringIO()
+    console = ThemedConsole(file=output, width=100, height=30, no_color=True)
+    screen = ChatScreenUI(console)
+    screen._started = True
+
+    import ui.chat_screen as chat_screen
+
+    previous = chat_screen._ACTIVE_SCREEN
+    chat_screen._ACTIVE_SCREEN = screen
+    try:
+        console.print("captured [bold]line[/bold]")
+    finally:
+        chat_screen._ACTIVE_SCREEN = previous
+
+    assert len(screen.history) == 1
+    assert isinstance(screen.history[0], Text)
+    assert screen.history[0].plain == "captured line"
+    assert output.getvalue() == ""
+
+
+def test_chat_screen_reset_restores_only_the_banner():
+    console = Console(file=StringIO(), width=100, height=30, no_color=True)
+    screen = ChatScreenUI(console)
+    screen.add_user("old request")
+    screen.add_assistant("old reply")
+    screen.scroll_offset = 2
+
+    screen.reset_with_banner(Text("banner"))
+
+    assert len(screen.history) == 1
+    assert isinstance(screen.history[0], Text)
+    assert screen.history[0].plain == "banner"
+    assert screen.scroll_offset == 0
+    assert screen.streaming_renderable is None
+
+
+def test_chat_screen_scrolling_clamps_to_history():
+    console = Console(file=StringIO(), width=100, height=30, no_color=True)
+    screen = ChatScreenUI(console)
+    for index in range(5):
+        screen.add_user(f"message {index}")
+
+    screen.scroll_by(2)
+    assert screen.scroll_offset == 2
+    screen.scroll_by(100)
+    assert screen.scroll_offset == 4
+    screen.scroll_to_bottom()
+    assert screen.scroll_offset == 0
+    screen.scroll_to_top()
+    assert screen.scroll_offset == 4
+
+
+def test_chat_screen_commits_streamed_assistant_once():
+    console = Console(file=StringIO(), width=100, height=30, no_color=True)
+    screen = ChatScreenUI(console)
+
+    screen.begin_assistant_stream("local-model")
+    screen.set_streaming_text("streamed reply")
+    screen.commit_assistant_stream()
+
+    assert screen.streamed_assistant
+    assert len(screen.history) == 1
+    assert screen.streaming_renderable is None
+    screen.add_user("next request")
+    assert not screen.streamed_assistant
+    assert len(screen.history) == 2
+
+
+def test_chat_screen_processing_toggles_the_ribbon():
+    console = Console(file=StringIO(), width=100, height=30, no_color=True)
+    screen = ChatScreenUI(console)
+
+    screen.set_processing(True)
+    assert "⏳ busy" in _render(screen.render())
+    screen.set_processing(False)
+    assert "[● ready]" in _render(screen.render())

@@ -29,6 +29,12 @@ class SessionSetup:
     thinking_effort: str
     permission_mode: str
     rag_task: Any = None
+    configuration: Any = None
+    workspace_enabled: bool = True
+    rag_enabled: bool | None = None
+    rag_detail: str = ""
+    workspace_label: str = ""
+    rag_label: str = ""
 
 
 @dataclass(frozen=True)

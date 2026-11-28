@@ -281,6 +281,13 @@ async def _invoke_with_budget(
                     footer.update()
                 _paused_footer["footer"] = None
 
+        try:
+            from ui.chat_screen import active_chat_screen
+
+            screen = active_chat_screen()
+        except Exception:  # noqa: BLE001 - best effort
+            screen = None
+
         async def collect_stream():
             aggregate = None
             first_token_at = None
@@ -297,20 +304,32 @@ async def _invoke_with_budget(
                         if VISIBLE_REASONING:
                             indicator.stop()
                             _pause_footer()
-                            if not reasoning_open:
+                            safe_reasoning = sanitize_terminal_text(reasoning)
+                            if screen is not None:
+                                if not reasoning_open:
+                                    screen.append(
+                                        Text(
+                                            reasoning_header(model_name),
+                                            style=resolve_style("muted"),
+                                        )
+                                    )
+                                    reasoning_open = True
+                                screen.append(Text(safe_reasoning, style="dim"))
+                            else:
+                                if not reasoning_open:
+                                    console.print(
+                                        reasoning_header(model_name),
+                                        end="",
+                                    )
+                                    reasoning_open = True
                                 console.print(
-                                    reasoning_header(model_name),
+                                    safe_reasoning,
                                     end="",
+                                    style="dim",
+                                    markup=False,
+                                    highlight=False,
+                                    soft_wrap=True,
                                 )
-                                reasoning_open = True
-                            console.print(
-                                sanitize_terminal_text(reasoning),
-                                end="",
-                                style="dim",
-                                markup=False,
-                                highlight=False,
-                                soft_wrap=True,
-                            )
                         elif indicator.active and indicator.phase != THINKING:
                             indicator.update(
                                 phase=THINKING,
@@ -322,27 +341,33 @@ async def _invoke_with_budget(
                             first_token_at = time.monotonic()
                         indicator.stop()
                         _pause_footer()
-                        if reasoning_open:
+                        if reasoning_open and screen is None:
                             console.print()
-                            reasoning_open = False
-                        if not emitted_header:
-                            console.print(
-                                assistant_header(model_name),
-                                end="",
-                            )
-                            emitted_header = True
+                        reasoning_open = False
                         streamed_text += text
                         partial["text"] = streamed_text
-                        if stream is None:
-                            stream = MarkdownStream(console)
-                        stream.update(text)
+                        if screen is not None:
+                            if not emitted_header:
+                                screen.begin_assistant_stream(model_name)
+                                emitted_header = True
+                            screen.set_streaming_text(streamed_text)
+                        else:
+                            if not emitted_header:
+                                console.print(
+                                    assistant_header(model_name),
+                                    end="",
+                                )
+                                emitted_header = True
+                            if stream is None:
+                                stream = MarkdownStream(console)
+                            stream.update(text)
             finally:
                 if stream is not None:
                     stream.stop()
                 indicator.stop()
-                if reasoning_open:
-                    console.print()
-                if emitted_header:
+                if screen is not None:
+                    screen.commit_assistant_stream()
+                elif reasoning_open or emitted_header:
                     console.print()
                 _resume_footer()
             return aggregate, first_token_at

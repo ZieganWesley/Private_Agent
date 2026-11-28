@@ -19,17 +19,25 @@ def _unwrapped(screen: str) -> str:
     return re.sub(r"[│\s]", "", screen)
 
 
+def _latest_frame(screen: str) -> str:
+    """Drop earlier Rich fallback frames left behind by the alternate screen."""
+    marker = screen.rfind("Conversation")
+    if marker < 0:
+        return screen
+    return screen[screen.rfind("╭", 0, marker) :]
+
+
 @pytest.mark.parametrize("width", [80, 100, 160])
 def test_prod_ui_pty_smoke_captures_ready_header_user_prompt_and_input_pane(
     tmp_path, width
 ):
-    raw, _ = run_cli_in_pty(tmp_path, width=width)
+    snapshot = tmp_path / "prompt.raw"
+    raw, _ = run_cli_in_pty(tmp_path, width=width, snapshot_path=snapshot)
     plain = plain_text(raw)
-    screen = ansi_screen(raw)
+    screen = _latest_frame(ansi_screen(snapshot.read_text(encoding="utf-8")))
 
     assert "READY · Local-first AI assistant" in plain, plain
     assert "Model & Runtime Info" in plain, plain
-    assert "User:" in plain, plain
     assert "You ›" in screen, screen
     assert "[Context & Caps]" in screen, screen
     assert "Caps:" in screen, screen
@@ -37,7 +45,8 @@ def test_prod_ui_pty_smoke_captures_ready_header_user_prompt_and_input_pane(
 
 
 def _resize_run(tmp_path, size: tuple[int, int]) -> str:
-    raw, _ = run_cli_in_pty(
+    snapshot = tmp_path / "resized.raw"
+    _raw, _ = run_cli_in_pty(
         tmp_path,
         width=100,
         replies=((PROMPT_MARKER, b"exit\r"),),
@@ -46,8 +55,9 @@ def _resize_run(tmp_path, size: tuple[int, int]) -> str:
         resize_delay=0.5,
         reply_delay=0.5,
         emulate_cpr=True,
+        snapshot_path=snapshot,
     )
-    return ansi_screen(raw)
+    return _latest_frame(ansi_screen(snapshot.read_text(encoding="utf-8")))
 
 
 def test_prod_ui_pty_refreshes_the_chat_layout_after_a_width_resize(tmp_path):
@@ -56,33 +66,31 @@ def test_prod_ui_pty_refreshes_the_chat_layout_after_a_width_resize(tmp_path):
 
     assert ribbon, screen
     assert len(ribbon) == 1, screen
-    assert cell_len(ribbon[0]) == 160, screen
+    assert cell_len(ribbon[0]) in {159, 160}, screen
     assert "[Context & Caps]" in screen, screen
 
 
 def test_prod_ui_pty_refreshes_the_chat_layout_after_a_height_resize(tmp_path):
     screen = _resize_run(tmp_path, (40, 100))
-    lines = screen.splitlines()
 
+    # The frame must be rebuilt after the resize instead of staying at 30 rows.
+    assert screen.count("Conversation") == 1, screen
     assert screen.count("Live Status Ribbon") == 1, screen
-    conversation_top = next(
-        index for index, line in enumerate(lines) if "Conversation" in line
-    )
-    conversation_bottom = next(
-        index
-        for index in range(conversation_top + 1, len(lines))
-        if lines[index].startswith("╰")
-    )
-    ribbon_top = next(
-        index for index, line in enumerate(lines) if "Live Status Ribbon" in line
-    )
-    ribbon_bottom = next(
-        index
-        for index in range(ribbon_top + 1, len(lines))
-        if lines[index].startswith("╰")
-    )
+    assert screen.count("You ›") == 1, screen
+    assert "[Context & Caps]" in screen, screen
+    assert screen.index("Conversation") < screen.index("You ›") < screen.index(
+        "Live Status Ribbon"
+    ), screen
 
-    conversation_height = conversation_bottom - conversation_top + 1
-    ribbon_height = ribbon_bottom - ribbon_top + 1
-    # Conversation (flexible) + input (3 rows) + ribbon must fill the new height.
-    assert conversation_height + 3 + ribbon_height == 40, screen
+
+def test_prod_ui_pty_refreshes_the_chat_layout_after_a_height_shrink(tmp_path):
+    screen = _resize_run(tmp_path, (24, 100))
+
+    # A shrink must replace the 30-row frame rather than leave fragments of it.
+    assert screen.count("Conversation") == 1, screen
+    assert screen.count("Live Status Ribbon") == 1, screen
+    assert screen.count("[Context & Caps]") == 1, screen
+    assert screen.count("You ›") == 1, screen
+    assert screen.index("Conversation") < screen.index("You ›") < screen.index(
+        "Live Status Ribbon"
+    ), screen

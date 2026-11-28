@@ -8,6 +8,7 @@ while giving each section a rule and each field a label/value split.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from typing import Any
 
@@ -20,6 +21,19 @@ from rich.table import Table
 from rich.text import Text
 
 from .console import resolve_style
+
+# Only commands the session loop actually handles belong here. Scrolling has
+# both key bindings (PgUp/PgDn, Shift+arrows) and explicit slash commands.
+COMMAND_FOOTER = (
+    "Commands: /help · /status · /thinking on|off · /effort low|medium|high · "
+    "/top · /bottom · switch · exit"
+)
+_ADVERTISED_COMMAND = re.compile(r"(?<![\w/-])(/[a-z][\w-]*|switch|exit)\b")
+
+
+def advertised_commands(text: str = COMMAND_FOOTER) -> tuple[str, ...]:
+    """Return the command names advertised in a footer, without arguments."""
+    return tuple(dict.fromkeys(_ADVERTISED_COMMAND.findall(text)))
 
 
 def startup_rule(title: str) -> Rule:
@@ -161,7 +175,7 @@ def runtime_info_panel(
     skills: int,
     capabilities: dict[str, Any] | None = None,
     rag_detail: str = "",
-    command_footer: str = "Commands: /help · /mode · /think · /net · /up · /down · switch · exit",
+    command_footer: str = COMMAND_FOOTER,
     width: int | None = None,
 ) -> Panel:
     """Return the production startup panel: runtime facts and capability badges.
@@ -244,7 +258,7 @@ def ready_header(
     subtitle: str = "READY · Local-first AI assistant with repository intelligence, memory and tools",
     font: str = "slant",
     width: int | None = None,
-    command_footer: str = "Commands: /help · /mode · /think · /net · /up · /down · switch · exit",
+    command_footer: str = COMMAND_FOOTER,
 ) -> Group:
     """Return the combined production ready screen.
 
@@ -273,6 +287,8 @@ def ready_header(
 
 __all__ = [
     "CAPABILITY_ICONS",
+    "COMMAND_FOOTER",
+    "advertised_commands",
     "capability_icons",
     "figlet_banner",
     "field_text",

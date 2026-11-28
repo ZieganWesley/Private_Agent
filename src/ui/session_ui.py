@@ -46,6 +46,7 @@ class SessionUI:
         self._context_used: int = 0
         self._context_max: int = 0
         self._bg: int = 0
+        self._processing: bool = False
         self._footer = StatusBar(
             self.console, self._current_state, enabled=self.status_bar_enabled
         )
@@ -72,6 +73,7 @@ class SessionUI:
             internet_online=self._internet_online,
             internet_allowed=self._internet_allowed,
             workspace_enabled=self._workspace_enabled,
+            processing=self._processing,
         )
 
     def bind(
@@ -175,6 +177,31 @@ class SessionUI:
         # it as each turn's closing line, so no copy is printed here.
         self._footer.start()
 
+    def set_processing(self, active: bool) -> None:
+        """Publish the turn's busy state to the footer and chat surface."""
+        self._processing = bool(active)
+        if self._processing:
+            self._footer.set_busy("working", "processing")
+        else:
+            self._footer.clear_busy()
+        self._footer.update(self._current_state())
+        self._sync_chat_screen()
+
+    def _sync_chat_screen(self) -> None:
+        from .chat_screen import active_chat_screen
+
+        screen = active_chat_screen()
+        if screen is not None:
+            screen.set_processing(self._processing)
+
+    def suspend_status_bar(self) -> None:
+        """Hand the ribbon to the full-screen chat surface."""
+        self._footer.set_enabled(False)
+
+    def resume_status_bar(self) -> None:
+        """Return ribbon ownership to the footer after the screen exits."""
+        self._footer.set_enabled(bool(self.status_bar_enabled))
+
     def set_context(self, used: Any, maximum: Any) -> None:
         try:
             self._context_used = int(used)
@@ -213,8 +240,10 @@ class SessionUI:
     def turn_started(self, user_input: str = "") -> TurnReport:
         self._turn_start = time.monotonic()
         self._generation = None
+        self._processing = True
         report = TurnReport(start_time=self._turn_start, model=self._model)
         self._footer.start()
+        self._sync_chat_screen()
         return report
 
     def set_generation(self, stats: Any) -> None:
@@ -226,6 +255,8 @@ class SessionUI:
                 )
 
     def turn_finished(self, report: TurnReport | None = None) -> None:
+        self._processing = False
+        self._sync_chat_screen()
         if report is not None and getattr(report, "start_time", None) is not None:
             start = report.start_time
         elif self._turn_start is not None:
@@ -286,3 +317,71 @@ class SessionUI:
 
     def close(self) -> None:
         self._footer.stop()
+
+
+def start_session_surface(
+    *,
+    console: Any,
+    status_bar: bool,
+    model: Any,
+    permission: str,
+    provider: str,
+    thinking_enabled: bool,
+    thinking_effort: str,
+    skills_count: int,
+    capabilities: dict[str, Any],
+    rag_enabled: bool,
+    internet_online: bool,
+    internet_allowed: bool,
+    workspace_root: Any,
+    skills: Any,
+    input_history: Any,
+    non_interactive: bool,
+    show_welcome: bool,
+    subagent_llm: Any = None,
+    banner: Any = None,
+) -> tuple[SessionUI, Any]:
+    """Bind the session facade and start the persistent chat surface when possible."""
+    session_ui = SessionUI(console=console, status_bar=status_bar)
+    session_ui.bind(
+        model=model,
+        permission=permission,
+        provider=provider,
+        thinking_enabled=thinking_enabled,
+        thinking_effort=thinking_effort,
+        skills_count=skills_count,
+        capabilities=capabilities,
+        rag_enabled=rag_enabled,
+        mode="agentic",
+        workspace_enabled=True,
+        internet_online=internet_online,
+        internet_allowed=internet_allowed,
+        tools_used=0,
+    )
+    if subagent_llm is not None:
+        from agent.subagent_runner import make_subagent_runner
+        from tools import get_tool_context, set_tool_context
+
+        context = get_tool_context()
+        context.subagent_runner = make_subagent_runner(subagent_llm)
+        set_tool_context(context)
+    screen = None
+    if not non_interactive:
+        from .chat_screen import start_session_screen
+
+        screen = start_session_screen(
+            session_ui,
+            console=console,
+            workspace_root=workspace_root,
+            skills=skills,
+            input_history=input_history,
+            banner=banner,
+        )
+    if show_welcome and not non_interactive:
+        from .startup import welcome_panel
+
+        session_ui.print(welcome_panel(model, workspace_root))
+    return session_ui, screen
+
+
+__all__ = ["SessionUI", "start_session_surface"]

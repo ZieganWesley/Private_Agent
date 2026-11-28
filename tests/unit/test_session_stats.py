@@ -60,11 +60,16 @@ def test_statistics_are_grouped_into_sections():
         )
     )
     output = rendered.getvalue()
-    for heading in ("Session", "Model", "Tokens", "Tools", "Summary"):
+    for heading in (
+        "Session & Environment",
+        "Timing & Tokens",
+        "Model, Tools & Memory",
+    ):
         assert heading in output
-    assert output.index("Session") < output.index("Model") < output.index("Tokens")
+    assert output.index("Session & Environment") < output.index("Timing & Tokens")
     assert "SQL session ID" in output
     assert "local-model" in output
+    assert "Token accuracy" in output
 
 
 def test_format_duration():

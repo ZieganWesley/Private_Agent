@@ -40,6 +40,38 @@ def _network_consent_label(state: Any) -> str:
     return "not requested yet"
 
 
+def print_session_status(
+    session_ui: Any,
+    provider_type: Any,
+    local_runtime_name: str,
+    selected_model: str,
+    permission_mode: str,
+    workspace: str,
+    rag_description: str,
+    queued_context_present: bool,
+    queued_context_files: int,
+    queued_context_bytes: int,
+    context_value: Any,
+    network_consent_state: Any = None,
+) -> None:
+    """Render and print the current session status through the UI facade."""
+    session_ui.print(
+        session_status_panel(
+            provider_type=provider_type,
+            local_runtime_name=local_runtime_name,
+            selected_model=selected_model,
+            permission_mode=permission_mode,
+            workspace=workspace,
+            rag_description=rag_description,
+            queued_context_present=queued_context_present,
+            queued_context_files=queued_context_files,
+            queued_context_bytes=queued_context_bytes,
+            network_consent_state=network_consent_state,
+            context_value=context_value,
+        )
+    )
+
+
 def session_status_panel(
     *,
     provider_type: Any,
@@ -97,4 +129,4 @@ def session_status_panel(
     )
 
 
-__all__ = ["session_status_panel"]
+__all__ = ["print_session_status", "session_status_panel"]
