@@ -136,7 +136,6 @@ class ChatScreenUI:
         self._state_provider = state_provider
         self.transcript = TranscriptModel(history_limit)
         self.history: deque[RenderableType] = self.transcript.blocks
-        self.streaming_renderable: RenderableType | None = None
         self.input_buffer = ""
         self.prompt_active = True
         self._processing = False
@@ -151,7 +150,8 @@ class ChatScreenUI:
         self._last_stream_refresh = 0.0
         self._streaming_text = ""
         self._streaming_model = ""
-        self._streamed_assistant = False
+        self._last_assistant_text = ""
+        self._last_assistant_renderable: RenderableType | None = None
         self._app: Any = None
         self._buffer: Any = None
         self._prompt_reader = prompt_reader
@@ -193,7 +193,8 @@ class ChatScreenUI:
 
     def add_user(self, text: str) -> None:
         """Append a user turn without interpreting its text as markup."""
-        self._streamed_assistant = False
+        self._last_assistant_text = ""
+        self._last_assistant_renderable = None
         line = Text()
         line.append("User: ", style=resolve_style("history.user"))
         line.append(text)
@@ -243,23 +244,65 @@ class ChatScreenUI:
     @property
     def streamed_assistant(self) -> bool:
         """Whether the current turn already committed streamed assistant text."""
-        return self._streamed_assistant
+        return bool(self._last_assistant_text)
+
+    @property
+    def streaming_renderable(self) -> RenderableType | None:
+        """Return the one in-progress block owned by the transcript model."""
+        block = self.transcript.streaming
+        return block.renderable if block is not None else None
+
+    @streaming_renderable.setter
+    def streaming_renderable(self, item: RenderableType | None) -> None:
+        if item is None:
+            self.transcript.clear_streaming()
+        else:
+            self.transcript.replace_streaming(item, content=self._streaming_text)
 
     def commit_assistant_stream(self) -> None:
         """Move the completed stream into the transcript as one final block."""
         text = self._streaming_text
         if text:
-            self.history.append(self.assistant_renderable(text, self._streaming_model))
-            self._streamed_assistant = True
+            renderable = self.assistant_renderable(text, self._streaming_model)
+            self.history.append(renderable)
+            self._last_assistant_renderable = renderable
+            self._last_assistant_text = text
         self.set_streaming(None, force=True)
+        self.refresh()
+
+    def finalize_assistant(self, text: str) -> None:
+        """Ensure the final response is visible without duplicating a stream."""
+        if not text:
+            return
+        streamed = self._last_assistant_text
+        if not streamed:
+            self.add_assistant(text)
+        elif streamed != text:
+            if text.startswith(streamed):
+                self._replace_last_assistant(text)
+            else:
+                self.add_assistant(text)
+
+    def _replace_last_assistant(self, text: str) -> None:
+        if self.history and self.history[-1] is self._last_assistant_renderable:
+            renderable = self.assistant_renderable(text, self._streaming_model)
+            self.history[-1] = renderable
+            self._last_assistant_renderable = renderable
+        else:
+            # Tool output or another block is now last; append the complete
+            # response rather than overwriting that block.
+            renderable = self.assistant_renderable(text, self._streaming_model)
+            self.history.append(renderable)
+            self._last_assistant_renderable = renderable
+        self._last_assistant_text = text
         self.refresh()
 
     def reset(self) -> None:
         """Clear the rendered history and any scroll state."""
         self.transcript.clear()
-        self.streaming_renderable = None
         self._streaming_text = ""
-        self._streamed_assistant = False
+        self._last_assistant_text = ""
+        self._last_assistant_renderable = None
         self._height_cache.clear()
         self.scroll_offset = 0
         self._last_max_offset = 0
@@ -269,9 +312,9 @@ class ChatScreenUI:
         """Clear the transcript, then restore the session banner if present."""
         self._height_cache.clear()
         self.scroll_offset = 0
-        self.streaming_renderable = None
         self._streaming_text = ""
-        self._streamed_assistant = False
+        self._last_assistant_text = ""
+        self._last_assistant_renderable = None
         selected = banner if banner is not None else self._banner
         self.transcript.clear_with_banner(selected)
         self._last_max_offset = max(0, len(self.history) - 1)
