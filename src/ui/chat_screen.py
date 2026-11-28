@@ -148,7 +148,6 @@ class ChatScreenUI:
         self._paused = False
         self._last_size: tuple[int, int] | None = None
         self._last_stream_refresh = 0.0
-        self._streaming_text = ""
         self._streaming_model = ""
         self._last_assistant_text = ""
         self._last_assistant_renderable: RenderableType | None = None
@@ -157,6 +156,8 @@ class ChatScreenUI:
         self._prompt_reader = prompt_reader
         self._prompt_marker = prompt_marker
         self._capture_console = True
+        self._console_prompt_depth = 0
+        self._capture_before_prompt = True
         self._banner = banner
         self._workspace_root = Path(workspace_root) if workspace_root else None
         self._skills = skills or {}
@@ -228,18 +229,18 @@ class ChatScreenUI:
         if str(role).lower() in {"user", "you"}:
             self.append(Text(f"User: {chunk}"))
         elif markdown:
-            self.set_streaming(markdown_renderable(chunk))
+            self.set_streaming(markdown_renderable(chunk), content=chunk)
         else:
             self.append(Text(chunk))
 
     def begin_assistant_stream(self, model: str = "") -> None:
         self._streaming_model = model
-        self._streaming_text = ""
-        self.set_streaming(self.assistant_renderable("", model), force=True)
+        self.set_streaming(self.assistant_renderable("", model), content="", force=True)
 
     def set_streaming_text(self, text: str) -> None:
-        self._streaming_text = text
-        self.set_streaming(self.assistant_renderable(text, self._streaming_model))
+        self.set_streaming(
+            self.assistant_renderable(text, self._streaming_model), content=text
+        )
 
     @property
     def streamed_assistant(self) -> bool:
@@ -254,7 +255,8 @@ class ChatScreenUI:
 
     def commit_assistant_stream(self) -> None:
         """Move the completed stream into the transcript as one final block."""
-        text = self._streaming_text
+        block = self.transcript.streaming
+        text = block.content if block is not None else ""
         if text:
             renderable = self.assistant_renderable(text, self._streaming_model)
             self.history.append(renderable)
@@ -293,7 +295,6 @@ class ChatScreenUI:
     def reset(self) -> None:
         """Clear the rendered history and any scroll state."""
         self.transcript.clear()
-        self._streaming_text = ""
         self._last_assistant_text = ""
         self._last_assistant_renderable = None
         self._height_cache.clear()
@@ -305,7 +306,6 @@ class ChatScreenUI:
         """Clear the transcript, then restore the session banner if present."""
         self._height_cache.clear()
         self.scroll_offset = 0
-        self._streaming_text = ""
         self._last_assistant_text = ""
         self._last_assistant_renderable = None
         selected = banner if banner is not None else self._banner
@@ -638,13 +638,17 @@ class ChatScreenUI:
             self.console.print(self.render())
 
     def set_streaming(
-        self, item: RenderableType | None, *, force: bool = False
+        self,
+        item: RenderableType | None,
+        *,
+        content: str = "",
+        force: bool = False,
     ) -> None:
         """Show or clear the in-progress assistant block."""
         if item is None:
             self.transcript.clear_streaming()
         else:
-            self.transcript.replace_streaming(item, content=self._streaming_text)
+            self.transcript.replace_streaming(item, content=content)
         now = time.monotonic()
         # Token streams are bursty; one repaint every ~15 fps is enough.
         if force or now - self._last_stream_refresh >= 1 / 15:
@@ -687,6 +691,28 @@ class ChatScreenUI:
             refresh_per_second=15,
         )
         self._live.start()
+
+    @contextlib.contextmanager
+    def console_prompt(self):
+        """Suspend the live screen and transcript capture for a console prompt.
+
+        Rich prompts and diagnostics printed while the screen is active belong
+        on the real terminal, not in a transcript the user cannot see yet.
+        Nesting matters: a doctor flow may prompt while the whole command is
+        already suspended, and the inner prompt must not resume the screen.
+        """
+        self._console_prompt_depth += 1
+        if self._console_prompt_depth == 1:
+            self._capture_before_prompt = self._capture_console
+            self._capture_console = False
+            self.pause_live()
+        try:
+            yield
+        finally:
+            self._console_prompt_depth -= 1
+            if self._console_prompt_depth == 0:
+                self._capture_console = self._capture_before_prompt
+                self.resume_live()
 
     def pause_live(self) -> None:
         """Leave the alternate screen while a blocking console prompt is shown."""
@@ -762,14 +788,16 @@ class ChatScreenUI:
 
     async def _read_line_prompt_toolkit(self) -> str:
         """Run the prompt_toolkit editor for one line."""
-        from prompt_toolkit.application import Application
+        from prompt_toolkit.application import Application, create_app_session
         from prompt_toolkit.buffer import Buffer
         from prompt_toolkit.history import InMemoryHistory
+        from prompt_toolkit.input import create_input
         from prompt_toolkit.key_binding import KeyBindings
         from prompt_toolkit.layout import Dimension, HSplit, Window
         from prompt_toolkit.layout import Layout as PTLayout
         from prompt_toolkit.layout.controls import BufferControl, FormattedTextControl
         from prompt_toolkit.layout.processors import BeforeInput
+        from prompt_toolkit.output import create_output
         from prompt_toolkit.styles import Style
         from prompt_toolkit.widgets import Frame
 
@@ -886,50 +914,47 @@ class ChatScreenUI:
             dont_extend_height=True,
         )
 
-        app = Application(
-            layout=PTLayout(
-                HSplit([chat_window, input_frame.container, ribbon_window])
-            ),
-            key_bindings=bindings,
-            full_screen=True,
-            mouse_support=False,
-            refresh_interval=0.25,
-            style=Style.from_dict(
-                {
-                    "prompt": "bold ansiwhite",
-                    "frame.border": "ansicyan",
-                }
-            ),
-        )
-        self._app = app
+        def _run_app() -> str:
+            # Build the app inside its own thread and event loop.  Reusing the
+            # runtime loop left the second prompt with a dead stdin reader; a
+            # fresh app session per line keeps every prompt live.
+            with create_app_session(
+                input=create_input(always_prefer_tty=True),
+                output=create_output(always_prefer_tty=True),
+            ):
+                app = Application(
+                    layout=PTLayout(
+                        HSplit([chat_window, input_frame.container, ribbon_window])
+                    ),
+                    key_bindings=bindings,
+                    full_screen=True,
+                    mouse_support=False,
+                    refresh_interval=0.25,
+                    style=Style.from_dict(
+                        {
+                            "prompt": "bold ansiwhite",
+                            "frame.border": "ansicyan",
+                        }
+                    ),
+                )
+                self._app = app
+                ready_sent = False
 
-        ready_sent = False
+                def _mark_app_ready(*_args: object) -> None:
+                    nonlocal ready_sent
+                    if ready_sent:
+                        return
+                    ready_sent = True
+                    with contextlib.suppress(Exception):  # noqa: BLE001 - best effort
+                        sys.stdout.write("\x1b]1337;pa-app-ready\x07")
+                        sys.stdout.flush()
 
-        def _mark_app_ready(*_args: object) -> None:
-            nonlocal ready_sent
-            if ready_sent:
-                return
-            ready_sent = True
-            with contextlib.suppress(Exception):  # noqa: BLE001 - marker is best effort
-                sys.stdout.write("\x1b]1337;pa-app-ready\x07")
-                sys.stdout.flush()
+                app.after_render += _mark_app_ready
+                return app.run()
 
-        app.after_render += _mark_app_ready
-
-        async def _watch_terminal_size() -> None:
-            last = shutil.get_terminal_size()
-            while True:
-                await asyncio.sleep(0.1)
-                current = shutil.get_terminal_size()
-                if current != last:
-                    last = current
-                    app.invalidate()
-
-        watcher = asyncio.create_task(_watch_terminal_size())
         try:
-            return await app.run_async()
+            return await asyncio.to_thread(_run_app)
         finally:
-            watcher.cancel()
             self._app = None
 
     def _sync_app_size(self) -> None:

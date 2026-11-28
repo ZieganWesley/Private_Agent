@@ -242,9 +242,7 @@ def ansi_screen(raw: str) -> str:
                         lines[row][: column + 1] = [" "] * (column + 1)
                     else:
                         lines[row] = []
-                elif final == "h" and any(
-                    value in params for value in ("1049", "47")
-                ):
+                elif final == "h" and any(value in params for value in ("1049", "47")):
                     # Entering the alternate screen gives a fresh canvas.
                     lines = [[]]
                     row = column = 0
@@ -368,10 +366,14 @@ def run_cli_in_pty(
             found = output.find(marker, cursor)
             if found < 0:
                 break
-            if b"pa-app-ready" not in output[found + len(marker) :]:
+            if marker == PROMPT_MARKER and (
+                b"pa-app-ready" not in output[found + len(marker) :]
+            ):
                 # The Rich fallback also draws ``You ›``.  Wait for the
-                # prompt_toolkit frame's invisible ready marker so a resize
-                # cannot race the application's first render.
+                # prompt_toolkit frame's invisible ready marker so input is
+                # not flushed before the application starts; a resize also
+                # needs the frame painted first.  Blocking console questions
+                # (doctor, consent) pause the app, so their marker is enough.
                 break
             cursor = found + len(marker)
             if before_reply is not None:
