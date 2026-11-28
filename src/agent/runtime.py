@@ -29,10 +29,7 @@ from . import runtime_f_integration as f_integration
 from ui.chat_ui import ChatTranscript
 from ui.markup import citation_line, plan_line, verification_line
 from ui.startup import ready_header, startup_section, welcome_panel
-from platform_support import (
-    detect_platform,
-    is_windows_mount_path,
-)
+from platform_support import is_windows_mount_path
 
 from config import (
     AGENT_PERMISSION_MODE,
@@ -2235,9 +2232,6 @@ async def _choose_provider(
             "Resumed history messages": len(chat_history),
         }
     )
-    _platform_info = detect_platform()
-    os_name = _platform_info.name or _platform_info.system or sys.platform
-    architecture = _platform_info.machine
     console.print(
         ready_header(
             model=selected_model,
@@ -2257,7 +2251,6 @@ async def _choose_provider(
             rag_active=is_rag_active,
             skills=len(loaded_skills),
             capabilities=capabilities,
-            platform=f"{os_name} ({architecture})" if architecture else os_name,
             width=console.size.width,
         )
     )
