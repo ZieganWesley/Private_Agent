@@ -65,6 +65,35 @@ SESSION_COMMANDS = {
     "switch": "Return to model selection.",
 }
 
+# Footer commands map to the concrete branch that handles them in the session
+# loop. Keeping this authoritative list here lets the regression test prove a
+# command is dispatched, not merely described in the help registry.
+FOOTER_COMMAND_ACTIONS: dict[str, str] = {
+    "/help": "help",
+    "/commands": "help",
+    "/status": "status",
+    "/thinking": "thinking",
+    "/think": "thinking",
+    "/effort": "effort",
+    "/think-effort": "effort",
+    "/top": "scroll",
+    "/bottom": "scroll",
+    "/up": "scroll",
+    "/down": "scroll",
+    "switch": "switch",
+    "exit": "exit",
+}
+
+
+def resolve_footer_command(text: str) -> str | None:
+    """Return the session-loop action for a footer command, if any."""
+    stripped = (text or "").strip()
+    if not stripped:
+        return None
+    name = stripped.split(None, 1)[0].lower()
+    return FOOTER_COMMAND_ACTIONS.get(name)
+
+
 _FILE_REFERENCE = re.compile(r"(?<!\S)@(?P<path>\"[^\"]+\"|'[^']+'|\S+)")
 _MAX_COMPLETIONS = 200
 _MAX_FOLDER_CONTEXT_FILES = 100
