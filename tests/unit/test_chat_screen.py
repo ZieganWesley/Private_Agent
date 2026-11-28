@@ -101,3 +101,45 @@ def test_chat_screen_busy_state_matches_reference_ribbon():
     assert "Model is responding..." in rendered
     assert "⏳ busy" in rendered
     assert "You ›" not in rendered
+
+
+def test_ribbon_keeps_every_group_visible_at_80_columns():
+    console = Console(file=StringIO(), width=80, height=30, no_color=True)
+    screen = ChatScreenUI(
+        console,
+        lambda: StatusState(
+            model="local-model",
+            provider="Local (llama.cpp)",
+            permission_mode="manual",
+            context_tokens=1590,
+            context_maximum=2731,
+            thinking_enabled=False,
+            skills_count=3,
+            capabilities={"tools": "yes"},
+        ),
+    )
+    screen.add_user("hello")
+
+    output = StringIO()
+    Console(file=output, width=80, height=30, no_color=True).print(screen.render())
+    rendered = output.getvalue()
+
+    for expected in (
+        "[Context & Caps]",
+        "📊Ctx:1590/2731 (58%)",
+        "📁WS:on",
+        "🔎RAG:on",
+        "📚Skills:3",
+        "Caps:🔧➖➖➖🙈🔇",
+        "[● ready]",
+    ):
+        assert expected in rendered, expected
+    assert screen.render()["ribbon"].size == len(screen._ribbon_lines(80)) + 2
+
+
+def test_ribbon_uses_two_content_rows_at_160_columns():
+    console = Console(file=StringIO(), width=160, height=30, no_color=True)
+    screen = ChatScreenUI(console)
+
+    assert len(screen._ribbon_lines(160)) == 2
+    assert screen.render()["ribbon"].size == 4

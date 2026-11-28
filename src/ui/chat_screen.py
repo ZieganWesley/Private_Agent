@@ -255,7 +255,18 @@ class ChatScreenUI:
             border = resolve_style("muted")
         return Panel(content, border_style=border, padding=(0, 1))
 
-    def _render_ribbon(self) -> Panel:
+    @staticmethod
+    def _ribbon_fits(value: str, width: int) -> bool:
+        """Return whether a markup line fits without wrapping."""
+        return Text.from_markup(value).cell_len <= width
+
+    def _ribbon_lines(self, width: int) -> list[str]:
+        """Pack ribbon groups into as many lines as the terminal needs.
+
+        Rich clips a fixed-height panel silently, so the old three-row body
+        lost the whole context group below 100 columns. The layout now sizes
+        the ribbon from these measured rows instead of assuming a height.
+        """
         state = self._state()
         busy = self._processing or state.processing
         suffix = "busy" if busy else "ready"
@@ -284,43 +295,84 @@ class ChatScreenUI:
         caps = capability_icons(state.capabilities)
         run_badge = escape(f"[{'⏳ busy' if busy else '● ready'}]")
 
-        model_row = (
-            f"[{group}][Model & Mode][/{group}] "
-            f"[{accent}]{provider_model}[/{accent}] · "
-            f"Mode:[{val}]{mode}[/{val}] · "
-            f"🧠Think:[{val}]{thinking}({effort})[/{val}]"
-        )
-        safety_row = (
+        model_parts = [
+            f"[{group}][Model & Mode][/{group}] [{accent}]{provider_model}[/{accent}]",
+            f"Mode:[{val}]{mode}[/{val}]",
+            f"🧠Think:[{val}]{thinking}({effort})[/{val}]",
+        ]
+        safety_parts = [
             f"[{group}][Safety & Execution][/{group}] "
-            f"🔐Perm:[{val}]{permission}[/{val}] · "
-            f"🧰Tools:[{val}]{tools_used}[/{val}] · "
-            f"⚙️BG:[{val}]{background}[/{val}] · "
-            f"{net_icon}Net:[{val}]{net_perm}[/{val}]"
-        )
-        # Emoji are double-width in a terminal, so the reference's spaced
-        # separators push the context row past a 100-column panel even though
-        # its character count looks short enough. Tighten only when needed.
-        sep = " · " if self.console.size.width >= 120 else "·"
-        context_row = sep.join(
-            (
-                f"[{group}][Context & Caps][/{group}] "
-                f"📊Ctx:[{val}]{ctx_used}/{ctx_max} ({ctx_pct}%)[/{val}]",
-                f"📁WS:[{val}]{workspace}[/{val}]",
-                f"🔎RAG:[{val}]{rag}[/{val}]",
-                f"📚Skills:[{val}]{skills}[/{val}]",
-                f"Caps:{caps}",
-                f"[{accent}]{run_badge}[/{accent}]",
-            )
-        )
-        if self.console.size.width >= 160:
-            body = f"{model_row}   │   {safety_row}\n{context_row}"
+            f"🔐Perm:[{val}]{permission}[/{val}]",
+            f"🧰Tools:[{val}]{tools_used}[/{val}]",
+            f"⚙️BG:[{val}]{background}[/{val}]",
+            f"{net_icon}Net:[{val}]{net_perm}[/{val}]",
+        ]
+        context_parts = [
+            f"[{group}][Context & Caps][/{group}] "
+            f"📊Ctx:[{val}]{ctx_used}/{ctx_max} ({ctx_pct}%)[/{val}]",
+            f"📁WS:[{val}]{workspace}[/{val}]",
+            f"🔎RAG:[{val}]{rag}[/{val}]",
+            f"📚Skills:[{val}]{skills}[/{val}]",
+            f"Caps:{caps} · [{accent}]{run_badge}[/{accent}]",
+        ]
+
+        # Panel padding and borders consume four columns.
+        available = max(width - 4, 20)
+        rows: list[str] = []
+
+        top = f"{' · '.join(model_parts)}   │   {' · '.join(safety_parts)}"
+        if width >= 160 and self._ribbon_fits(top, available):
+            rows.append(top)
         else:
-            # Keep the reference groups readable in ordinary 80-120 column
-            # terminals instead of wrapping the safety group mid-label.
-            body = f"{model_row}\n{safety_row}\n{context_row}"
+            rows.extend(self._pack_ribbon(model_parts, available, indent=15))
+            rows.extend(self._pack_ribbon(safety_parts, available, indent=21))
+        rows.extend(self._pack_ribbon(context_parts, available, indent=17))
+        return rows
+
+    def _pack_ribbon(
+        self,
+        parts: list[str],
+        width: int,
+        *,
+        indent: int,
+    ) -> list[str]:
+        """Join ribbon parts, preferring a full spaced separator."""
+        continuation = " " * indent
+        lines: list[str] = []
+        current = parts[0]
+        for part in parts[1:]:
+            candidate = f"{current} · {part}"
+            if self._ribbon_fits(candidate, width):
+                current = candidate
+                continue
+            # One space is still readable; running words together is not.
+            tight = f"{current} ·{part}"
+            if self._ribbon_fits(tight, width):
+                current = tight
+                continue
+            lines.append(current)
+            current = f"{continuation}{part}"
+        lines.append(current)
+        return lines
+
+    def _ribbon_height(self, rows: list[str], width: int) -> int:
+        """Count wrapped content rows, so a long unbroken value cannot clip."""
+        available = max(width - 4, 20)
+        content = sum(
+            max(1, len(Text.from_markup(row).wrap(self.console, available)))
+            for row in rows
+        )
+        return content + 2
+
+    def _render_ribbon(self, rows: list[str] | None = None) -> Panel:
+        if rows is None:
+            rows = self._ribbon_lines(self.console.size.width)
+        state = self._state()
+        busy = self._processing or state.processing
+        suffix = "busy" if busy else "ready"
 
         return Panel(
-            Text.from_markup(body),
+            Text.from_markup("\n".join(rows)),
             title=Text("Live Status Ribbon", style=resolve_style("muted")),
             style=resolve_style(f"ribbon.bg.{suffix}"),
             border_style=resolve_style(f"border.ribbon.{suffix}"),
@@ -329,11 +381,17 @@ class ChatScreenUI:
 
     def render(self) -> Layout:
         """Build the three-pane screen without entering it."""
+        width = self.console.size.width
+        ribbon_rows = self._ribbon_lines(width)
         layout = Layout()
         layout.split_column(
             Layout(self._render_chat_pane(), name="chat", ratio=1),
             Layout(self._render_input_pane(), name="input", size=3),
-            Layout(self._render_ribbon(), name="ribbon", size=5),
+            Layout(
+                self._render_ribbon(ribbon_rows),
+                name="ribbon",
+                size=self._ribbon_height(ribbon_rows, width),
+            ),
         )
         return layout
 
