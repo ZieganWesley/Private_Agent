@@ -118,10 +118,10 @@ def test_session_loop_stays_small_after_the_split():
     import inspect
 
     session_source = inspect.getsource(runtime._run_agent_cli_session)
-    # The turn loop body is still large; startup, provider selection and the
-    # configuration controller are out. Keep the remaining orchestration bounded
-    # after adding the live transcript bridge.
-    assert len(session_source.splitlines()) < 1930
+    # The turn loop body is still large; startup, provider selection,
+    # configuration confirmation and the live transcript surface are out.
+    # Keep the remaining orchestration under the original 1900-line bound.
+    assert len(session_source.splitlines()) < 1900
     assert "_prepare_session(" in session_source
     assert "_choose_provider(" in session_source
 

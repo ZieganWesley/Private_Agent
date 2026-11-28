@@ -70,7 +70,6 @@ from config import (
     SHOW_TURN_DIVIDER,
     SHOW_TURN_STATS,
     SHOW_WELCOME_SCREEN,
-    STATUS_BAR,
     SYSTEM_PROMPT,
     TASK_STALE_AFTER_DAYS,
     THINKING_EFFORT_DEFAULT,
@@ -113,6 +112,11 @@ from .context_engine import plan_turn_compaction
 from .console import console
 from .commands import mission_runtime as _mission_runtime
 from .commands.mission_runtime import mission_slash_command as _mission_slash_command
+from .session_orchestration import (
+    confirm_provider_selection as _confirm_provider_selection,
+    finalize_selected_rag as _finalize_selected_rag,
+    start_chat_surface as _start_chat_surface,
+)
 from .steering_session import begin_steering_turn, start_steering_channel
 from .lazy_imports import install_lazy_globals
 from .memory_context import (
@@ -2400,54 +2404,41 @@ async def _run_agent_cli_session(
                 get_event_bus().subscribe(Event, json_output.emit_event)
                 return
             continue
-        from .rag_runtime import finalize_rag_selection
-
         (
             vectorstore,
             is_rag_active,
             rag_signature,
             rag_last_check,
             rag_task,
-        ) = await finalize_rag_selection(
-            selection,
-            rag_task,
-            docs_input,
-            console,
-            _SESSION_INFO,
-            knowledge_base_signature,
-            vectorstore,
-            is_rag_active,
-            rag_signature,
-            rag_last_check,
+        ) = await _finalize_selected_rag(
+            selection=selection,
+            rag_task=rag_task,
+            docs_input=docs_input,
+            vectorstore=vectorstore,
+            is_rag_active=is_rag_active,
+            rag_signature=rag_signature,
+            rag_last_check=rag_last_check,
         )
-        _ACTIVE_RAG_TASK = None
-        provider_type = selection.provider_type
-        selected_model = selection.selected_model
-        capabilities = selection.capabilities
-        llm = selection.llm
-        llm_with_tools = selection.llm_with_tools
-        tools_list = selection.tools_list
-        from ui.config_flow import (
-            provider_label_for,
-            run_provider_configuration_gate,
-        )
-
-        provider_label = provider_label_for(selection)
-        action = run_provider_configuration_gate(
-            console,
-            setup.configuration,
-            selection,
-            model=selected_model,
-            permission=permission_mode,
-            workspace=str(SandboxManager.get_root()),
+        confirmed = await _confirm_provider_selection(
+            configuration=setup.configuration,
+            selection=selection,
+            permission_mode=permission_mode,
             rag_path=docs_input,
             rag_active=is_rag_active,
             session_id=session_id,
-            input_fn=input_provider,
+            input_provider=input_provider,
         )
-        if action == "reconfigure":
-            await _discard_session_startup()
+        if confirmed is None:
             return "reconfigure"
+        (
+            provider_label,
+            provider_type,
+            selected_model,
+            capabilities,
+            llm,
+            llm_with_tools,
+            tools_list,
+        ) = confirmed
         selected_local_runtime = selection.selected_local_runtime
         include_private_context = selection.include_private_context
         startup_memory_context = selection.startup_memory_context
@@ -2507,38 +2498,22 @@ async def _run_agent_cli_session(
             active_code_workspace = None
             return result
 
-        from ui.session_presentation import SessionPresentation
-        from ui.session_ui import start_session_surface
-
-        presentation = SessionPresentation.for_runtime(
-            setup,
-            selection,
-            workspace_fallback=str(SandboxManager.get_root()),
-            rag_active=is_rag_active,
-        )
-        session_ui, chat_screen = start_session_surface(
+        session_ui, chat_screen = _start_chat_surface(
+            setup=setup,
+            selection=selection,
             console=console,
-            status_bar=STATUS_BAR,
             model=selected_model,
             permission=permission_mode,
             provider=provider_label,
             thinking_enabled=thinking_enabled,
             thinking_effort=thinking_effort,
-            skills_count=len(loaded_skills),
-            capabilities=capabilities,
-            rag_enabled=is_rag_active,
-            # Connectivity is probed when a network action is authorized, not
-            # during startup. The default stays optimistic until the first real
-            # check updates the ribbon; this keeps consent prompts on one probe.
-            internet_online=True,
-            internet_allowed=WEB_RESEARCH_CONSENT != "never",
-            workspace_root=SandboxManager.get_root(),
             skills=loaded_skills,
+            capabilities=capabilities,
+            rag_active=is_rag_active,
             input_history=cli_input_history,
             non_interactive=non_interactive,
+            llm=llm,
             show_welcome=SHOW_WELCOME_SCREEN,
-            subagent_llm=llm,
-            banner=presentation.ready_header(width=console.size.width),
         )
         _local_model_has_answered = False
         _pending_user_input = None
