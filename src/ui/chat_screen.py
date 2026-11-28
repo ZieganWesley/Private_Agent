@@ -67,7 +67,7 @@ class ChatScreenUI:
         self._cached_width = 0
         self._live: Live | None = None
         self._started = False
-        self._last_width: int | None = None
+        self._last_size: tuple[int, int] | None = None
 
     # ------------------------------------------------------------------
     # Transcript
@@ -405,19 +405,19 @@ class ChatScreenUI:
         """
         # Keep prior output in the scrollback; clearing it hid consent prompts
         # from PTY captures and terminal history.
-        self._last_width = self.console.size.width
+        self._last_size = (self.console.size.width, self.console.size.height)
         self.console.print(self.render())
 
     def resize(self) -> None:
-        """Repaint the layout at the terminal's current width."""
-        width = self.console.size.width
-        if width == self._last_width:
+        """Repaint the layout at the terminal's current size."""
+        size = (self.console.size.width, self.console.size.height)
+        if size == self._last_size:
             return
-        self._last_width = width
+        self._last_size = size
         if self._live is not None:
             self._live.update(self.render())
             return
-        # The old panes are wrapped at the previous width; clear them before
+        # The old panes are wrapped at the previous size; clear them before
         # drawing the reflowed screen so both layouts are not left interleaved.
         self.console.clear()
         self.console.print(self.render())
