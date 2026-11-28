@@ -2587,6 +2587,11 @@ async def _run_agent_cli_session(
                                 skills=loaded_skills,
                                 history=cli_input_history,
                                 bottom_toolbar=session_ui.ribbon_text(),
+                                on_resize=(
+                                    chat_screen.resize
+                                    if chat_screen is not None
+                                    else None
+                                ),
                             )
                         ).strip()
                         if chat_screen is not None and user_input:

@@ -7,7 +7,7 @@ import shlex
 import shutil
 import sys
 import threading
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from itertools import islice
 from pathlib import Path
 from typing import Any
@@ -426,6 +426,47 @@ def build_prompt_key_bindings() -> KeyBindings:
     return bindings
 
 
+def _resize_refresh_hook(on_resize: Callable[[], None]) -> Callable[[], None]:
+    """Run ``on_resize`` when prompt_toolkit sees a new terminal width.
+
+    prompt_toolkit redraws its own prompt on SIGWINCH but cannot know about
+    the full-screen panes printed above it. Wrap its private resize callback
+    (there is no public per-session resize event) and repaint through
+    ``run_in_terminal`` so the prompt is hidden while the screen is rewritten.
+    """
+    from prompt_toolkit.application import run_in_terminal
+    from prompt_toolkit.application.current import get_app
+
+    def _pre_run() -> None:
+        app = get_app()
+        original = app._on_resize
+        last_width = app.output.get_size().columns
+
+        def _on_resize() -> None:
+            nonlocal last_width
+            original()
+            width = app.output.get_size().columns
+            if width == last_width:
+                return
+            last_width = width
+
+            async def _refresh() -> None:
+                await run_in_terminal(on_resize)
+
+            app.create_background_task(_refresh())
+
+        app._on_resize = _on_resize
+
+        # A resize can land between the initial paint and prompt_toolkit taking
+        # over the terminal, before its WINCH handler is attached.
+        async def _initial_refresh() -> None:
+            await run_in_terminal(on_resize)
+
+        app.create_background_task(_initial_refresh())
+
+    return _pre_run
+
+
 async def prompt_user_input(
     console: Any,
     workspace_root: Path,
@@ -433,6 +474,7 @@ async def prompt_user_input(
     skills: Mapping[str, Any] | None = None,
     history: History | None = None,
     bottom_toolbar: str | None = None,
+    on_resize: Callable[[], None] | None = None,
 ) -> str:
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         return console.input(prompt_message, markup=False)
@@ -446,6 +488,8 @@ async def prompt_user_input(
     kwargs = {}
     if bottom_toolbar:
         kwargs["bottom_toolbar"] = bottom_toolbar
+    if on_resize is not None:
+        kwargs["pre_run"] = _resize_refresh_hook(on_resize)
     return await session.prompt_async(
         prompt_text(prompt_message, console=console), **kwargs
     )

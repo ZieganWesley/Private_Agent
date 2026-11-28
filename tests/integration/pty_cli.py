@@ -136,6 +136,15 @@ async def _prompt_user_input(*_args, **_kwargs):
     return "exit" if not line else line.strip()
 
 
+if os.environ.get("PA_REAL_PROMPT"):
+    from agent.interactive import prompt_user_input as _real_prompt_user_input
+
+    async def _prompt_user_input(*args, **kwargs):
+        sys.stdout.write("\x1b]1337;pa-prompt\x07")
+        sys.stdout.flush()
+        return await _real_prompt_user_input(*args, **kwargs)
+
+
 runtime._prepare_session = _prepare_session
 runtime._choose_provider = _choose_provider
 runtime.prompt_user_input = _prompt_user_input
@@ -262,6 +271,10 @@ def run_cli_in_pty(
     extra_env: dict[str, str] | None = None,
     before_reply: Callable[[bytes], None] | None = None,
     width: int = 100,
+    resize: tuple[int, int] | None = None,
+    resize_delay: float = 0.5,
+    reply_delay: float = 0.0,
+    emulate_cpr: bool = False,
 ) -> tuple[str, bytes]:
     """Run the CLI under a PTY and send each reply when its marker appears."""
     repository = Path(__file__).resolve().parents[2]
@@ -280,10 +293,12 @@ def run_cli_in_pty(
             "XDG_CONFIG_HOME": str(tmp_path / "config"),
             "PYTHONPATH": str(repository / "src"),
             "TERM": "xterm-256color",
-            "COLUMNS": str(width),
-            "LINES": "30",
         }
     )
+    # Rich reads the exported size before the terminal's own size; leaving a
+    # stale COLUMNS behind would ignore a mid-session resize.
+    environment.pop("COLUMNS", None)
+    environment.pop("LINES", None)
     if extra_env:
         environment.update(extra_env)
     environment.pop("NO_COLOR", None)
@@ -308,18 +323,38 @@ def run_cli_in_pty(
     output = bytearray()
     pending = deque(replies)
     cursor = 0
+    resized = False
     deadline = time.monotonic() + 30
 
     def send_pending() -> None:
-        nonlocal cursor
+        nonlocal cursor, resized
         while pending:
             marker, reply = pending[0]
             found = output.find(marker, cursor)
             if found < 0:
                 break
+            if (
+                resize is not None
+                and not resized
+                and b"User: " not in output[found + len(marker) :]
+            ):
+                # Wait until prompt_toolkit has drawn its prompt and attached
+                # its resize handler before changing the window size.
+                break
             cursor = found + len(marker)
             if before_reply is not None:
                 before_reply(marker)
+            if resize is not None and not resized:
+                rows, columns = resize
+                fcntl.ioctl(
+                    master,
+                    termios.TIOCSWINSZ,
+                    struct.pack("HHHH", rows, columns, 0, 0),
+                )
+                resized = True
+                time.sleep(resize_delay)
+            if reply_delay:
+                time.sleep(reply_delay)
             os.write(master, reply)
             pending.popleft()
 
@@ -341,6 +376,8 @@ def run_cli_in_pty(
             if not chunk:
                 break
             output.extend(chunk)
+            if emulate_cpr and b"\x1b[6n" in chunk:
+                os.write(master, b"\x1b[30;1R")
             send_pending()
         while True:
             ready, _, _ = select.select([master], [], [], 0.2)
