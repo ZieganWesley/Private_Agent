@@ -261,6 +261,7 @@ def run_cli_in_pty(
     replies: Sequence[tuple[bytes, bytes]] = ((PROMPT_MARKER, b"exit\n"),),
     extra_env: dict[str, str] | None = None,
     before_reply: Callable[[bytes], None] | None = None,
+    width: int = 100,
 ) -> tuple[str, bytes]:
     """Run the CLI under a PTY and send each reply when its marker appears."""
     repository = Path(__file__).resolve().parents[2]
@@ -279,7 +280,7 @@ def run_cli_in_pty(
             "XDG_CONFIG_HOME": str(tmp_path / "config"),
             "PYTHONPATH": str(repository / "src"),
             "TERM": "xterm-256color",
-            "COLUMNS": "100",
+            "COLUMNS": str(width),
             "LINES": "30",
         }
     )
@@ -292,7 +293,7 @@ def run_cli_in_pty(
     fcntl.ioctl(
         master,
         termios.TIOCSWINSZ,
-        struct.pack("HHHH", 30, 100, 0, 0),
+        struct.pack("HHHH", 30, width, 0, 0),
     )
     process = subprocess.Popen(
         [sys.executable, "-u", str(harness)],
