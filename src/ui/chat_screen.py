@@ -252,13 +252,6 @@ class ChatScreenUI:
         block = self.transcript.streaming
         return block.renderable if block is not None else None
 
-    @streaming_renderable.setter
-    def streaming_renderable(self, item: RenderableType | None) -> None:
-        if item is None:
-            self.transcript.clear_streaming()
-        else:
-            self.transcript.replace_streaming(item, content=self._streaming_text)
-
     def commit_assistant_stream(self) -> None:
         """Move the completed stream into the transcript as one final block."""
         text = self._streaming_text
@@ -648,7 +641,10 @@ class ChatScreenUI:
         self, item: RenderableType | None, *, force: bool = False
     ) -> None:
         """Show or clear the in-progress assistant block."""
-        self.streaming_renderable = item
+        if item is None:
+            self.transcript.clear_streaming()
+        else:
+            self.transcript.replace_streaming(item, content=self._streaming_text)
         now = time.monotonic()
         # Token streams are bursty; one repaint every ~15 fps is enough.
         if force or now - self._last_stream_refresh >= 1 / 15:

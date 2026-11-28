@@ -232,6 +232,40 @@ def test_chat_screen_commits_streamed_assistant_once():
     assert len(screen.history) == 2
 
 
+def test_chat_screen_streaming_writes_through_transcript_model(monkeypatch):
+    console = Console(file=StringIO(), width=100, height=30, no_color=True)
+    screen = ChatScreenUI(console)
+    calls = []
+
+    replace_streaming = screen.transcript.replace_streaming
+    clear_streaming = screen.transcript.clear_streaming
+
+    def track_replace(renderable, *, content=""):
+        calls.append(("replace", renderable, content))
+        return replace_streaming(renderable, content=content)
+
+    def track_clear():
+        calls.append(("clear",))
+        return clear_streaming()
+
+    monkeypatch.setattr(screen.transcript, "replace_streaming", track_replace)
+    monkeypatch.setattr(screen.transcript, "clear_streaming", track_clear)
+
+    screen.set_streaming_text("draft answer")
+
+    assert calls and calls[-1][0] == "replace"
+    assert calls[-1][2] == "draft answer"
+    assert screen.transcript.streaming is not None
+    assert screen.transcript.streaming.content == "draft answer"
+    assert screen.streaming_renderable is screen.transcript.streaming.renderable
+
+    screen.set_streaming(None)
+
+    assert calls[-1] == ("clear",)
+    assert screen.transcript.streaming is None
+    assert screen.streaming_renderable is None
+
+
 def test_chat_screen_finalize_renders_when_stream_had_no_visible_text():
     console = Console(file=StringIO(), width=100, height=30, no_color=True)
     screen = ChatScreenUI(console)
