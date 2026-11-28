@@ -173,8 +173,35 @@ if os.environ.get("PA_REAL_PROMPT"):
         return await _real_prompt_user_input(*args, **kwargs)
 
 
-runtime._prepare_session = _prepare_session
-runtime._choose_provider = _choose_provider
+if os.environ.get("PA_PTY_REAL_SETUP"):
+    import agent.interactive as interactive
+
+    def _arrow_default(_title, choices, default=None):
+        values = {value for value, _label in choices}
+        return default if default in values else choices[0][0]
+
+    interactive.arrow_select = _arrow_default
+    runtime._discover_available_local_runtimes = lambda: [
+        SimpleNamespace(
+            name="pty-local",
+            models=["pty-model"],
+            base_url="http://127.0.0.1:1",
+            kind="openai",
+        )
+    ]
+    runtime._make_selected_local_chat_model = lambda *_args, **_kwargs: _FakeLLM()
+    runtime.inspect_openai_compatible_model_capabilities = lambda *_args, **_kwargs: {
+        "tools": False,
+        "function_calls": False,
+        "structured_output": False,
+        "thinking": False,
+        "vision": False,
+        "audio": False,
+        "context_window": 4096,
+    }
+else:
+    runtime._prepare_session = _prepare_session
+    runtime._choose_provider = _choose_provider
 runtime.prompt_user_input = _prompt_user_input
 runtime.SHOW_WELCOME_SCREEN = False
 runtime.SHOW_TURN_DIVIDER = False
@@ -328,6 +355,7 @@ def run_cli_in_pty(
     reply_delay: float = 0.0,
     emulate_cpr: bool = False,
     snapshot_path: Path | None = None,
+    cwd: Path | None = None,
 ) -> tuple[str, bytes]:
     """Run the CLI under a PTY and send each reply when its marker appears."""
     repository = Path(__file__).resolve().parents[2]
@@ -368,7 +396,7 @@ def run_cli_in_pty(
         stdin=slave,
         stdout=slave,
         stderr=slave,
-        cwd=repository,
+        cwd=Path(cwd) if cwd is not None else repository,
         env=environment,
         start_new_session=True,
     )
