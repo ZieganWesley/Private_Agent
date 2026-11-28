@@ -33,11 +33,16 @@ class SessionUI:
         self._output_tokens: Any = None
         self._provider: str = ""
         self._provider_mode: str = ""
+        self._mode: str = "agentic"
         self._thinking_enabled: bool = False
         self._thinking_effort: str = "med"
         self._skills_count: int = 0
         self._capabilities: dict[str, Any] = {}
         self._rag_enabled: bool = True
+        self._tools_used: int = 0
+        self._internet_online: bool = True
+        self._internet_allowed: bool = True
+        self._workspace_enabled: bool = True
         self._context_used: int = 0
         self._context_max: int = 0
         self._bg: int = 0
@@ -57,11 +62,16 @@ class SessionUI:
             background_processes=self._bg,
             provider=self._provider,
             provider_mode=self._provider_mode,
+            mode=self._mode,
             thinking_enabled=self._thinking_enabled,
             thinking_effort=self._thinking_effort,
             skills_count=self._skills_count,
             capabilities=dict(self._capabilities),
             rag_enabled=self._rag_enabled,
+            tools_used=self._tools_used,
+            internet_online=self._internet_online,
+            internet_allowed=self._internet_allowed,
+            workspace_enabled=self._workspace_enabled,
         )
 
     def bind(
@@ -72,11 +82,17 @@ class SessionUI:
         output_tokens: Any = None,
         provider: str | None = None,
         provider_mode: str | None = None,
+        mode: str | None = None,
         thinking_enabled: bool | None = None,
         thinking_effort: str | None = None,
         skills_count: int | None = None,
         capabilities: dict[str, Any] | None = None,
         rag_enabled: bool | None = None,
+        tools_used: int | None = None,
+        internet_online: bool | None = None,
+        internet_allowed: bool | None = None,
+        workspace_enabled: bool | None = None,
+        **kwargs: Any,
     ) -> None:
         if model is not None:
             self._model = model
@@ -88,6 +104,8 @@ class SessionUI:
             self._provider = str(provider)
         if provider_mode is not None:
             self._provider_mode = str(provider_mode)
+        if mode is not None:
+            self._mode = str(mode)
         if thinking_enabled is not None:
             self._thinking_enabled = bool(thinking_enabled)
         if thinking_effort is not None:
@@ -98,6 +116,60 @@ class SessionUI:
             self._capabilities = dict(capabilities)
         if rag_enabled is not None:
             self._rag_enabled = bool(rag_enabled)
+        if tools_used is not None:
+            self._tools_used = int(tools_used)
+        if internet_online is not None:
+            self._internet_online = bool(internet_online)
+        if internet_allowed is not None:
+            self._internet_allowed = bool(internet_allowed)
+        if workspace_enabled is not None:
+            self._workspace_enabled = bool(workspace_enabled)
+        # Accept common alias names so callers can bind facts either by their
+        # StatusState field names or by shorter runtime-friendly names.
+        alias_map = {
+            "agent_mode": "mode",
+            "execution_mode": "mode",
+            "tools": "tools_used",
+            "tool_count": "tools_used",
+            "tools_count": "tools_used",
+            "network_online": "internet_online",
+            "online": "internet_online",
+            "network_allowed": "internet_allowed",
+            "internet_consent": "internet_allowed",
+            "network_consent": "internet_allowed",
+            "workspace": "workspace_enabled",
+            "rag": "rag_enabled",
+            "rag_active": "rag_enabled",
+            "skills": "skills_count",
+            "caps": "capabilities",
+            "thinking": "thinking_enabled",
+        }
+        for key, value in kwargs.items():
+            target = alias_map.get(key, key)
+            if target == "mode" and value is not None:
+                self._mode = str(value)
+            elif target == "tools_used" and value is not None:
+                self._tools_used = int(value)
+            elif target == "internet_online" and value is not None:
+                self._internet_online = bool(value)
+            elif target == "internet_allowed" and value is not None:
+                self._internet_allowed = bool(value)
+            elif target == "workspace_enabled" and value is not None:
+                self._workspace_enabled = bool(value)
+            elif target == "rag_enabled" and value is not None:
+                self._rag_enabled = bool(value)
+            elif target == "skills_count" and value is not None:
+                self._skills_count = int(value)
+            elif target == "capabilities" and value is not None:
+                self._capabilities = dict(value)
+            elif target == "thinking_enabled" and value is not None:
+                self._thinking_enabled = bool(value)
+            elif target == "thinking_effort" and value is not None:
+                self._thinking_effort = str(value)
+            elif target == "provider" and value is not None:
+                self._provider = str(value)
+            elif target == "provider_mode" and value is not None:
+                self._provider_mode = str(value)
         self._footer.update(self._current_state())
         # The footer owns the ribbon: Mode A paints it live and Mode B prints
         # it as each turn's closing line, so no copy is printed here.
@@ -177,6 +249,40 @@ class SessionUI:
     def print(self, *args: Any, **kwargs: Any) -> None:
         """Passthrough to the shared console so all output has one owner."""
         self.console.print(*args, **kwargs)
+
+    def set_mode(self, mode: Any) -> None:
+        self._mode = str(mode)
+        self._footer.update(self._current_state())
+
+    def set_tools_used(self, count: Any) -> None:
+        self._tools_used = int(count)
+        self._footer.update(self._current_state())
+
+    def record_tool_call(self) -> None:
+        self._tools_used += 1
+        self._footer.update(self._current_state())
+
+    def increment_tools_used(self) -> None:
+        self.record_tool_call()
+
+    def set_internet(
+        self, *, online: bool | None = None, allowed: bool | None = None
+    ) -> None:
+        if online is not None:
+            self._internet_online = bool(online)
+        if allowed is not None:
+            self._internet_allowed = bool(allowed)
+        self._footer.update(self._current_state())
+
+    def set_network(self, **kwargs: Any) -> None:
+        self.set_internet(**kwargs)
+
+    def set_workspace_enabled(self, enabled: bool) -> None:
+        self._workspace_enabled = bool(enabled)
+        self._footer.update(self._current_state())
+
+    def set_workspace(self, enabled: bool) -> None:
+        self.set_workspace_enabled(enabled)
 
     def close(self) -> None:
         self._footer.stop()

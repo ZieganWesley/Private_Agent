@@ -487,6 +487,8 @@ async def _preflight_tool_calls(
             continue
         state.tool_call_count += 1
         _SESSION_STATS.record_tool_call(str(tool_call.get("name") or "unknown"))
+        with contextlib.suppress(Exception):
+            session_ui.record_tool_call()
         network_authorized = False
         media_capture_authorized = False
         # Planning mode no longer limits the model to one planner call per
@@ -608,6 +610,11 @@ async def _preflight_tool_calls(
                 permission_mode=("manual" if planning_search else turn_permission_mode),
                 session_consent_state=network_consent_state,
             )
+            with contextlib.suppress(Exception):
+                session_ui.set_internet(
+                    allowed=network_authorized,
+                    online=has_internet_connection(),
+                )
             if not network_authorized:
                 state.blocked_tool_messages.append(
                     ToolMessage(
@@ -2541,6 +2548,15 @@ async def _run_agent_cli_session(
             permission=permission_mode,
             provider=provider_label,
             thinking_enabled=thinking_enabled,
+            thinking_effort=thinking_effort,
+            skills_count=len(loaded_skills),
+            capabilities=capabilities,
+            rag_enabled=is_rag_active,
+            mode="agentic",
+            workspace_enabled=True,
+            internet_online=has_internet_connection(),
+            internet_allowed=WEB_RESEARCH_CONSENT != "never",
+            tools_used=0,
         )
         chat_screen = None
         if not non_interactive:
