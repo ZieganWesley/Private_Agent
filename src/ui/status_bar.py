@@ -205,6 +205,19 @@ class StatusBar:
         """
         return self._enabled
 
+    def set_enabled(self, enabled: bool) -> None:
+        """Take the footer out of service while another surface owns the ribbon."""
+        enabled = bool(enabled)
+        if enabled == self._enabled:
+            return
+        if not enabled:
+            self.stop()
+            self._enabled = False
+            self._mode = "disabled"
+            return
+        self._enabled = True
+        self._mode = "B" if _plain_mode() else "A"
+
     def stop(self) -> None:
         if not self._enabled or not self._started:
             return

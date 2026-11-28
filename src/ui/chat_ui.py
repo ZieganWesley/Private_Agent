@@ -27,8 +27,9 @@ class ChatMessage:
 
 
 class ChatTranscript:
-    def __init__(self, console=None):
+    def __init__(self, console=None, sink=None):
         self.console = console or _shared_console
+        self.sink = sink
         self.messages: list[ChatMessage] = []
 
     def add_message(
@@ -43,7 +44,9 @@ class ChatTranscript:
         self.messages.append(message)
         if not echo:
             return message
-        if markdown:
+        if self.sink is not None:
+            self.sink.add_transcript_message(role, content, markdown=markdown)
+        elif markdown:
             self.console.print(f"[bold success]{message.avatar}:[/bold success]")
             print_markdown(self.console, content)
         else:
@@ -55,7 +58,9 @@ class ChatTranscript:
     ) -> None:
         # Assistant replies are Markdown; both this path and the live streaming
         # path render through ui.markdown_view so there is one parser.
-        if markdown:
+        if self.sink is not None:
+            self.sink.stream_transcript_chunk(role, chunk, markdown=markdown)
+        elif markdown:
             print_markdown(self.console, chunk, end=end)
         else:
             self.console.print(chunk, end=end)

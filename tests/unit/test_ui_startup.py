@@ -6,7 +6,10 @@ import io
 
 from rich.console import Console
 
+from agent.interactive import SESSION_COMMANDS, SLASH_COMMANDS, format_help
 from ui.startup import (
+    COMMAND_FOOTER,
+    advertised_commands,
     capability_icons,
     field_text,
     figlet_banner,
@@ -126,7 +129,7 @@ def test_runtime_info_panel_shows_runtime_facts_and_capability_icons():
         "/work/project",
         "/work/rag",
         "active",
-        "Commands: /help · /mode · /think · /net · /up · /down · switch · exit",
+        COMMAND_FOOTER,
     ):
         assert expected in rendered, expected
 
@@ -164,6 +167,17 @@ def test_runtime_info_panel_keeps_values_literal():
     assert "🔧❓➖🧠🙈🔇" not in rendered
     assert "inactive" in rendered
     assert "0 · —" in rendered
+
+
+def test_every_advertised_command_has_a_handler():
+    advertised = advertised_commands()
+    handlers = {**SLASH_COMMANDS, **SESSION_COMMANDS}
+    help_text = format_help()
+
+    assert advertised
+    for command in advertised:
+        assert command in handlers, f"{command} has no handler"
+        assert command in help_text, f"{command} is missing from /help"
 
 
 def test_capability_icons_uses_unknown_and_no_states():
@@ -213,7 +227,7 @@ def test_ready_header_combines_banner_panel_and_command_footer():
         "READY · Local-first AI assistant with repository intelligence, memory and tools",
         "Model & Runtime Info",
         "local-model",
-        "Commands: /help · /mode · /think · /net · /up · /down · switch · exit",
+        COMMAND_FOOTER,
     ):
         assert expected in rendered, expected
 

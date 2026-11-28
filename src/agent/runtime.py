@@ -28,8 +28,8 @@ from ui import json_output
 from . import runtime_f_integration as f_integration
 from ui.chat_ui import ChatTranscript
 from ui.markup import citation_line, plan_line, verification_line
-from ui.startup import ready_header, startup_section, welcome_panel
-from platform_support import is_windows_mount_path
+from ui.startup import ready_header, startup_section
+from ui.tool_catalog import print_tool_catalog as _render_tool_catalog
 
 from config import (
     AGENT_PERMISSION_MODE,
@@ -91,7 +91,6 @@ from core.hooks import (
 from rag.citations import format_retrieved_citations
 from utils.run_logging import RUN_LOGGER, log_event, logging_context
 from sandbox import SandboxManager
-from ui import SessionUI
 from .compaction import (
     compact_history,
     compact_loop_messages,
@@ -319,60 +318,12 @@ def _print_tool_catalog(
     unavailable_names=frozenset(),
     override_tool_list=OVERRIDE_TOOL_LIST,
 ):
-    unavailable_names = set(unavailable_names)
-    override_tool_list = set(override_tool_list)
-    overridden_unavailable = unavailable_names & override_tool_list
-    available_count = len(entries) - len(
-        unavailable_names & {entry["name"] for entry in entries}
+    _render_tool_catalog(
+        entries,
+        unavailable_names=unavailable_names,
+        override_tool_list=override_tool_list,
+        console=console,
     )
-    overridden_count = len(
-        overridden_unavailable & {entry["name"] for entry in entries}
-    )
-    table = Table(
-        title=(
-            f"Tool Catalog ({available_count} available, "
-            f"{len(entries) - available_count} unavailable, "
-            f"{overridden_count} overridden)"
-        ),
-        box=None,
-        expand=True,
-        padding=(0, 1),
-        show_lines=False,
-    )
-    table.add_column(
-        "Tool / source",
-        style="bold cyan",
-        no_wrap=True,
-        overflow="ellipsis",
-    )
-    table.add_column(
-        "Description",
-        ratio=3,
-        no_wrap=True,
-        overflow="ellipsis",
-    )
-    table.add_column(
-        "Permission / effects",
-        ratio=2,
-        style="yellow",
-        no_wrap=True,
-        overflow="ellipsis",
-    )
-    for entry in entries:
-        description = " ".join(entry["description"].split()) or "No description"
-        access = f"{entry['permission']}; {entry['effects']}"
-        unavailable = entry["name"] in unavailable_names
-        overridden = entry["name"] in overridden_unavailable
-        tool_label = f"{entry['name']} ({entry['origin']})"
-        if overridden:
-            tool_label += " (override)"
-        table.add_row(
-            tool_label,
-            description,
-            access,
-            style=("red strike" if overridden else "strike") if unavailable else None,
-        )
-    console.print(table)
 
 
 async def authorize_network_research(
@@ -1235,6 +1186,9 @@ async def _build_session_setup(
     global _ACTIVE_MEMORY, _TASK_LEASE_HEARTBEAT
     startup_started = time.monotonic()
     _input = input_provider if input_provider is not None else console.input
+    from ui.config_flow import ConfigStep, ConfigurationController
+
+    configuration = ConfigurationController(console)
     invocation_root = pathlib.Path.cwd()
     project_resources = discover_project_resources(invocation_root)
     rag_docs_default = (
@@ -1442,76 +1396,39 @@ async def _build_session_setup(
                 elapsed_seconds=round(time.monotonic() - mcp_started, 3),
             )
     from providers.selection import requested_workspace
+    from ui.config_flow import resolve_workspace_path
 
-    flagged_workspace = requested_workspace()
-    if flagged_workspace:
-        workspace_input = flagged_workspace
-        console.print(f"[success][Workspace flag][/success] Using {workspace_input}.")
-    elif project_resources.workspace is not None:
-        workspace_input = str(project_resources.workspace)
-        if is_windows_mount_path(workspace_input):
-            console.print(
-                "[warning][WSL][/warning] Workspace is under a Windows drive mount "
-                f"({workspace_input}); file operations may be slow. Prefer a "
-                "Linux filesystem path such as ~/projects."
-            )
-    else:
-        workspace_input = (
-            WORKSPACE_ROOT_DEFAULT
-            if WORKSPACE_ROOT_DEFAULT != "."
-            else _input(
-                "[info]Enter workspace root path for security sandbox "
-                "(Press Enter for current dir): [/info]"
-            ).strip()
-        )
-    if not workspace_input:
-        workspace_input = "."
-    if is_windows_mount_path(workspace_input):
-        console.print(
-            "[warning][WSL][/warning] Workspace is under a Windows drive mount "
-            f"({workspace_input}); file operations may be slow. Prefer a "
-            "Linux filesystem path such as ~/projects."
-        )
+    workspace_input = resolve_workspace_path(
+        console,
+        configuration,
+        flagged=requested_workspace() or "",
+        project_workspace=project_resources.workspace,
+        default=WORKSPACE_ROOT_DEFAULT,
+        invocation_root=invocation_root,
+        input_fn=_input,
+    )
     SandboxManager.set_root(workspace_input)
     SandboxManager.set_approved_extra_folders(APPROVED_EXTRA_FOLDERS)
     _apply_sandbox_network_permission()
+    configuration.complete_step(ConfigStep.WORKSPACE)
     if verbose_startup:
         console.print(
             f"[bold success][Security][/bold success] Workspace root locked to: "
             f"{SandboxManager.get_root()}"
         )
     from providers.selection import requested_rag
+    from ui.config_flow import resolve_rag_path
 
-    flagged_rag = requested_rag()
-    if flagged_rag:
-        docs_input = flagged_rag
-        console.print(f"[success][RAG flag][/success] Using {docs_input}.")
-    elif project_resources.rag is not None:
-        docs_input = str(project_resources.rag)
-        if is_windows_mount_path(docs_input):
-            console.print(
-                "[warning][WSL][/warning] RAG documents are under a Windows drive "
-                f"mount ({docs_input}); indexing may be slow. Prefer a Linux "
-                "filesystem path."
-            )
-    elif rag_docs_default:
-        rag_override = _input(
-            "[warning]RAG documents directory "
-            f"(Enter to use configured path '{rag_docs_default}', or enter a "
-            "project-specific path): [/warning]"
-        ).strip()
-        docs_input = rag_override or rag_docs_default
-    else:
-        docs_input = _input(
-            "[warning]Enter knowledge base (KB) files directory path "
-            "(Press Enter to skip): [/warning]"
-        ).strip()
-    if docs_input and is_windows_mount_path(docs_input):
-        console.print(
-            "[warning][WSL][/warning] RAG documents are under a Windows drive "
-            f"mount ({docs_input}); indexing may be slow. Prefer a Linux "
-            "filesystem path."
-        )
+    docs_input = resolve_rag_path(
+        console,
+        configuration,
+        flagged=requested_rag() or "",
+        project_rag=project_resources.rag,
+        default=rag_docs_default or "",
+        workspace=workspace_input,
+        invocation_root=invocation_root,
+        input_fn=_input,
+    )
     global _ACTIVE_RAG_TASK
     (
         vectorstore,
@@ -1532,6 +1449,7 @@ async def _build_session_setup(
     )
     if rag_task is not None:
         _ACTIVE_RAG_TASK = rag_task
+    configuration.complete_step(ConfigStep.RAG_RUNTIME)
     skills_folder_input = (
         skills_folder_default
         if skills_folder_default
@@ -1593,13 +1511,30 @@ async def _build_session_setup(
         mcp_server_count=len(MCP_SERVERS),
         rag_enabled=is_rag_active,
     )
+    configuration.enter_step(
+        ConfigStep.SESSION_PERMISSIONS,
+        "Select a saved session and the tool permission policy.",
+    )
+    from ui.config_flow import choose_session_for_configuration
+
+    selected_session = choose_session_for_configuration(
+        console,
+        configuration,
+        memory,
+        interactive=interactive,
+        resume_session=resume_session,
+        continue_session=continue_session,
+        input_fn=_input,
+    )
+    if selected_session:
+        resume_session = selected_session
     resume_prompt = (
         (
             lambda latest: _input(
                 f"[info]Resume latest session '{latest}'? \\[Y/n]: [/info]"
             )
         )
-        if interactive
+        if interactive and not configuration.enabled
         else None
     )
     session_id = resolve_session_id(
@@ -1653,6 +1588,7 @@ async def _build_session_setup(
     permission_mode = _enforce_full_mode_impl(
         _permission_mode, console, lambda: interactive and not non_interactive
     )
+    configuration.complete_step(ConfigStep.SESSION_PERMISSIONS)
     if verbose_startup:
         console.print(f"[info][Agent Permission Mode][/info] {permission_mode.title()}")
     safe_run_session_start_hooks(
@@ -1680,6 +1616,12 @@ async def _build_session_setup(
         thinking_enabled=thinking_enabled,
         thinking_effort=thinking_effort,
         permission_mode=permission_mode,
+        configuration=configuration,
+        workspace_enabled=True,
+        rag_enabled=bool(docs_input),
+        rag_detail="" if is_rag_active or not docs_input else "index unavailable",
+        workspace_label=str(SandboxManager.get_root()),
+        rag_label=docs_input,
     )
 
 
@@ -1719,9 +1661,17 @@ async def _choose_provider(
     non_interactive: bool = False,
     interactive: bool = True,
     input_provider=None,
+    configuration=None,
 ) -> ProviderSelection | None:
     """Ask for a provider and model, initialise it and print the ready summary."""
     global _ACTIVE_RAG_TASK
+    if configuration is not None:
+        from ui.config_flow import ConfigStep
+
+        configuration.enter_step(
+            ConfigStep.PROVIDER_MODEL,
+            "Choose the runtime provider and target model.",
+        )
     _input = input_provider if input_provider is not None else console.input
     rag_state = None
     available_models: list = []
@@ -2227,37 +2177,48 @@ async def _choose_provider(
                 f"{'on' if thinking_enabled else 'off'} (effort: {thinking_effort})"
             ),
             "Workspace": str(SandboxManager.get_root()),
-            "Local RAG": "active" if is_rag_active else "off",
+            "Local RAG": (
+                f"on ({docs_input})"
+                if is_rag_active and docs_input
+                else ("inactive" if docs_input else "off")
+            ),
             "Skills loaded": len(loaded_skills),
             "Resumed history messages": len(chat_history),
         }
     )
-    console.print(
-        ready_header(
-            model=selected_model,
-            provider=(
-                f"Local ({selected_local_runtime.name})"
-                if provider_type == "local" and selected_local_runtime
-                else "Online"
-            ),
-            permission=permission_mode.title(),
-            isolation=(
-                f"Disabled — {isolation_warning}"
-                if isolation_warning
-                else "Available — bubblewrap + prlimit"
-            ),
-            workspace=SandboxManager.get_root(),
-            rag=docs_input or RAG_DOCS_DEFAULT or "disabled",
-            rag_active=is_rag_active,
-            skills=len(loaded_skills),
-            capabilities=capabilities,
-            width=console.size.width,
+    from ui.chat_screen import terminal_capable
+
+    if non_interactive or not terminal_capable():
+        console.print(
+            ready_header(
+                model=selected_model,
+                provider=(
+                    f"Local ({selected_local_runtime.name})"
+                    if provider_type == "local" and selected_local_runtime
+                    else "Online"
+                ),
+                permission=permission_mode.title(),
+                isolation=(
+                    f"Disabled — {isolation_warning}"
+                    if isolation_warning
+                    else "Available — bubblewrap + prlimit"
+                ),
+                workspace=SandboxManager.get_root(),
+                rag=docs_input or RAG_DOCS_DEFAULT or "disabled",
+                rag_active=is_rag_active,
+                skills=len(loaded_skills),
+                capabilities=capabilities,
+                width=console.size.width,
+            )
         )
-    )
-    console.print(
-        "[dim]Version: dev "
-        f"\u00b7 Workspace: {SandboxManager.get_root()} \u00b7 Type /help for commands.[/dim]"
-    )
+        console.print(
+            "[dim]Version: dev "
+            f"· Workspace: {SandboxManager.get_root()} · Type /help for commands.[/dim]"
+        )
+    if configuration is not None:
+        from ui.config_flow import ConfigStep
+
+        configuration.complete_step(ConfigStep.PROVIDER_MODEL)
     return ProviderSelection(
         provider_type=provider_type,
         selected_model=selected_model,
@@ -2289,6 +2250,7 @@ async def _store_turn_output(
     user_input,
     turn_id,
     chat_history,
+    chat_screen=None,
 ) -> str:
     """Print, verify and persist the assistant output of one completed turn."""
     content = response.content
@@ -2303,8 +2265,12 @@ async def _store_turn_output(
         # rendered every slice as its own Markdown document, which broke tables
         # and code fences that straddled a boundary.
         if full_output_content:
-            chat_transcript.stream_chunk("assistant", full_output_content)
-            chat_transcript.stream_chunk("assistant", "\n", markdown=False)
+            if chat_screen is not None:
+                if not getattr(chat_screen, "streamed_assistant", False):
+                    chat_screen.add_assistant(full_output_content)
+            else:
+                chat_transcript.stream_chunk("assistant", full_output_content)
+                chat_transcript.stream_chunk("assistant", "\n", markdown=False)
     elif not full_output_content and not getattr(response, "tool_calls", None):
         session_ui.print_markup(
             "[warning]The model returned no visible response text.[/warning]"
@@ -2404,6 +2370,7 @@ async def _run_agent_cli_session(
             non_interactive=non_interactive,
             interactive=interactive,
             input_provider=input_provider,
+            configuration=setup.configuration,
         )
         if selection is None:
             if provider_preference.exit_requested:
@@ -2412,49 +2379,54 @@ async def _run_agent_cli_session(
                 get_event_bus().subscribe(Event, json_output.emit_event)
                 return
             continue
-        if selection.rag_state is not None:
-            vectorstore, is_rag_active, rag_signature, rag_last_check, rag_task = (
-                selection.rag_state
-            )
-        # Collect the RAG index that was built in the background during
-        # provider selection (J2, step 13.5).
-        if rag_task is not None:
-            try:
-                if not rag_task.done():
-                    with console.status(
-                        "[bold info]Finishing RAG index...[/bold info]"
-                    ):
-                        vectorstore = await rag_task
-                else:
-                    vectorstore = rag_task.result()
-            except Exception as exc:  # noqa: BLE001 - keep startup working without RAG
-                vectorstore = None
-                reference_id = uuid.uuid4().hex[:8]
-                console.print(
-                    f"[warning][RAG warning] Knowledge base is unavailable; continuing "
-                    f"without RAG ({type(exc).__name__}; reference {reference_id}).[/warning]"
-                )
-            is_rag_active = vectorstore is not None
-            if is_rag_active:
-                rag_signature = knowledge_base_signature(docs_input)
-            else:
-                rag_signature = None
-            rag_last_check = time.monotonic()
-            _ACTIVE_RAG_TASK = None
-            rag_task = None
-            with contextlib.suppress(Exception):  # best effort
-                _SESSION_INFO["Local RAG"] = "active" if is_rag_active else "off"
+        from .rag_runtime import finalize_rag_selection
+
+        (
+            vectorstore,
+            is_rag_active,
+            rag_signature,
+            rag_last_check,
+            rag_task,
+        ) = await finalize_rag_selection(
+            selection,
+            rag_task,
+            docs_input,
+            console,
+            _SESSION_INFO,
+            knowledge_base_signature,
+            vectorstore,
+            is_rag_active,
+            rag_signature,
+            rag_last_check,
+        )
+        _ACTIVE_RAG_TASK = None
         provider_type = selection.provider_type
         selected_model = selection.selected_model
         capabilities = selection.capabilities
         llm = selection.llm
         llm_with_tools = selection.llm_with_tools
         tools_list = selection.tools_list
-        from .subagent_runner import make_subagent_runner
+        from ui.config_flow import (
+            provider_label_for,
+            run_provider_configuration_gate,
+        )
 
-        _tool_context = get_tool_context()
-        _tool_context.subagent_runner = make_subagent_runner(llm)
-        set_tool_context(_tool_context)
+        provider_label = provider_label_for(selection)
+        action = run_provider_configuration_gate(
+            console,
+            setup.configuration,
+            selection,
+            model=selected_model,
+            permission=permission_mode,
+            workspace=str(SandboxManager.get_root()),
+            rag_path=docs_input,
+            rag_active=is_rag_active,
+            session_id=session_id,
+            input_fn=input_provider,
+        )
+        if action == "reconfigure":
+            await _discard_session_startup()
+            return "reconfigure"
         selected_local_runtime = selection.selected_local_runtime
         include_private_context = selection.include_private_context
         startup_memory_context = selection.startup_memory_context
@@ -2492,51 +2464,40 @@ async def _run_agent_cli_session(
             if active_code_workspace is None:
                 return None
             result = active_code_workspace.finalize() if finalize else None
-            try:
-                from .learning import _record_code_task_validation
+            from .code_task_runtime import (
+                record_code_task_validation,
+                restore_code_task_environment,
+            )
 
-                _record_code_task_validation(
-                    memory,
-                    get_tool_context().task_id,
-                    result,
-                    get_tool_context().runtime_owner_id,
-                )
-            except (ValueError, sqlite3.Error, OSError) as exc:
-                console.print(
-                    "[warning][Task validation warning] Code checks passed, "
-                    "but the evidence could not be persisted: "
-                    f"{type(exc).__name__}: {exc}[/warning]"
-                )
-            SandboxManager.set_root(str(previous_workspace_root))  # noqa: B023
-            _tool_context = get_tool_context()
-            _tool_context.code_task = None
-            set_tool_context(_tool_context)
-            AVAILABLE_TOOLS.pop("run_project_unit_tests", None)
-            AVAILABLE_TOOLS.pop("checkpoint_code_task", None)
-            AVAILABLE_TOOLS.pop("finalize_code_task", None)
-            tools_list = list(base_tools_list)  # noqa: B023
-            if capabilities["tools"] is not False:  # noqa: B023
-                try:
-                    llm_with_tools = _bind_tools(llm, tools_list)  # noqa: B023
-                except Exception as exc:  # noqa: BLE001 - bind_tools errors depend on the runtime; continue without tools
-                    console.print(
-                        f"[warning]Could not restore the base tool set "
-                        f"({type(exc).__name__}); tool calls are disabled for this model.[/warning]"
-                    )
-                    llm_with_tools = llm  # noqa: B023
+            record_code_task_validation(
+                memory=memory,
+                console=console,
+                result=result,
+            )
+            tools_list, llm_with_tools = restore_code_task_environment(
+                memory=memory,
+                console=console,
+                previous_workspace_root=previous_workspace_root,  # noqa: B023
+                base_tools_list=base_tools_list,  # noqa: B023
+                capabilities=capabilities,  # noqa: B023
+                llm=llm,  # noqa: B023
+                bind_tools=_bind_tools,
+            )
             active_code_workspace = None
             return result
 
-        session_ui = SessionUI(
+        from ui.session_presentation import SessionPresentation
+        from ui.session_ui import start_session_surface
+
+        presentation = SessionPresentation.for_runtime(
+            setup,
+            selection,
+            workspace_fallback=str(SandboxManager.get_root()),
+            rag_active=is_rag_active,
+        )
+        session_ui, chat_screen = start_session_surface(
             console=console,
             status_bar=STATUS_BAR,
-        )
-        provider_label = (
-            f"Local ({selected_local_runtime.name})"
-            if provider_type == "local" and selected_local_runtime
-            else "Online"
-        )
-        session_ui.bind(
             model=selected_model,
             permission=permission_mode,
             provider=provider_label,
@@ -2545,23 +2506,16 @@ async def _run_agent_cli_session(
             skills_count=len(loaded_skills),
             capabilities=capabilities,
             rag_enabled=is_rag_active,
-            mode="agentic",
-            workspace_enabled=True,
             internet_online=has_internet_connection(),
             internet_allowed=WEB_RESEARCH_CONSENT != "never",
-            tools_used=0,
+            workspace_root=SandboxManager.get_root(),
+            skills=loaded_skills,
+            input_history=cli_input_history,
+            non_interactive=non_interactive,
+            show_welcome=SHOW_WELCOME_SCREEN,
+            subagent_llm=llm,
+            banner=presentation.ready_header(width=console.size.width),
         )
-        chat_screen = None
-        if not non_interactive:
-            from ui.chat_screen import ChatScreenUI, terminal_capable
-
-            if terminal_capable():
-                chat_screen = ChatScreenUI(
-                    console=console,
-                    state_provider=session_ui._current_state,
-                )
-        if SHOW_WELCOME_SCREEN and not non_interactive:
-            session_ui.print(welcome_panel(selected_model, SandboxManager.get_root()))
         _local_model_has_answered = False
         _pending_user_input = None
         try:
@@ -2577,25 +2531,27 @@ async def _run_agent_cli_session(
                         session_ui._footer.stop()
                         if SHOW_TURN_DIVIDER and chat_screen is None:
                             session_ui.console.rule(style="dim")
-                        if chat_screen is not None:
-                            chat_screen.show()
-                        user_input = (
-                            await prompt_user_input(
-                                console,
-                                SandboxManager.get_root(),
-                                prompt_message="User: ",
-                                skills=loaded_skills,
-                                history=cli_input_history,
-                                bottom_toolbar=session_ui.ribbon_text(),
-                                on_resize=(
-                                    chat_screen.resize
-                                    if chat_screen is not None
-                                    else None
-                                ),
-                            )
-                        ).strip()
-                        if chat_screen is not None and user_input:
-                            chat_screen.add_user(user_input)
+                        if chat_screen is not None and hasattr(
+                            chat_screen, "read_line"
+                        ):
+                            user_input = (await chat_screen.read_line()).strip()
+                            if user_input:
+                                chat_screen.add_user(user_input)
+                        else:
+                            user_input = (
+                                await prompt_user_input(
+                                    console,
+                                    SandboxManager.get_root(),
+                                    prompt_message="User: ",
+                                    skills=loaded_skills,
+                                    history=cli_input_history,
+                                    bottom_toolbar=(
+                                        None
+                                        if chat_screen is not None
+                                        else session_ui.ribbon_text()
+                                    ),
+                                )
+                            ).strip()
                     if not non_interactive:
                         session_ui._footer.start()
                         session_ui._footer.update(session_ui._current_state())
@@ -2643,6 +2599,18 @@ async def _run_agent_cli_session(
                     console,
                 )
                 if _handled and _cont:
+                    if (
+                        user_input.lower() == "/new"
+                        and chat_screen is not None
+                        and hasattr(chat_screen, "reset_with_banner")
+                    ):
+                        chat_screen.reset_with_banner()
+                    continue
+                from .interactive import handle_scroll_command
+
+                if handle_scroll_command(
+                    user_input, chat_screen=chat_screen, session_ui=session_ui
+                ):
                     continue
                 if user_input.lower() in {"/help", "/commands"}:
                     from .commands.help import print_help
@@ -2731,30 +2699,29 @@ async def _run_agent_cli_session(
                     )
                     continue
                 if user_input.lower() == "/status":
-                    from .commands.status import session_status_panel
+                    from .commands.status import print_session_status
 
-                    session_ui.print(
-                        session_status_panel(
-                            provider_type=provider_type,
-                            local_runtime_name=(
-                                selected_local_runtime.name
-                                if selected_local_runtime is not None
-                                else ""
-                            ),
-                            selected_model=selected_model,
-                            permission_mode=permission_mode,
-                            workspace=str(SandboxManager.get_root()),
-                            rag_description=(
-                                f"active — {docs_input}"
-                                if vectorstore and docs_input
-                                else "inactive"
-                            ),
-                            queued_context_present=bool(pending_folder_context),
-                            queued_context_files=len(pending_folder_context_files),
-                            queued_context_bytes=pending_folder_context_bytes,
-                            network_consent_state=network_consent_state,
-                            context_value=_CONTEXT_REPORT_STATE.get("value") or {},
-                        )
+                    print_session_status(
+                        session_ui,
+                        provider_type,
+                        (
+                            selected_local_runtime.name
+                            if selected_local_runtime is not None
+                            else ""
+                        ),
+                        selected_model,
+                        permission_mode,
+                        str(SandboxManager.get_root()),
+                        (
+                            f"active — {docs_input}"
+                            if vectorstore and docs_input
+                            else "inactive"
+                        ),
+                        bool(pending_folder_context),
+                        len(pending_folder_context_files),
+                        pending_folder_context_bytes,
+                        _CONTEXT_REPORT_STATE.get("value") or {},
+                        network_consent_state,
                     )
                     continue
                 if user_input.lower() == "/undo":
@@ -2764,7 +2731,6 @@ async def _run_agent_cli_session(
                         session_id,
                         workspace_root=SandboxManager.get_root(),
                     )
-                    session_ui.print(undo_outcome.message)
                     if undo_outcome.history_changed:
                         chat_history = await asyncio.to_thread(
                             memory.get_history,
@@ -2775,6 +2741,11 @@ async def _run_agent_cli_session(
                         session_summary_saved = await asyncio.to_thread(
                             memory.ends_with_summary, session_id
                         )
+                        if chat_screen is not None and hasattr(
+                            chat_screen, "reset_with_banner"
+                        ):
+                            chat_screen.reset_with_banner()
+                    session_ui.print(undo_outcome.message)
                     continue
                 lowered_input = user_input.strip().lower()
                 if (
@@ -3069,6 +3040,8 @@ async def _run_agent_cli_session(
                             provider_type,
                             model_name=selected_model,
                         )
+                    if chat_screen is not None and hasattr(chat_screen, "stop"):
+                        chat_screen.stop()
                     _print_session_statistics()
                     return
                 if user_input.lower() == "switch":
@@ -3892,7 +3865,7 @@ Create or update a relevant unit-test file in this project. Before each subtask 
                     interactive=interactive, session_ui=session_ui
                 )
                 start_time = time.monotonic()
-                chat_transcript = ChatTranscript(console=console)
+                chat_transcript = ChatTranscript(console=console, sink=chat_screen)
                 chat_transcript.add_message("user", user_input, echo=False)
                 deadline = start_time + MAX_TASK_SECONDS
                 with f_integration.guard_turn_start(_f_state):
@@ -4180,6 +4153,7 @@ Create or update a relevant unit-test file in this project. Before each subtask 
                     session_ui.set_generation(
                         getattr(response, "generation_stats", None)
                     )
+                    session_ui.set_processing(False)
                 if SHOW_TURN_STATS:
                     session_ui.turn_finished()
                 else:
@@ -4196,11 +4170,10 @@ Create or update a relevant unit-test file in this project. Before each subtask 
                     user_input=user_input,
                     turn_id=turn_id,
                     chat_history=chat_history,
+                    chat_screen=chat_screen,
                 )
                 if non_interactive:
                     _LAST_HEADLESS_RESPONSE = full_output_content
-                if chat_screen is not None:
-                    chat_screen.add_assistant(full_output_content)
                 session_summary_saved = False
                 _SESSION_STATS.turns += 1
                 chat_history = chat_history[-MAX_HISTORY_MESSAGES:]
@@ -4269,18 +4242,28 @@ async def run_agent_cli_async(
     original_mcp_tools = set(MCP_TOOL_NAMES)
     original_workspace_root = SandboxManager.get_root_or_none()
     try:
-        await _run_agent_cli_session(
-            verbose_startup=verbose_startup,
-            resume_session=resume_session,
-            continue_session=continue_session,
-            prompt=prompt,
-            output=output,
-            permission_mode=permission_mode,
-            non_interactive=non_interactive,
-            interactive=interactive,
-            input_provider=input_provider,
-        )
+        while True:
+            outcome = await _run_agent_cli_session(
+                verbose_startup=verbose_startup,
+                resume_session=resume_session,
+                continue_session=continue_session,
+                prompt=prompt,
+                output=output,
+                permission_mode=permission_mode,
+                non_interactive=non_interactive,
+                interactive=interactive,
+                input_provider=input_provider,
+            )
+            if outcome != "reconfigure":
+                break
     finally:
+        # Leave the full-screen surface before shutdown messages so cleanup
+        # warnings and the final status print land in normal scrollback.
+        from ui.chat_screen import active_chat_screen
+
+        _screen = active_chat_screen()
+        if _screen is not None:
+            _screen.stop()
         # Erase any live status ribbon before shutdown messages and the final
         # Goodbye print, so the footer cannot outlive the session.
         from ui.status_bar import get_active_footer

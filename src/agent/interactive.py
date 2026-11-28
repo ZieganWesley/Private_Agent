@@ -45,7 +45,12 @@ SLASH_COMMANDS = {
     "/resume": "Resume a paused mission from its current step.",
     "/mission": "Run an agentic loop until the mission is verified complete.",
     "/thinking": "Enable or disable model thinking: /thinking on|off.",
+    "/think": "Alias for /thinking on|off.",
     "/effort": "Set thinking effort: /effort low|medium|high.",
+    "/up": "Scroll the live conversation up one block.",
+    "/down": "Scroll the live conversation down one block.",
+    "/top": "Scroll the live conversation to its oldest block.",
+    "/bottom": "Return the live conversation to the newest block.",
     "/think-status": "Show requested/effective thinking state.",
     "/hardware-status": "Show hardware details exposed by the selected local runtime.",
     "/summarize": "Summarize this session now and store it in SQLite memory.",
@@ -101,8 +106,11 @@ def _help_groups() -> dict[str, list[str]]:
             "/plan",
             "/code",
             "/thinking",
+            "/think",
             "/effort",
             "/think-status",
+            "/top",
+            "/bottom",
             "/steer",
             "/stop",
             "/pause",
@@ -118,7 +126,7 @@ def _help_groups() -> dict[str, list[str]]:
         "Files": ["/add", "/context"],
         "Plans": ["/plan", "/code", "/tasks", "/mission", "/pause", "/resume"],
         "Memory": ["/summarize", "/compact", "/maintenance"],
-        "Model": ["/thinking", "/effort", "/hardware-status", "switch"],
+        "Model": ["/thinking", "/think", "/effort", "/hardware-status", "switch"],
         "Session": ["exit", "switch"],
     }
 
@@ -316,13 +324,14 @@ class AgentCompleter(Completer):
                         display_meta=skill.name,
                     )
             return
-        if command_prefix.startswith("/thinking "):
-            arg_prefix = command_prefix[len("/thinking ") :]
+        if command_prefix.startswith(("/thinking ", "/think ")):
+            command = "/think" if command_prefix.startswith("/think ") else "/thinking"
+            arg_prefix = command_prefix[len(command) + 1 :]
             for value in ("on", "off"):
                 if value.startswith(arg_prefix):
                     yield Completion(
                         value[len(arg_prefix) :],
-                        display=f"/thinking {value}",
+                        display=f"{command} {value}",
                         display_meta="Model thinking state",
                     )
             return
@@ -493,6 +502,28 @@ async def prompt_user_input(
     return await session.prompt_async(
         prompt_text(prompt_message, console=console), **kwargs
     )
+
+
+def handle_scroll_command(command: str, *, chat_screen: Any, session_ui: Any) -> bool:
+    """Handle /up, /down, /top and /bottom when a live screen exists."""
+    name = command.strip().lower()
+    if name not in {"/up", "/down", "/top", "/bottom"}:
+        return False
+    if chat_screen is None:
+        session_ui.print(
+            "[info][Scroll][/info] The live conversation is "
+            "available only in the full-screen chat."
+        )
+        return True
+    if name == "/top":
+        chat_screen.scroll_to_top()
+    elif name == "/bottom":
+        chat_screen.scroll_to_bottom()
+    elif name == "/up":
+        chat_screen.scroll_by(1)
+    else:
+        chat_screen.scroll_by(-1)
+    return True
 
 
 def include_file_context(

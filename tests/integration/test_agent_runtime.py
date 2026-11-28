@@ -5732,15 +5732,50 @@ async def test_prod_ui_main_surface_tracks_tty_turn(scripted_local_cli, monkeypa
     monkeypatch.setattr("ui.chat_screen.terminal_capable", lambda: True)
 
     class FakeChatScreen:
+        script = ["hello", "exit"]
+
         def __init__(self, console=None, state_provider=None, **kwargs):
             self.console = console
             self.state_provider = state_provider
-            self.shows = 0
+            self.started = False
+            self.stopped = False
+            self._started = False
+            self._capture_console = True
+            self.read_lines = 0
             self.users = []
             self.assistants = []
+            self.processing = []
+            self.appended = []
 
-        def show(self):
-            self.shows += 1
+        def start(self):
+            from ui import chat_screen
+
+            self.started = True
+            self._started = True
+            chat_screen._ACTIVE_SCREEN = self
+
+        def stop(self):
+            from ui import chat_screen
+
+            self.stopped = True
+            self._started = False
+            chat_screen._ACTIVE_SCREEN = None
+
+        def append(self, renderable):
+            self.appended.append(renderable)
+
+        def pause_live(self):
+            pass
+
+        def resume_live(self):
+            pass
+
+        async def read_line(self):
+            self.read_lines += 1
+            return self.script.pop(0)
+
+        def set_processing(self, active):
+            self.processing.append(active)
 
         def add_user(self, text):
             self.users.append(text)
@@ -5756,9 +5791,8 @@ async def test_prod_ui_main_surface_tracks_tty_turn(scripted_local_cli, monkeypa
         return screen
 
     monkeypatch.setattr("ui.chat_screen.ChatScreenUI", factory)
-    monkeypatch.setattr(
-        agent, "prompt_user_input", AsyncMock(side_effect=["hello", "exit"])
-    )
+    prompt_user_input = AsyncMock(side_effect=["hello", "exit"])
+    monkeypatch.setattr(agent, "prompt_user_input", prompt_user_input)
     inputs.side_effect = ["", "", "", "1", "1"]
     model.responses = [
         AIMessage(content="assistant reply"),
@@ -5768,6 +5802,11 @@ async def test_prod_ui_main_surface_tracks_tty_turn(scripted_local_cli, monkeypa
     await run_agent_cli_async()
 
     screen = created["screen"]
-    assert screen.shows >= 1
+    assert screen.started
+    assert screen.stopped
+    assert screen.read_lines == 2
     assert screen.users == ["hello", "exit"]
+    assert True in screen.processing
+    assert False in screen.processing
     assert any("assistant reply" in text for text in screen.assistants)
+    prompt_user_input.assert_not_awaited()

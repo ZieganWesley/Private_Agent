@@ -138,32 +138,37 @@ def _section(title: str, rows: list[tuple[str, Any]]) -> Group | None:
 def build_stats_table(stats: SessionStats, info: dict[str, Any]) -> Panel:
     """Build the grouped statistics panel.
 
-    ``info`` holds descriptive session fields. Model fields are pulled into
-    their own section; unknown fields stay in the Session section so callers
-    can add context without changing this layout.
+    ``info`` holds descriptive session fields. The panel follows the
+    reference's three sections while retaining real runtime fields: unknown
+    labels stay in Session & Environment so callers can add context without
+    changing this layout.
     """
     session_rows = [
         (label, value)
         for label, value in info.items()
         if label not in _MODEL_INFO_FIELD_SET
     ]
-    session_rows.extend(
+    timing_rows = [
+        ("Total session time", format_duration(stats.session_seconds())),
+        ("Time in model calls", format_duration(stats.model_seconds)),
+        ("Prompts this session", stats.turns),
+        ("Input tokens", f"{stats.input_tokens:,}"),
+        ("Output tokens", f"{stats.output_tokens:,}"),
+        ("Total tokens", f"{stats.total_tokens:,}"),
         (
-            ("Total session time", format_duration(stats.session_seconds())),
-            ("Prompts this session", stats.turns),
-        )
-    )
+            "Token accuracy",
+            f"{stats.estimated_calls} of {stats.model_calls} call(s) estimated "
+            "(provider did not report usage)",
+        ),
+    ]
     model_rows = [(label, info[label]) for label in _MODEL_INFO_FIELDS if label in info]
     model_rows.extend(
         (
-            ("Time in model calls", format_duration(stats.model_seconds)),
             ("Model calls", stats.model_calls),
+            ("Model constructions", stats.model_constructions),
+            ("Suspected cold loads", stats.suspected_cold_loads),
         )
     )
-    if stats.model_constructions:
-        model_rows.append(("Model constructions", stats.model_constructions))
-    if stats.suspected_cold_loads:
-        model_rows.append(("Suspected cold loads", stats.suspected_cold_loads))
     if stats.models:
         model_rows.append(
             (
@@ -171,39 +176,26 @@ def build_stats_table(stats: SessionStats, info: dict[str, Any]) -> Panel:
                 ", ".join(f"{n} ({c} calls)" for n, c in stats.models.items()),
             )
         )
-    token_rows = [
-        ("Input tokens", f"{stats.input_tokens:,}"),
-        ("Output tokens", f"{stats.output_tokens:,}"),
-        ("Total tokens", f"{stats.total_tokens:,}"),
-    ]
-    if stats.estimated_calls:
-        token_rows.append(
-            (
-                "Token accuracy",
-                f"{stats.estimated_calls} of {stats.model_calls} call(s) estimated "
-                "(provider did not report usage)",
-            )
-        )
     tool_detail = ", ".join(f"{n} x{c}" for n, c in stats.tools.most_common())
-    tool_rows = [
+    model_rows.append(
         (
             "Tool uses",
             f"{stats.tool_calls}" + (f" ({tool_detail})" if tool_detail else ""),
         )
-    ]
-    summary_rows = [
-        ("Summary tokens generated", f"{stats.summary_tokens:,}"),
-        ("Summary generation time", format_duration(stats.summary_seconds)),
-        ("Summary stored in SQLite", "yes" if stats.summary_saved else "no"),
-    ]
+    )
+    model_rows.extend(
+        (
+            ("Summary tokens generated", f"{stats.summary_tokens:,}"),
+            ("Summary generation time", format_duration(stats.summary_seconds)),
+            ("Summary stored in SQLite", "yes" if stats.summary_saved else "no"),
+        )
+    )
     sections = [
         section
         for section in (
-            _section("Session", session_rows),
-            _section("Model", model_rows),
-            _section("Tokens", token_rows),
-            _section("Tools", tool_rows),
-            _section("Summary", summary_rows),
+            _section("Session & Environment", session_rows),
+            _section("Timing & Tokens", timing_rows),
+            _section("Model, Tools & Memory", model_rows),
         )
         if section is not None
     ]

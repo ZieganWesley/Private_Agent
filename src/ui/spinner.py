@@ -142,6 +142,18 @@ class StatusIndicator:
     def start(self) -> StatusIndicator:
         if self._status is not None or self._static or not self.message:
             return self
+        try:
+            from .chat_screen import active_chat_screen
+
+            screen = active_chat_screen()
+        except Exception:  # noqa: BLE001 - best effort
+            screen = None
+        if screen is not None:
+            # The full-screen surface owns the processing state; a nested Rich
+            # spinner would corrupt its live layout.
+            screen.set_processing(True)
+            self._static = True
+            return self
         if motion_reduced():
             with contextlib.suppress(ValueError, OSError, RuntimeError):
                 self._console.print(self._render(), highlight=False)

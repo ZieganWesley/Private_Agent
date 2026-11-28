@@ -21,8 +21,18 @@ else:  # pragma: no cover - PTY tests are skipped on Windows
     fcntl = pty = select = struct = termios = None
 
 HARNESS = r"""
+import fcntl
 import os
 import sys
+import termios
+
+# Make the PTY the controlling terminal so TIOCSWINSZ delivers SIGWINCH to
+# prompt_toolkit, exactly like a real terminal resize.
+if sys.platform != "win32":
+    try:
+        fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+    except OSError:
+        pass
 
 sys.path.insert(0, os.environ["PA_SRC"])
 
@@ -232,6 +242,12 @@ def ansi_screen(raw: str) -> str:
                         lines[row][: column + 1] = [" "] * (column + 1)
                     else:
                         lines[row] = []
+                elif final == "h" and any(
+                    value in params for value in ("1049", "47")
+                ):
+                    # Entering the alternate screen gives a fresh canvas.
+                    lines = [[]]
+                    row = column = 0
                 elif final == "J":
                     ensure()
                     if amount == 2:
@@ -275,6 +291,7 @@ def run_cli_in_pty(
     resize_delay: float = 0.5,
     reply_delay: float = 0.0,
     emulate_cpr: bool = False,
+    snapshot_path: Path | None = None,
 ) -> tuple[str, bytes]:
     """Run the CLI under a PTY and send each reply when its marker appears."""
     repository = Path(__file__).resolve().parents[2]
@@ -326,6 +343,24 @@ def run_cli_in_pty(
     resized = False
     deadline = time.monotonic() + 30
 
+    def pump(duration: float) -> None:
+        """Keep draining the PTY while waiting, so a full-screen redraw
+        cannot block the child on a full terminal buffer."""
+        end = time.monotonic() + duration
+        while time.monotonic() < end:
+            ready, _, _ = select.select([master], [], [], 0.05)
+            if not ready:
+                continue
+            try:
+                chunk = os.read(master, 4096)
+            except OSError:
+                return
+            if not chunk:
+                return
+            output.extend(chunk)
+            if emulate_cpr and b"\x1b[6n" in chunk:
+                os.write(master, b"\x1b[30;1R")
+
     def send_pending() -> None:
         nonlocal cursor, resized
         while pending:
@@ -333,13 +368,10 @@ def run_cli_in_pty(
             found = output.find(marker, cursor)
             if found < 0:
                 break
-            if (
-                resize is not None
-                and not resized
-                and b"User: " not in output[found + len(marker) :]
-            ):
-                # Wait until prompt_toolkit has drawn its prompt and attached
-                # its resize handler before changing the window size.
+            if b"pa-app-ready" not in output[found + len(marker) :]:
+                # The Rich fallback also draws ``You ›``.  Wait for the
+                # prompt_toolkit frame's invisible ready marker so a resize
+                # cannot race the application's first render.
                 break
             cursor = found + len(marker)
             if before_reply is not None:
@@ -352,9 +384,11 @@ def run_cli_in_pty(
                     struct.pack("HHHH", rows, columns, 0, 0),
                 )
                 resized = True
-                time.sleep(resize_delay)
+                pump(resize_delay)
             if reply_delay:
-                time.sleep(reply_delay)
+                pump(reply_delay)
+            if snapshot_path is not None:
+                snapshot_path.write_bytes(bytes(output))
             os.write(master, reply)
             pending.popleft()
 

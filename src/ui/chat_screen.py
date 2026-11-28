@@ -1,37 +1,46 @@
 """Full-screen production chat surface.
 
-The reference UI's main view is a three-pane screen: a scrollable conversation
-history, the active input line, and the live status ribbon. This module makes
-that layout a real session surface while leaving the transcript and status
-ribbon canonical: messages are rich renderables and the ribbon is composed from
-the same immutable ``StatusState`` the rest of the UI uses.
+The interactive session owns one ``ChatScreenUI``.  While the user is editing,
+a ``prompt_toolkit`` application renders the conversation, the native input
+buffer and the ribbon in one full-screen layout, so completion, history and
+the visible cursor all live inside the pane.  While a turn is running the same
+model is painted by a Rich ``Live`` region; console output is redirected into
+the transcript instead of being printed behind the screen.
 
-Interactive TTY sessions enter the alternate screen while waiting for input.
-The previous screen (including streamed tool output) is restored as soon as a
-line is submitted, so the runtime keeps its existing streaming behaviour.
+The Rich console path remains the fallback for non-TTY runs and for tests that
+only need to inspect ``render()``.
 """
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
+import shutil
 import sys
+import time
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable, Mapping
+from io import StringIO
+from pathlib import Path
 from typing import Any
 
-from rich.console import Group, RenderableType
+from rich.console import Console, Group, RenderableType
 from rich.layout import Layout
 from rich.live import Live
 from rich.markdown import Markdown
-from rich.markup import escape
+from rich.markup import MarkupError, escape
 from rich.panel import Panel
 from rich.rule import Rule
 from rich.text import Text
 from rich.tree import Tree
 
 from .console import resolve_style
+from .markdown_view import markdown_renderable
 from .startup import capability_icons
 from .state import StatusState
+from .transcript_model import TranscriptModel
+
+_ACTIVE_SCREEN: ChatScreenUI | None = None
 
 
 def terminal_capable() -> bool:
@@ -42,8 +51,72 @@ def terminal_capable() -> bool:
         return False
 
 
+def active_chat_screen() -> ChatScreenUI | None:
+    """Return the screen currently owning interactive output, if any."""
+    return _ACTIVE_SCREEN
+
+
+def capture_console_print(console: Any, *args: Any, **kwargs: Any) -> bool:
+    """Route a shared-console print into the live transcript.
+
+    Returns ``True`` when the print was handled.  The screen only claims the
+    shared console while it is started, so non-interactive runs and the screen's
+    own temporary render consoles keep their normal behavior.
+    """
+    screen = _ACTIVE_SCREEN
+    if (
+        screen is None
+        or screen.console is not console
+        or not screen._started
+        or not screen._capture_console
+    ):
+        return False
+    if not args:
+        screen.append(Text(""))
+        return True
+    renderables = [
+        _console_arg_to_renderable(arg, kwargs) for arg in args if arg is not None
+    ]
+    if not renderables:
+        return True
+    screen.append(renderables[0] if len(renderables) == 1 else Group(*renderables))
+    return True
+
+
+def _console_arg_to_renderable(value: Any, kwargs: Mapping[str, Any]) -> Any:
+    if not isinstance(value, str):
+        return value
+    style = kwargs.get("style")
+    if kwargs.get("markup", True):
+        try:
+            return Text.from_markup(value, style=style)
+        except MarkupError:
+            pass
+    return Text(value, style=style)
+
+
+def _renderable_to_ansi(console: Any, renderable: Any, width: int) -> str:
+    """Render a Rich block to ANSI text for prompt_toolkit."""
+    buffer = StringIO()
+    target = Console(
+        file=buffer,
+        width=max(20, width),
+        height=max(1, console.size.height),
+        force_terminal=True,
+        color_system="truecolor",
+        no_color=bool(getattr(console, "no_color", False)),
+        highlight=False,
+        soft_wrap=False,
+    )
+    with contextlib.suppress(Exception):  # noqa: BLE001 - theme is optional
+        target.push_theme(console.get_theme())
+    with contextlib.suppress(Exception):  # noqa: BLE001 - rendering is best effort
+        target.print(renderable)
+    return buffer.getvalue().rstrip("\n")
+
+
 class ChatScreenUI:
-    """Conversation, input and ribbon in one full-screen layout."""
+    """Conversation, live input and ribbon in one full-screen layout."""
 
     def __init__(
         self,
@@ -51,14 +124,20 @@ class ChatScreenUI:
         state_provider: Callable[[], StatusState] | None = None,
         *,
         history_limit: int = 200,
+        banner: RenderableType | None = None,
+        workspace_root: Path | None = None,
+        skills: Mapping[str, Any] | None = None,
+        input_history: Any = None,
+        completer: Any = None,
+        prompt_reader: Callable[[], Awaitable[str]] | None = None,
+        prompt_marker: str = "\x1b]1337;pa-prompt\x07",
     ) -> None:
         self.console = console
         self._state_provider = state_provider
-        self.history: deque[RenderableType] = deque(maxlen=max(1, history_limit))
+        self.transcript = TranscriptModel(history_limit)
+        self.history: deque[RenderableType] = self.transcript.blocks
         self.streaming_renderable: RenderableType | None = None
         self.input_buffer = ""
-        # The canonical prompt owns input, so the pane shows the live prompt
-        # unless a caller explicitly marks the model as processing.
         self.prompt_active = True
         self._processing = False
         self.scroll_offset = 0
@@ -67,7 +146,34 @@ class ChatScreenUI:
         self._cached_width = 0
         self._live: Live | None = None
         self._started = False
+        self._paused = False
         self._last_size: tuple[int, int] | None = None
+        self._last_stream_refresh = 0.0
+        self._streaming_text = ""
+        self._streaming_model = ""
+        self._streamed_assistant = False
+        self._app: Any = None
+        self._buffer: Any = None
+        self._prompt_reader = prompt_reader
+        self._prompt_marker = prompt_marker
+        self._capture_console = True
+        self._banner = banner
+        self._workspace_root = Path(workspace_root) if workspace_root else None
+        self._skills = skills or {}
+        self._completer = completer
+        self._input_history = input_history
+        if banner is None and self._workspace_root is not None:
+            state = self._state()
+            model = str(state.model or "")
+            provider = str(state.provider or state.provider_mode or "")
+            banner = Group(
+                Text("Private Agent", style="bold"),
+                Text(f"Model: {model}" + (f" · {provider}" if provider else "")),
+                Text(f"Workspace: {self._workspace_root}"),
+                Text("Type /help for commands.", style=resolve_style("muted")),
+            )
+        if banner is not None:
+            self.history.append(banner)
 
     # ------------------------------------------------------------------
     # Transcript
@@ -81,11 +187,13 @@ class ChatScreenUI:
 
     def append(self, item: RenderableType) -> None:
         """Append one conversation block."""
-        self.history.append(item)
+        self.transcript.append_renderable(item)
+        self._last_max_offset = max(0, len(self.history) - 1)
         self.refresh()
 
     def add_user(self, text: str) -> None:
         """Append a user turn without interpreting its text as markup."""
+        self._streamed_assistant = False
         line = Text()
         line.append("User: ", style=resolve_style("history.user"))
         line.append(text)
@@ -93,27 +201,104 @@ class ChatScreenUI:
 
     def add_assistant(self, text: str) -> None:
         """Append an assistant reply as sanitised Markdown."""
-        from .markdown_view import markdown_renderable
+        self.append(self.assistant_renderable(text))
 
-        self.append(
-            Group(
-                Text("AI:", style=resolve_style("history.assistant")),
-                markdown_renderable(text),
-            )
-        )
+    def assistant_renderable(self, text: str, model: str = "") -> RenderableType:
+        header = Text("AI:", style=resolve_style("history.assistant"))
+        if model:
+            header.append(f" ({model})", style=resolve_style("muted"))
+        return Group(header, markdown_renderable(text))
+
+    def add_transcript_message(
+        self, role: str, content: str, *, markdown: bool = False
+    ) -> None:
+        """Append a message from ``ChatTranscript``'s optional sink."""
+        if str(role).lower() in {"user", "you"}:
+            self.add_user(content)
+        elif markdown:
+            self.add_assistant(content)
+        else:
+            self.append(Text(f"AI: {content}"))
+
+    def stream_transcript_chunk(
+        self, role: str, chunk: str, *, markdown: bool = True
+    ) -> None:
+        """Append a chunk from ``ChatTranscript``'s optional sink."""
+        if str(role).lower() in {"user", "you"}:
+            self.append(Text(f"User: {chunk}"))
+        elif markdown:
+            self.set_streaming(markdown_renderable(chunk))
+        else:
+            self.append(Text(chunk))
+
+    def begin_assistant_stream(self, model: str = "") -> None:
+        self._streaming_model = model
+        self._streaming_text = ""
+        self.set_streaming(self.assistant_renderable("", model), force=True)
+
+    def set_streaming_text(self, text: str) -> None:
+        self._streaming_text = text
+        self.set_streaming(self.assistant_renderable(text, self._streaming_model))
+
+    @property
+    def streamed_assistant(self) -> bool:
+        """Whether the current turn already committed streamed assistant text."""
+        return self._streamed_assistant
+
+    def commit_assistant_stream(self) -> None:
+        """Move the completed stream into the transcript as one final block."""
+        text = self._streaming_text
+        if text:
+            self.history.append(self.assistant_renderable(text, self._streaming_model))
+            self._streamed_assistant = True
+        self.set_streaming(None, force=True)
+        self.refresh()
 
     def reset(self) -> None:
         """Clear the rendered history and any scroll state."""
-        self.history.clear()
+        self.transcript.clear()
+        self.streaming_renderable = None
+        self._streaming_text = ""
+        self._streamed_assistant = False
         self._height_cache.clear()
         self.scroll_offset = 0
+        self._last_max_offset = 0
+        self.refresh()
+
+    def reset_with_banner(self, banner: RenderableType | None = None) -> None:
+        """Clear the transcript, then restore the session banner if present."""
+        self._height_cache.clear()
+        self.scroll_offset = 0
+        self.streaming_renderable = None
+        self._streaming_text = ""
+        self._streamed_assistant = False
+        selected = banner if banner is not None else self._banner
+        self.transcript.clear_with_banner(selected)
+        self._last_max_offset = max(0, len(self.history) - 1)
+        self.refresh()
 
     # ------------------------------------------------------------------
     # Scrolling
     # ------------------------------------------------------------------
 
+    def _rendered_height(self, renderable: RenderableType, width: int) -> int:
+        probe = Console(
+            width=width,
+            file=StringIO(),
+            color_system=None,
+            force_terminal=False,
+        )
+        with probe.capture() as capture:
+            probe.print(renderable)
+        return len(capture.get().splitlines())
+
     def _pane_height(self) -> int:
-        return max(self.console.size.height - 8, 6)
+        width = self.console.size.width
+        ribbon_height = self._rendered_height(
+            self._render_ribbon(self._ribbon_lines(width)), width
+        )
+        # Conversation + 3-row input frame + ribbon must fill the terminal.
+        return max(self.console.size.height - 3 - ribbon_height, 3)
 
     def _estimate_lines(self, item: RenderableType, effective_width: int) -> int:
         key = (id(item), effective_width)
@@ -155,14 +340,13 @@ class ChatScreenUI:
 
     def scroll_by(self, delta: int) -> None:
         """Move the conversation view by ``delta`` blocks."""
-        self.scroll_offset = max(
-            0, min(self._last_max_offset, self.scroll_offset + delta)
-        )
+        max_offset = max(self._last_max_offset, len(self.history) - 1)
+        self.scroll_offset = max(0, min(max_offset, self.scroll_offset + delta))
         self.refresh()
 
     def scroll_to_top(self) -> None:
         """Scroll to the oldest block."""
-        self.scroll_offset = self._last_max_offset
+        self.scroll_offset = max(self._last_max_offset, len(self.history) - 1)
         self.refresh()
 
     def scroll_to_bottom(self) -> None:
@@ -204,7 +388,7 @@ class ChatScreenUI:
     # Layout
     # ------------------------------------------------------------------
 
-    def _render_chat_pane(self) -> Panel:
+    def _render_chat_pane(self, *, fill_height: bool = False) -> Panel:
         pane_h = self._pane_height()
         pane_w = max(self.console.size.width - 2, 24)
 
@@ -221,14 +405,14 @@ class ChatScreenUI:
             subtitle = Text(
                 f"Scrolled +{self.scroll_offset} block(s) "
                 f"({start_index + 1}-{end_index}/{total}) · "
-                "↓/PgDn or /bottom for live tail",
+                "PgDn or Shift+↓ for live tail",
                 style=resolve_style("border.warning"),
             )
             border = resolve_style("border.warning")
         else:
             subtitle = Text(
                 f"Auto-scroll active · History: {total} block(s) · "
-                "↑/↓/PgUp/PgDn or /up /down",
+                "PgUp/PgDn or Shift+↑/↓",
                 style=resolve_style("muted"),
             )
             border = resolve_style("border")
@@ -239,6 +423,7 @@ class ChatScreenUI:
             subtitle=subtitle,
             border_style=border,
             padding=(0, 1),
+            height=pane_h if fill_height else None,
         )
 
     def _render_input_pane(self) -> Panel:
@@ -397,14 +582,7 @@ class ChatScreenUI:
         return layout
 
     def show(self) -> None:
-        """Render the full screen once, then leave the prompt machinery below it.
-
-        Input remains the canonical prompt so completion, history, Ctrl+C and
-        mid-turn permission prompts keep working. The alternate screen is not
-        held open, which also keeps streamed tool output intact.
-        """
-        # Keep prior output in the scrollback; clearing it hid consent prompts
-        # from PTY captures and terminal history.
+        """Render the full screen once; retained for tests and fallbacks."""
         self._last_size = (self.console.size.width, self.console.size.height)
         self.console.print(self.render())
 
@@ -416,29 +594,52 @@ class ChatScreenUI:
         self._last_size = size
         if self._live is not None:
             self._live.update(self.render())
-            return
-        # The old panes are wrapped at the previous size; clear them before
-        # drawing the reflowed screen so both layouts are not left interleaved.
-        self.console.clear()
-        self.console.print(self.render())
+        elif self._app is not None:
+            with contextlib.suppress(Exception):  # noqa: BLE001 - best effort
+                self._app.invalidate()
+        else:
+            self.console.clear()
+            self.console.print(self.render())
 
-    def set_streaming(self, item: RenderableType | None) -> None:
+    def set_streaming(
+        self, item: RenderableType | None, *, force: bool = False
+    ) -> None:
         """Show or clear the in-progress assistant block."""
         self.streaming_renderable = item
-        self.refresh()
+        now = time.monotonic()
+        # Token streams are bursty; one repaint every ~15 fps is enough.
+        if force or now - self._last_stream_refresh >= 1 / 15:
+            self._last_stream_refresh = now
+            self.refresh()
 
     def set_processing(self, active: bool) -> None:
         """Switch the input and ribbon between ready and busy states."""
-        self._processing = active
+        self._processing = bool(active)
         self.refresh()
 
     def refresh(self) -> None:
         if self._live is not None:
             self._live.update(self.render())
+        elif self._app is not None:
+            with contextlib.suppress(Exception):  # noqa: BLE001 - best effort
+                self._app.invalidate()
+
+    # ------------------------------------------------------------------
+    # Lifecycle
+    # ------------------------------------------------------------------
 
     def start(self) -> None:
-        """Enter the alternate screen."""
+        """Enter the persistent live surface."""
+        global _ACTIVE_SCREEN
         if self._started:
+            return
+        self._started = True
+        _ACTIVE_SCREEN = self
+        self._paused = False
+        self._start_live()
+
+    def _start_live(self) -> None:
+        if self._live is not None or not self._started:
             return
         self._live = Live(
             self.render(),
@@ -447,23 +648,262 @@ class ChatScreenUI:
             refresh_per_second=15,
         )
         self._live.start()
-        self._started = True
+
+    def pause_live(self) -> None:
+        """Leave the alternate screen while a blocking console prompt is shown."""
+        if self._live is None:
+            return
+        with contextlib.suppress(Exception):  # noqa: BLE001 - best effort
+            self._live.stop()
+        self._live = None
+        self._paused = True
+
+    def resume_live(self) -> None:
+        """Restore the live screen after a blocking prompt."""
+        if self._started and self._paused:
+            self._paused = False
+            self._start_live()
 
     def stop(self) -> None:
         """Leave the alternate screen and restore the previous terminal."""
-        if not self._started:
-            return
-        self._started = False
+        global _ACTIVE_SCREEN
+        if self._app is not None:
+            with contextlib.suppress(Exception):  # noqa: BLE001 - best effort
+                self._app.exit()
+        self._app = None
         if self._live is not None:
             with contextlib.suppress(Exception):  # noqa: BLE001 - best effort
                 self._live.stop()
             self._live = None
+        self._started = False
+        self._paused = False
+        if _ACTIVE_SCREEN is self:
+            _ACTIVE_SCREEN = None
 
     # ------------------------------------------------------------------
-    # Rendering only
+    # Input
     # ------------------------------------------------------------------
-    # ChatScreenUI is intentionally a simple layout renderer. Interactive
-    # terminal input stays with the canonical prompt machinery in runtime.py.
+
+    async def read_line(self) -> str:
+        """Read one line through the in-pane editor.
+
+        The application is created per line so the buffer is always bound to
+        the current screen and history.  It owns the alternate screen only
+        while editing; the persistent live frame is restored after submission
+        and around any blocking console prompt during the turn.
+        """
+        if not self._started:
+            self.start()
+        self.input_buffer = ""
+        self.prompt_active = True
+        self.scroll_offset = 0
+        self.set_processing(False)
+        self.refresh()
+        self.pause_live()
+        try:
+            if sys.stdout.isatty():
+                with contextlib.suppress(Exception):  # noqa: BLE001 - marker is best effort
+                    sys.stdout.write(self._prompt_marker)
+                    sys.stdout.flush()
+            if self._prompt_reader is not None:
+                return (await self._prompt_reader()).strip()
+            if not (sys.stdin.isatty() and sys.stdout.isatty()):
+                return self.console.input("User: ", markup=False).strip()
+            return (await self._read_line_prompt_toolkit()).strip()
+        finally:
+            self.prompt_active = False
+            self.input_buffer = ""
+            self.scroll_offset = 0
+            self._resume_after_input()
+
+    def _resume_after_input(self) -> None:
+        self._paused = True
+        self.resume_live()
+        self.refresh()
+
+    async def _read_line_prompt_toolkit(self) -> str:
+        """Run the prompt_toolkit editor for one line."""
+        from prompt_toolkit.application import Application
+        from prompt_toolkit.buffer import Buffer
+        from prompt_toolkit.history import InMemoryHistory
+        from prompt_toolkit.key_binding import KeyBindings
+        from prompt_toolkit.layout import Dimension, HSplit, Window
+        from prompt_toolkit.layout import Layout as PTLayout
+        from prompt_toolkit.layout.controls import BufferControl, FormattedTextControl
+        from prompt_toolkit.layout.processors import BeforeInput
+        from prompt_toolkit.styles import Style
+        from prompt_toolkit.widgets import Frame
+
+        from agent.interactive import AgentCompleter
+
+        completer = self._completer
+        if completer is None and self._workspace_root is not None:
+            completer = AgentCompleter(self._workspace_root, self._skills)
+        history = self._input_history or InMemoryHistory()
+        self._input_history = history
+        self._buffer = Buffer(
+            completer=completer,
+            complete_while_typing=True,
+            enable_history_search=True,
+            history=history,
+            multiline=False,
+            name="chat-input",
+        )
+
+        bindings = KeyBindings()
+
+        @bindings.add("c-m")
+        def _submit(event: Any) -> None:
+            text = event.current_buffer.text
+            if not text.strip():
+                return
+            event.current_buffer.append_to_history()
+            event.app.exit(result=text)
+
+        @bindings.add("c-c")
+        def _interrupt(event: Any) -> None:
+            if event.current_buffer.text:
+                event.current_buffer.reset()
+                return
+            event.app.exit(exception=KeyboardInterrupt)
+
+        @bindings.add("c-d")
+        def _eof(event: Any) -> None:
+            if event.current_buffer.text:
+                event.current_buffer.delete()
+                return
+            event.app.exit(exception=EOFError)
+
+        @bindings.add("pageup")
+        def _page_up(event: Any) -> None:
+            self.scroll_by(4)
+            event.app.invalidate()
+
+        @bindings.add("pagedown")
+        def _page_down(event: Any) -> None:
+            self.scroll_by(-4)
+            event.app.invalidate()
+
+        @bindings.add("s-up")
+        def _scroll_up(event: Any) -> None:
+            self.scroll_by(1)
+            event.app.invalidate()
+
+        @bindings.add("s-down")
+        def _scroll_down(event: Any) -> None:
+            self.scroll_by(-1)
+            event.app.invalidate()
+
+        def _chat_text() -> Any:
+            from prompt_toolkit.formatted_text import ANSI
+
+            self._sync_app_size()
+            return ANSI(
+                _renderable_to_ansi(
+                    self.console,
+                    self._render_chat_pane(fill_height=True),
+                    self.console.size.width,
+                )
+            )
+
+        def _ribbon_text() -> Any:
+            from prompt_toolkit.formatted_text import ANSI
+
+            self._sync_app_size()
+            rows = self._ribbon_lines(self.console.size.width)
+            return ANSI(
+                _renderable_to_ansi(
+                    self.console, self._render_ribbon(rows), self.console.size.width
+                )
+            )
+
+        def _ribbon_rows() -> int:
+            self._sync_app_size()
+            rows = self._ribbon_lines(self.console.size.width)
+            return self._ribbon_height(rows, self.console.size.width)
+
+        chat_window = Window(
+            FormattedTextControl(_chat_text, show_cursor=False),
+            height=Dimension(weight=1),
+            wrap_lines=False,
+            dont_extend_height=False,
+        )
+        input_frame = Frame(
+            Window(
+                BufferControl(
+                    buffer=self._buffer,
+                    input_processors=[
+                        BeforeInput("You › ", style="class:prompt"),
+                    ],
+                ),
+                height=1,
+            ),
+            height=Dimension.exact(3),
+        )
+        ribbon_window = Window(
+            FormattedTextControl(_ribbon_text, show_cursor=False),
+            height=lambda: Dimension.exact(_ribbon_rows()),
+            wrap_lines=False,
+            dont_extend_height=True,
+        )
+
+        app = Application(
+            layout=PTLayout(
+                HSplit([chat_window, input_frame.container, ribbon_window])
+            ),
+            key_bindings=bindings,
+            full_screen=True,
+            mouse_support=False,
+            refresh_interval=0.25,
+            style=Style.from_dict(
+                {
+                    "prompt": "bold ansiwhite",
+                    "frame.border": "ansicyan",
+                }
+            ),
+        )
+        self._app = app
+
+        ready_sent = False
+
+        def _mark_app_ready(*_args: object) -> None:
+            nonlocal ready_sent
+            if ready_sent:
+                return
+            ready_sent = True
+            with contextlib.suppress(Exception):  # noqa: BLE001 - marker is best effort
+                sys.stdout.write("\x1b]1337;pa-app-ready\x07")
+                sys.stdout.flush()
+
+        app.after_render += _mark_app_ready
+
+        async def _watch_terminal_size() -> None:
+            last = shutil.get_terminal_size()
+            while True:
+                await asyncio.sleep(0.1)
+                current = shutil.get_terminal_size()
+                if current != last:
+                    last = current
+                    app.invalidate()
+
+        watcher = asyncio.create_task(_watch_terminal_size())
+        try:
+            return await app.run_async()
+        finally:
+            watcher.cancel()
+            self._app = None
+
+    def _sync_app_size(self) -> None:
+        with contextlib.suppress(Exception):  # noqa: BLE001 - app may be exiting
+            if self._app is not None:
+                size = self._app.output.get_size()
+            else:
+                size = shutil.get_terminal_size()
+            # The Application renders its first frame from __init__, before
+            # ``self._app`` exists.  Falling back to the PTY keeps that frame
+            # from reusing the Rich Live surface's stale width.
+            terminal = shutil.get_terminal_size(fallback=(size.columns, size.rows))
+            self.console.size = (terminal.columns, terminal.lines)
 
     def __enter__(self) -> ChatScreenUI:
         self.start()
@@ -473,4 +913,38 @@ class ChatScreenUI:
         self.stop()
 
 
-__all__ = ["ChatScreenUI", "terminal_capable"]
+def start_session_screen(
+    session_ui: Any,
+    *,
+    console: Any,
+    workspace_root: Any,
+    skills: Any,
+    input_history: Any,
+    banner: Any = None,
+) -> ChatScreenUI | None:
+    """Create and start the persistent chat surface for an interactive TTY."""
+    if not terminal_capable():
+        return None
+    screen = ChatScreenUI(
+        console=console,
+        state_provider=session_ui._current_state,
+        workspace_root=workspace_root,
+        skills=skills,
+        input_history=input_history,
+        banner=banner,
+    )
+    # The full-screen surface owns the ribbon; the footer's live region would
+    # otherwise paint over the same rows.
+    session_ui.suspend_status_bar()
+    if hasattr(screen, "start"):
+        screen.start()
+    return screen
+
+
+__all__ = [
+    "ChatScreenUI",
+    "active_chat_screen",
+    "capture_console_print",
+    "start_session_screen",
+    "terminal_capable",
+]
