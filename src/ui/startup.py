@@ -162,12 +162,15 @@ def runtime_info_panel(
     capabilities: dict[str, Any] | None = None,
     rag_detail: str = "",
     command_footer: str = "Commands: /help · /mode · /think · /net · /up · /down · switch · exit",
+    width: int | None = None,
 ) -> Panel:
     """Return the production startup panel: runtime facts and capability badges.
 
     This is the reference UI's ``Model & Runtime Info`` panel. Two aligned
     columns keep the session's identity, safety mode and environment readable
-    without wrapping into a stack of ``[Label] text | text`` lines.
+    without wrapping into a stack of ``[Label] text | text`` lines. Narrow
+    terminals use one key/value column instead, because splitting the width
+    four ways makes long workspace paths fold in the middle of a name.
     """
     caps_text = (
         ", ".join(f"{key}={value}" for key, value in (capabilities or {}).items())
@@ -189,22 +192,29 @@ def runtime_info_panel(
         ("Skills / Caps", caps),
     ]
 
-    # One four-column grid keeps the reference's two halves side by side.
-    # Nested expanding tables measure as full-width and stack instead.
-    body = Table.grid(padding=(0, 2), expand=True)
-    body.add_column(style=resolve_style("key"), width=12, no_wrap=True)
-    body.add_column(style=resolve_style("value"), ratio=1, overflow="fold")
-    body.add_column(style=resolve_style("key"), width=13, no_wrap=True)
-    body.add_column(style=resolve_style("value"), ratio=1, overflow="fold")
-    for index in range(max(len(left_rows), len(right_rows))):
-        left = left_rows[index] if index < len(left_rows) else ("", "")
-        right = right_rows[index] if index < len(right_rows) else ("", "")
-        body.add_row(
-            Text(left[0]),
-            _runtime_cell(left[1]),
-            Text(right[0]),
-            _runtime_cell(right[1]),
-        )
+    if width is not None and width < 100:
+        body = Table.grid(padding=(0, 1), expand=True)
+        body.add_column(style=resolve_style("key"), width=13, no_wrap=True)
+        body.add_column(style=resolve_style("value"), ratio=1, overflow="fold")
+        for label, value in (*left_rows, *right_rows):
+            body.add_row(Text(label), _runtime_cell(value))
+    else:
+        # One four-column grid keeps the reference's two halves side by side.
+        # Nested expanding tables measure as full-width and stack instead.
+        body = Table.grid(padding=(0, 2), expand=True)
+        body.add_column(style=resolve_style("key"), width=12, no_wrap=True)
+        body.add_column(style=resolve_style("value"), ratio=1, overflow="fold")
+        body.add_column(style=resolve_style("key"), width=13, no_wrap=True)
+        body.add_column(style=resolve_style("value"), ratio=1, overflow="fold")
+        for index in range(max(len(left_rows), len(right_rows))):
+            left = left_rows[index] if index < len(left_rows) else ("", "")
+            right = right_rows[index] if index < len(right_rows) else ("", "")
+            body.add_row(
+                Text(left[0]),
+                _runtime_cell(left[1]),
+                Text(right[0]),
+                _runtime_cell(right[1]),
+            )
 
     return Panel(
         body,
@@ -256,6 +266,7 @@ def ready_header(
             capabilities=capabilities,
             rag_detail=rag_detail,
             command_footer=command_footer,
+            width=width,
         ),
     )
 

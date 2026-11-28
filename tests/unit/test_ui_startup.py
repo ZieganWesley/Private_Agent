@@ -171,6 +171,28 @@ def test_capability_icons_uses_unknown_and_no_states():
     assert capability_icons({"tools": "unknown", "vision": "yes"}) == "🛠️➖➖➖👁️🔇"
 
 
+def test_runtime_info_panel_stacks_key_values_on_narrow_terminals():
+    workspace = "/home/agent/workspaces/private-agent-release-candidate"
+    rendered = _render(
+        runtime_info_panel(
+            model="local-model",
+            provider="Local (llama.cpp)",
+            permission="Auto",
+            isolation="Available — bubblewrap + prlimit",
+            workspace=workspace,
+            rag="disabled",
+            rag_active=False,
+            skills=3,
+            capabilities={"tools": "yes"},
+            width=80,
+        ),
+        width=80,
+    )
+
+    assert workspace in rendered
+    assert "Skills / Caps 3 · tools=yes" in rendered
+
+
 def test_ready_header_combines_banner_panel_and_command_footer():
     rendered = _render(
         ready_header(
