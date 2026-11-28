@@ -558,11 +558,10 @@ async def _preflight_tool_calls(
                 permission_mode=("manual" if planning_search else turn_permission_mode),
                 session_consent_state=network_consent_state,
             )
+            # The authorization probe above is the single connectivity check
+            # for this action; do not probe again just to repaint the ribbon.
             with contextlib.suppress(Exception):
-                session_ui.set_internet(
-                    allowed=network_authorized,
-                    online=has_internet_connection(),
-                )
+                session_ui.set_internet(allowed=network_authorized)
             if not network_authorized:
                 state.blocked_tool_messages.append(
                     ToolMessage(
@@ -2506,7 +2505,10 @@ async def _run_agent_cli_session(
             skills_count=len(loaded_skills),
             capabilities=capabilities,
             rag_enabled=is_rag_active,
-            internet_online=has_internet_connection(),
+            # Connectivity is probed when a network action is authorized, not
+            # during startup. The default stays optimistic until the first real
+            # check updates the ribbon; this keeps consent prompts on one probe.
+            internet_online=True,
             internet_allowed=WEB_RESEARCH_CONSENT != "never",
             workspace_root=SandboxManager.get_root(),
             skills=loaded_skills,
