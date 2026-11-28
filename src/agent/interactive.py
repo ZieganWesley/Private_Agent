@@ -427,7 +427,7 @@ def build_prompt_key_bindings() -> KeyBindings:
 
 
 def _resize_refresh_hook(on_resize: Callable[[], None]) -> Callable[[], None]:
-    """Run ``on_resize`` when prompt_toolkit sees a new terminal width.
+    """Run ``on_resize`` when prompt_toolkit sees a new terminal size.
 
     prompt_toolkit redraws its own prompt on SIGWINCH but cannot know about
     the full-screen panes printed above it. Wrap its private resize callback
@@ -440,15 +440,15 @@ def _resize_refresh_hook(on_resize: Callable[[], None]) -> Callable[[], None]:
     def _pre_run() -> None:
         app = get_app()
         original = app._on_resize
-        last_width = app.output.get_size().columns
+        last_size = app.output.get_size()
 
         def _on_resize() -> None:
-            nonlocal last_width
+            nonlocal last_size
             original()
-            width = app.output.get_size().columns
-            if width == last_width:
+            size = app.output.get_size()
+            if size == last_size:
                 return
-            last_width = width
+            last_size = size
 
             async def _refresh() -> None:
                 await run_in_terminal(on_resize)

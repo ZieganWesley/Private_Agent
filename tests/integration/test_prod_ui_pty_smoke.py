@@ -36,21 +36,53 @@ def test_prod_ui_pty_smoke_captures_ready_header_user_prompt_and_input_pane(
     assert str(tmp_path / "workspace") in _unwrapped(screen), screen
 
 
-def test_prod_ui_pty_refreshes_the_chat_layout_after_a_resize(tmp_path):
+def _resize_run(tmp_path, size: tuple[int, int]) -> str:
     raw, _ = run_cli_in_pty(
         tmp_path,
         width=100,
         replies=((PROMPT_MARKER, b"exit\r"),),
         extra_env={"PA_REAL_PROMPT": "1"},
-        resize=(34, 160),
+        resize=size,
         resize_delay=0.5,
         reply_delay=0.5,
         emulate_cpr=True,
     )
-    screen = ansi_screen(raw)
+    return ansi_screen(raw)
+
+
+def test_prod_ui_pty_refreshes_the_chat_layout_after_a_width_resize(tmp_path):
+    screen = _resize_run(tmp_path, (34, 160))
     ribbon = [line for line in screen.splitlines() if "Live Status Ribbon" in line]
 
     assert ribbon, screen
     assert len(ribbon) == 1, screen
     assert cell_len(ribbon[0]) == 160, screen
     assert "[Context & Caps]" in screen, screen
+
+
+def test_prod_ui_pty_refreshes_the_chat_layout_after_a_height_resize(tmp_path):
+    screen = _resize_run(tmp_path, (40, 100))
+    lines = screen.splitlines()
+
+    assert screen.count("Live Status Ribbon") == 1, screen
+    conversation_top = next(
+        index for index, line in enumerate(lines) if "Conversation" in line
+    )
+    conversation_bottom = next(
+        index
+        for index in range(conversation_top + 1, len(lines))
+        if lines[index].startswith("╰")
+    )
+    ribbon_top = next(
+        index for index, line in enumerate(lines) if "Live Status Ribbon" in line
+    )
+    ribbon_bottom = next(
+        index
+        for index in range(ribbon_top + 1, len(lines))
+        if lines[index].startswith("╰")
+    )
+
+    conversation_height = conversation_bottom - conversation_top + 1
+    ribbon_height = ribbon_bottom - ribbon_top + 1
+    # Conversation (flexible) + input (3 rows) + ribbon must fill the new height.
+    assert conversation_height + 3 + ribbon_height == 40, screen
