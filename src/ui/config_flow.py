@@ -372,21 +372,6 @@ def provider_label_for(selection: Any) -> str:
     return "Online"
 
 
-def run_provider_configuration_gate(
-    console: Any,
-    controller: ConfigurationController | None,
-    selection: Any,
-    **kwargs: Any,
-) -> str:
-    """Run the complete/reconfigure gate for a provider selection."""
-    return run_configuration_gate(
-        console,
-        controller,
-        provider=provider_label_for(selection),
-        **kwargs,
-    )
-
-
 def run_configuration_gate(
     console: Any,
     controller: ConfigurationController | None,
@@ -435,6 +420,5 @@ __all__ = [
     "provider_label_for",
     "resolve_workspace_path",
     "run_configuration_gate",
-    "run_provider_configuration_gate",
     "terminal_config_capable",
 ]

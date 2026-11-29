@@ -119,15 +119,15 @@ async def confirm_provider_selection(
 ) -> tuple[str, str, str, dict, Any, Any, list] | None:
     """Run the configuration gate, or discard startup when it asks to reconfigure."""
     from sandbox import SandboxManager
-    from ui.config_flow import provider_label_for, run_provider_configuration_gate
+    from ui.config_flow import provider_label_for, run_configuration_gate
     from ui.console import console
 
     from .runtime import _discard_session_startup
 
-    action = run_provider_configuration_gate(
+    action = run_configuration_gate(
         console,
         configuration,
-        selection,
+        provider=provider_label_for(selection),
         model=selection.selected_model,
         permission=permission_mode,
         workspace=str(SandboxManager.get_root()),
