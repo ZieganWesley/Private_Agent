@@ -5810,3 +5810,112 @@ async def test_prod_ui_main_surface_tracks_tty_turn(scripted_local_cli, monkeypa
     assert False in screen.processing
     assert any("assistant reply" in text for text in screen.assistants)
     prompt_user_input.assert_not_awaited()
+
+
+
+
+
+
+
+@pytest.mark.asyncio
+async def test_reconfigure_gate_tears_down_startup_and_reruns_setup(monkeypatch, tmp_path):
+    """Reconfigure must discard the first startup and run setup again."""
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, MagicMock
+
+    import agent.runtime as agent
+
+    prepare_calls = {"n": 0}
+    discard_calls = {"n": 0}
+    confirm_calls = {"n": 0}
+
+    async def fake_prepare(*a, **k):
+        prepare_calls["n"] += 1
+        return SimpleNamespace(
+            memory=MagicMock(),
+            local_runtimes=[],
+            isolation_warning=None,
+            vectorstore=None,
+            docs_input="",
+            is_rag_active=False,
+            rag_signature=None,
+            rag_last_check=0.0,
+            skills_folder_input="",
+            loaded_skills={},
+            mode_label="Private Agent",
+            session_id="session_test",
+            network_consent_state={},
+            thinking_enabled=True,
+            thinking_effort="high",
+            permission_mode="auto",
+            rag_task=None,
+            configuration=MagicMock(enabled=True),
+            workspace_enabled=True,
+            rag_enabled=False,
+            rag_detail="",
+            workspace_label=str(tmp_path),
+            rag_label="",
+        )
+
+    async def fake_choose(*a, **k):
+        return SimpleNamespace(
+            provider_type="local",
+            selected_model="local-model",
+            capabilities={"tools": True},
+            llm=MagicMock(),
+            llm_with_tools=MagicMock(),
+            tools_list=[],
+            selected_local_runtime=SimpleNamespace(name="Ollama"),
+            include_private_context=False,
+            startup_memory_context="",
+            chat_history=[],
+            context_summary="",
+            session_summary_saved=False,
+            available_models=["local-model"],
+        )
+
+    real_discard = agent._discard_session_startup
+    async def tracked_discard(*a, **k):
+        discard_calls["n"] += 1
+        return await real_discard(*a, **k)
+
+    async def fake_confirm(*a, **k):
+        confirm_calls["n"] += 1
+        if confirm_calls["n"] == 1:
+            await agent._discard_session_startup()
+            return None
+        return (
+            "Local (Ollama)",
+            "local",
+            "local-model",
+            {"tools": True},
+            MagicMock(),
+            MagicMock(),
+            [],
+        )
+
+    async def fake_finalize(*a, **k):
+        return (None, False, None, 0.0, None)
+
+    def fake_start(*a, **k):
+        screen = MagicMock()
+        screen.console_prompt.return_value.__enter__ = lambda self: None
+        screen.console_prompt.return_value.__exit__ = lambda self, *exc: False
+        screen.read_line = AsyncMock(return_value="exit")
+        screen.add_user = MagicMock()
+        return MagicMock(), screen
+
+    monkeypatch.setattr(agent, "_prepare_session", fake_prepare)
+    monkeypatch.setattr(agent, "_choose_provider", fake_choose)
+    monkeypatch.setattr(agent, "_confirm_provider_selection", fake_confirm)
+    monkeypatch.setattr(agent, "_finalize_selected_rag", fake_finalize)
+    monkeypatch.setattr(agent, "_start_chat_surface", fake_start)
+    monkeypatch.setattr(agent, "load_custom_slash_commands", lambda root: {})
+    monkeypatch.setattr(agent, "SandboxManager", MagicMock(get_root=lambda: str(tmp_path)))
+    monkeypatch.setattr(agent, "_discard_session_startup", tracked_discard)
+
+    await agent.run_agent_cli_async()
+
+    assert prepare_calls["n"] == 2, prepare_calls
+    assert discard_calls["n"] == 1, discard_calls
+    assert confirm_calls["n"] == 2, confirm_calls
