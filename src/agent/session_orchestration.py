@@ -38,6 +38,14 @@ def start_chat_surface(
 
     workspace_root = str(SandboxManager.get_root())
 
+    if llm is not None:
+        from agent.subagent_runner import make_subagent_runner
+        from tools import get_tool_context, set_tool_context
+
+        context = get_tool_context()
+        context.subagent_runner = make_subagent_runner(llm)
+        set_tool_context(context)
+
     presentation = SessionPresentation.for_runtime(
         setup,
         selection,
@@ -62,7 +70,6 @@ def start_chat_surface(
         input_history=input_history,
         non_interactive=non_interactive,
         show_welcome=show_welcome,
-        subagent_llm=llm,
         banner=presentation.ready_header(width=console.size.width),
     )
 

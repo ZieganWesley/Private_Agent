@@ -338,7 +338,6 @@ def start_session_surface(
     input_history: Any,
     non_interactive: bool,
     show_welcome: bool,
-    subagent_llm: Any = None,
     banner: Any = None,
 ) -> tuple[SessionUI, Any]:
     """Bind the session facade and start the persistent chat surface when possible."""
@@ -358,13 +357,6 @@ def start_session_surface(
         internet_allowed=internet_allowed,
         tools_used=0,
     )
-    if subagent_llm is not None:
-        from agent.subagent_runner import make_subagent_runner
-        from tools import get_tool_context, set_tool_context
-
-        context = get_tool_context()
-        context.subagent_runner = make_subagent_runner(subagent_llm)
-        set_tool_context(context)
     screen = None
     if not non_interactive:
         from .chat_screen import start_session_screen
