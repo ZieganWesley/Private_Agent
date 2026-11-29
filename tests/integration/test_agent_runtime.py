@@ -5917,5 +5917,5 @@ async def test_reconfigure_gate_tears_down_startup_and_reruns_setup(monkeypatch,
     await agent.run_agent_cli_async()
 
     assert prepare_calls["n"] == 2, prepare_calls
-    assert discard_calls["n"] == 1, discard_calls
+    assert discard_calls["n"] == 2, discard_calls
     assert confirm_calls["n"] == 2, confirm_calls
