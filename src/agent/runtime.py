@@ -4302,8 +4302,7 @@ async def run_agent_cli_async(
                             "[warning][Shutdown warning] Could not persist the "
                             f"task interruption: {exc}[/warning]"
                         )
-                _ACTIVE_MEMORY.close()
-            except Exception as exc:  # noqa: BLE001 - shutdown must not raise while closing memory
+            except Exception as exc:  # noqa: BLE001 - shutdown must not raise while preparing close
                 log_event(
                     RUN_LOGGER,
                     "memory.shutdown_failed",
@@ -4312,10 +4311,9 @@ async def run_agent_cli_async(
                     exc_info=True,
                 )
                 console.print(
-                    f"[warning][Shutdown warning] Could not close SQLite memory: {exc}[/warning]"
+                    f"[warning][Shutdown warning] Could not prepare SQLite memory close: {exc}[/warning]"
                 )
-            finally:
-                _ACTIVE_MEMORY = None
+        await _discard_session_startup()
         for tool_name in set(MCP_TOOL_NAMES) - original_mcp_tools:
             AVAILABLE_TOOLS.pop(tool_name, None)
             MCP_TOOL_NAMES.discard(tool_name)
