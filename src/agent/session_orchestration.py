@@ -32,7 +32,13 @@ def start_chat_surface(
     show_welcome: bool,
 ) -> tuple[Any, Any]:
     """Build the presentation and start the persistent chat surface."""
+    from agent.interactive import (
+        SESSION_COMMANDS,
+        SLASH_COMMANDS,
+        load_custom_slash_commands,
+    )
     from sandbox import SandboxManager
+    from ui.completion import CommandCompleter
     from ui.session_presentation import SessionPresentation
     from ui.session_ui import start_session_surface
 
@@ -51,6 +57,16 @@ def start_chat_surface(
         selection,
         workspace_fallback=str(workspace_root),
         rag_active=rag_active,
+    )
+    # Both input surfaces complete from one catalogue: the slash commands the
+    # session loop dispatches (including workspace Markdown commands), their
+    # arguments, the loaded skills and @file references.
+    completer = CommandCompleter(
+        workspace_root,
+        commands=SLASH_COMMANDS,
+        session_commands=SESSION_COMMANDS,
+        custom_commands=load_custom_slash_commands(workspace_root),
+        skills=skills,
     )
     return start_session_surface(
         console=console,
@@ -71,6 +87,7 @@ def start_chat_surface(
         non_interactive=non_interactive,
         show_welcome=show_welcome,
         banner=presentation.ready_header(width=console.size.width),
+        completer=completer,
     )
 
 

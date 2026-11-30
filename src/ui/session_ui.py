@@ -20,7 +20,7 @@ from .turn import TurnReport
 
 # Every live facade registers itself so an abort or an unexpected exception can
 # still close the session surface from the runtime's single shutdown path.
-_ACTIVE_SESSIONS: set["SessionUI"] = set()
+_ACTIVE_SESSIONS: set[SessionUI] = set()
 
 
 def close_active_sessions() -> None:
@@ -384,6 +384,7 @@ def start_session_surface(
     non_interactive: bool,
     show_welcome: bool,
     banner: Any = None,
+    completer: Any = None,
 ) -> tuple[SessionUI, Any]:
     """Bind the session facade and start the persistent chat surface when possible."""
     session_ui = SessionUI(console=console, status_bar=status_bar)
@@ -413,6 +414,7 @@ def start_session_surface(
             skills=skills,
             input_history=input_history,
             banner=banner,
+            completer=completer,
         )
     session_ui.attach_screen(screen)
     if show_welcome and not non_interactive and screen is None:

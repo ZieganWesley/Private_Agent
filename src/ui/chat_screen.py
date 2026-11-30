@@ -13,9 +13,11 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import os
+import select
 import shutil
 import signal
 import sys
+import threading
 import time
 from collections import deque
 from collections.abc import Awaitable, Callable, Iterator, Mapping
@@ -34,6 +36,7 @@ from rich.segment import Segment
 from rich.text import Text
 from rich.tree import Tree
 
+from .completion import Suggestion
 from .console import resolve_style
 from .markdown_view import markdown_renderable
 from .markup import sanitize_terminal_text
@@ -139,8 +142,15 @@ def _raw_terminal_input() -> Iterator[int | None]:
         termios.tcsetattr(fd, termios.TCSADRAIN, old_attrs)
 
 
-def _read_ansi_escape(fd: int) -> str:
-    """Read a complete CSI/SS3 escape sequence after ESC (0x1b)."""
+def _read_ansi_escape(fd: int, *, timeout: float = 0.03) -> str:
+    """Read a complete CSI/SS3 escape sequence after ESC (0x1b).
+
+    Returns an empty string when the following byte does not arrive within
+    ``timeout``, so a lone Escape press is not swallowed by the next keystroke.
+    """
+    ready, _, _ = select.select([fd], [], [], timeout)
+    if not ready:
+        return ""
     first = os.read(fd, 1).decode("utf-8", errors="ignore")
     if first != "[":
         return first
@@ -203,6 +213,13 @@ class ChatScreenUI:
         self._skills = skills or {}
         self._completer = completer
         self._input_history = input_history
+        self._suggestions: tuple[Suggestion, ...] = ()
+        self._suggestion_index = 0
+        self._live_input = False
+        self._live_hint = ""
+        # The streaming writer and the steering reader both repaint the Live
+        # surface; one lock keeps their frames from interleaving.
+        self._render_lock = threading.Lock()
 
         if banner is None and self._workspace_root is not None:
             banner = self._build_default_banner()
@@ -400,7 +417,7 @@ class ChatScreenUI:
         ribbon_height = self._rendered_height(
             self._render_ribbon(self._ribbon_lines(width)), width
         )
-        return max(height - 3 - ribbon_height, 6)
+        return max(height - self._input_height() - ribbon_height, 6)
 
     def _estimate_lines(self, item: RenderableType, effective_width: int) -> int:
         key = (id(item), effective_width)
@@ -565,19 +582,40 @@ class ChatScreenUI:
             height=pane_h if fill_height else None,
         )
 
+    def _input_height(self) -> int:
+        """Grow the input pane so the hint line and completions stay visible."""
+        return 3 + (1 if self._live_input else 0) + len(self._suggestions)
+
     def _render_input_pane(self) -> Panel:
-        if self.prompt_active and not self._processing:
-            content = Text.assemble(
-                ("You › ", resolve_style("input.prompt")),
-                (self.input_buffer, resolve_style("input.text")),
-                ("█", resolve_style("input.cursor")),
+        lines: list[Any] = []
+        if self._live_input or not self._processing:
+            # The input space stays visible and editable even before the next
+            # prompt is read; during a run it is where steering is typed.
+            lines.append(
+                Text.assemble(
+                    ("You › ", resolve_style("input.prompt")),
+                    (self.input_buffer, resolve_style("input.text")),
+                    ("█", resolve_style("input.cursor")),
+                )
             )
+            if self._live_input:
+                lines.append(Text(self._live_hint, style=resolve_style("muted")))
             border = resolve_style("border.info")
         else:
-            content = Text(
-                "Model is responding...", style=resolve_style("input.waiting")
+            lines.append(
+                Text("Model is responding...", style=resolve_style("input.waiting"))
             )
             border = resolve_style("muted")
+        for index, suggestion in enumerate(self._suggestions):
+            line = Text(
+                "❯ " if index == self._suggestion_index else "  ",
+                style=resolve_style("input.prompt"),
+            )
+            line.append(suggestion.display, style=resolve_style("value"))
+            if suggestion.meta:
+                line.append(f"  {suggestion.meta}", style=resolve_style("muted"))
+            lines.append(line)
+        content = lines[0] if len(lines) == 1 else Group(*lines)
         return Panel(content, border_style=border, padding=(0, 1))
 
     @staticmethod
@@ -700,11 +738,19 @@ class ChatScreenUI:
         width, height = self._sync_console_size()
         ribbon_rows = self._ribbon_lines(width)
         ribbon_h = self._ribbon_height(ribbon_rows, width)
-        chat_h = max(height - 3 - ribbon_h, 6)
+        input_h = self._input_height()
+        chat_h = max(height - input_h - ribbon_h, 6)
         layout = Layout()
         layout.split_column(
-            Layout(self._render_chat_pane(pane_h=chat_h), name="chat", size=chat_h),
-            Layout(self._render_input_pane(), name="input", size=3),
+            # The conversation takes whatever the fixed panes leave, so a
+            # smaller render target crops the transcript instead of dropping
+            # the ribbon below the screen.
+            Layout(
+                self._render_chat_pane(fill_height=False, pane_h=chat_h),
+                name="chat",
+                ratio=1,
+            ),
+            Layout(self._render_input_pane(), name="input", size=input_h),
             Layout(
                 self._render_ribbon(ribbon_rows),
                 name="ribbon",
@@ -753,8 +799,9 @@ class ChatScreenUI:
         self.refresh()
 
     def refresh(self) -> None:
-        if self._live is not None:
-            self._live.update(self.render())
+        with self._render_lock:
+            if self._live is not None:
+                self._live.update(self.render())
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -831,6 +878,164 @@ class ChatScreenUI:
     # Input (Single-Screen Raw TTY Editor, Zero Alternate-Screen Flicker)
     # ------------------------------------------------------------------
 
+    # ------------------------------------------------------------------
+    # Completion
+    # ------------------------------------------------------------------
+
+    def _suggestions_for(self, text: str) -> tuple[Suggestion, ...]:
+        completer = self._completer
+        if completer is None or not text.strip():
+            return ()
+        try:
+            suggestions = tuple(completer.suggestions(text))
+        except Exception:  # noqa: BLE001 - completion must never break input
+            return ()
+        return suggestions[:5]
+
+    def _refresh_suggestions(self) -> None:
+        fresh = self._suggestions_for(self.input_buffer)
+        if fresh != self._suggestions:
+            self._suggestion_index = 0
+        self._suggestions = fresh
+        if self._suggestion_index >= len(fresh):
+            self._suggestion_index = 0
+
+    def _dismiss_suggestions(self) -> None:
+        self._suggestions = ()
+        self._suggestion_index = 0
+
+    def _move_suggestion(self, delta: int) -> bool:
+        if not self._suggestions:
+            return False
+        self._suggestion_index = (self._suggestion_index + delta) % len(
+            self._suggestions
+        )
+        return True
+
+    def _accept_suggestion(self) -> bool:
+        """Apply the selected completion to the buffer."""
+        if not self._suggestions:
+            return False
+        suggestion = self._suggestions[self._suggestion_index]
+        self.input_buffer = (
+            self.input_buffer[: suggestion.start]
+            + suggestion.replacement
+            + self.input_buffer[suggestion.end :]
+        )
+        self._dismiss_suggestions()
+        self._refresh_suggestions()
+        self.refresh()
+        return True
+
+    @property
+    def suggestions(self) -> tuple[Suggestion, ...]:
+        """The completions currently offered for the input line."""
+        return self._suggestions
+
+    def _clear_input(self) -> None:
+        self.input_buffer = ""
+        self._dismiss_suggestions()
+        self.refresh()
+
+    def _submit_buffer(self) -> str:
+        result = self.input_buffer.strip()
+        self.input_buffer = ""
+        self._dismiss_suggestions()
+        self.scroll_offset = 0
+        self.refresh()
+        return result
+
+    def _consume_stream(
+        self,
+        fd: int,
+        *,
+        live: bool,
+        should_stop: Callable[[], bool] | None = None,
+        is_paused: Callable[[], bool] | None = None,
+    ) -> str | None:
+        """Consume keystrokes until Enter, EOF, an interrupt, a pause or stop.
+
+        One loop serves both the between-turn prompt and the live steering
+        reader; ``live`` only changes how Ctrl+C, an empty Enter and a pause
+        are interpreted.  ``select`` keeps both paths responsive to a stop or a
+        permission prompt that needs stdin back.
+        """
+        scroll_map = {
+            "[A": 1,
+            "[B": -1,
+            "[5~": 4,
+            "[6~": -4,
+            "[1;2A": 1,
+            "[1;2B": -1,
+        }
+        while True:
+            if should_stop is not None and should_stop():
+                return None
+            if is_paused is not None and is_paused():
+                return None
+            ready, _, _ = select.select([fd], [], [], 0.05)
+            if not ready:
+                continue
+            ch = os.read(fd, 1).decode("utf-8", errors="ignore")
+            if not ch:
+                if live:
+                    return None
+                raise EOFError
+            if ch == "\x1b":
+                seq = _read_ansi_escape(fd)
+                if not seq:
+                    # A lone Escape closes the completion list.
+                    self._dismiss_suggestions()
+                    self.refresh()
+                    continue
+                if seq.startswith(("[", "O")):
+                    if self._suggestions and seq in {"[A", "[B"}:
+                        self._move_suggestion(1 if seq == "[A" else -1)
+                        self.refresh()
+                    elif seq in scroll_map:
+                        self.scroll_by(scroll_map[seq])
+                    continue
+                # Escape followed by an ordinary key: dismiss completions and
+                # handle that key normally instead of dropping it.
+                self._dismiss_suggestions()
+                ch = seq
+            if ch in ("\r", "\n"):
+                if live and not self.input_buffer.strip():
+                    continue
+                return self._submit_buffer()
+            if ch == "\x03":
+                if self.input_buffer:
+                    self._clear_input()
+                    continue
+                if live:
+                    # Raw mode owns the interrupt byte, so during a run it
+                    # means "stop this turn" instead of killing the process.
+                    self._clear_input()
+                    return "/stop"
+                raise KeyboardInterrupt
+            if ch == "\x04":
+                if not self.input_buffer:
+                    if live:
+                        return None
+                    raise EOFError
+                continue
+            if ch in ("\x7f", "\b"):
+                if self.input_buffer:
+                    self.input_buffer = self.input_buffer[:-1]
+                    self._refresh_suggestions()
+                    self.refresh()
+                continue
+            if ch == "\x15":
+                self._clear_input()
+                continue
+            if ch == "\t":
+                self._accept_suggestion()
+                continue
+            if ch.isprintable():
+                self.input_buffer += ch
+                self._refresh_suggestions()
+                self.refresh()
+
     def _read_line_raw_tty(self) -> str:
         """Read input live inside the bottom input box while handling scroll & Ctrl+C."""
         with _raw_terminal_input() as fd:
@@ -839,47 +1044,7 @@ class ChatScreenUI:
                 if not line:
                     raise EOFError
                 return line.strip()
-
-            while True:
-                ch = os.read(fd, 1).decode("utf-8", errors="ignore")
-                if not ch:
-                    raise EOFError
-                if ch in ("\r", "\n"):
-                    result = self.input_buffer.strip()
-                    self.input_buffer = ""
-                    self.scroll_offset = 0
-                    return result
-                if ch == "\x03":
-                    if self.input_buffer:
-                        self.input_buffer = ""
-                        self.refresh()
-                        continue
-                    raise KeyboardInterrupt
-                if ch == "\x04":
-                    if not self.input_buffer:
-                        raise EOFError
-                    continue
-                if ch in ("\x7f", "\b"):
-                    if self.input_buffer:
-                        self.input_buffer = self.input_buffer[:-1]
-                        self.refresh()
-                    continue
-                if ch == "\x1b":
-                    seq = _read_ansi_escape(fd)
-                    scroll_map = {
-                        "[A": 1,
-                        "[B": -1,
-                        "[5~": 4,
-                        "[6~": -4,
-                        "[1;2A": 1,
-                        "[1;2B": -1,
-                    }
-                    if seq in scroll_map:
-                        self.scroll_by(scroll_map[seq])
-                    continue
-                if ch.isprintable():
-                    self.input_buffer += ch
-                    self.refresh()
+            return self._consume_stream(fd, live=False) or ""
 
     async def read_line(self) -> str:
         """Read one line inside the persistent Live screen without leaving it."""
@@ -906,6 +1071,66 @@ class ChatScreenUI:
             self.scroll_offset = 0
             self.refresh()
 
+    # ------------------------------------------------------------------
+    # Live input during a turn
+    # ------------------------------------------------------------------
+
+    @property
+    def live_input_active(self) -> bool:
+        """Whether the pane is currently reading steering input."""
+        return self._live_input
+
+    def begin_live_input(self, hint: str = "") -> None:
+        """Turn the pane into a steering prompt while a turn is running."""
+        self._live_input = True
+        self._live_hint = hint or (
+            "Enter steers the turn · /stop cancels · Tab completes"
+        )
+        self.input_buffer = ""
+        self._dismiss_suggestions()
+        self.refresh()
+
+    def end_live_input(self) -> None:
+        """Return the pane to its between-turn prompt."""
+        if not self._live_input:
+            return
+        self._live_input = False
+        self._live_hint = ""
+        self.input_buffer = ""
+        self._dismiss_suggestions()
+        self.refresh()
+
+    def read_live_line(
+        self,
+        *,
+        should_stop: Callable[[], bool] | None = None,
+        is_paused: Callable[[], bool] | None = None,
+    ) -> str | None:
+        """Read one steering line in the pane while a turn runs.
+
+        Runs on the steering thread and returns ``None`` as soon as the reader
+        is asked to pause or stop, leaving raw mode before it does so the
+        permission prompt can take stdin back.
+        """
+        if not self._started:
+            self.start()
+        while True:
+            if should_stop is not None and should_stop():
+                return None
+            if is_paused is not None and is_paused():
+                time.sleep(0.02)
+                continue
+            with _raw_terminal_input() as fd:
+                if fd is None:
+                    return None
+                result = self._consume_stream(
+                    fd, live=True, should_stop=should_stop, is_paused=is_paused
+                )
+            if result is not None:
+                return result
+            if should_stop is None or is_paused is None:
+                return None
+
     def __enter__(self) -> ChatScreenUI:
         self.start()
         return self
@@ -922,6 +1147,7 @@ def start_session_screen(
     skills: Any,
     input_history: Any,
     banner: Any = None,
+    completer: Any = None,
 ) -> ChatScreenUI | None:
     """Create and start the persistent chat surface for an interactive TTY."""
     if not terminal_capable():
@@ -933,6 +1159,7 @@ def start_session_screen(
         skills=skills,
         input_history=input_history,
         banner=banner,
+        completer=completer,
     )
     session_ui.suspend_status_bar()
     if hasattr(screen, "start"):
