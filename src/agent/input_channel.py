@@ -12,6 +12,7 @@ import os
 import select
 import sys
 import threading
+import time
 from collections.abc import Callable
 
 from .turn_control import TurnController
@@ -28,17 +29,25 @@ class InputChannel:
         is_tty: bool | None = None,
         enabled: bool = True,
         session_ui: object | None = None,
+        screen: object | None = None,
     ):
         self.controller = controller
         self._session_ui = session_ui
+        self._screen = screen
         self._read_line = read_line
         self._is_tty = sys.stdin.isatty() if is_tty is None else bool(is_tty)
-        self._fd = self._stdin_fd() if read_line is None else None
+        self._fd = self._stdin_fd() if read_line is None and screen is None else None
         self._enabled = (
-            enabled and self._is_tty and (read_line is not None or self._fd is not None)
+            enabled
+            and self._is_tty
+            and (read_line is not None or self._fd is not None or screen is not None)
         )
         self._paused = threading.Event()
         self._stop = threading.Event()
+        # Set while the reader is not holding stdin, so a permission prompt
+        # can wait for raw mode to be released before it reads.
+        self._paused_ack = threading.Event()
+        self._paused_ack.set()
         self._thread: threading.Thread | None = None
 
     @staticmethod
@@ -58,13 +67,59 @@ class InputChannel:
             return
         self._stop.clear()
         self._paused.clear()
-        target = self._run_fd if self._fd is not None else self._run
+        if self._screen is not None:
+            self._paused_ack.clear()
+            target = self._run_screen
+            begin = getattr(self._screen, "begin_live_input", None)
+            if callable(begin):
+                begin(self._live_hint())
+        else:
+            target = self._run_fd if self._fd is not None else self._run
         self._thread = threading.Thread(
             target=target,
             name="private-agent-steering",
             daemon=True,
         )
         self._thread.start()
+
+    @staticmethod
+    def _live_hint() -> str:
+        """Describe the controls the pane accepts while the turn runs."""
+        from .commands.mission_runtime import active_mission_controls_hint
+
+        mission_hint = active_mission_controls_hint()
+        if mission_hint:
+            return f"Mission running · {mission_hint} · Enter steers"
+        return "Enter steers the turn · /stop cancels · Tab completes"
+
+    def _run_screen(self) -> None:
+        """Read steering lines through the chat pane while the turn runs."""
+        screen = self._screen
+        assert screen is not None
+        try:
+            while not self._stop.is_set():
+                if self._paused.is_set():
+                    self._paused_ack.set()
+                    time.sleep(0.02)
+                    continue
+                try:
+                    line = screen.read_live_line(
+                        should_stop=self._stop.is_set,
+                        is_paused=self._paused.is_set,
+                    )
+                except (EOFError, OSError, ValueError):
+                    break
+                # read_live_line restores the terminal before it returns on a
+                # pause, so the permission prompt may take stdin from here.
+                self._paused_ack.set()
+                if self._stop.is_set():
+                    break
+                if line:
+                    self.submit(line)
+                elif not self._paused.is_set():
+                    time.sleep(0.01)
+        finally:
+            self._thread = None
 
     def _run(self) -> None:
         assert self._read_line is not None
@@ -108,6 +163,8 @@ class InputChannel:
 
     def pause(self) -> None:
         self._paused.set()
+        if self._screen is not None:
+            self._paused_ack.wait(timeout=0.3)
 
     def resume(self) -> None:
         self._paused.clear()
@@ -160,8 +217,12 @@ class InputChannel:
             and thread.is_alive()
             and thread is not threading.current_thread()
         ):
-            thread.join(timeout=0.5)
+            thread.join(timeout=1.0)
         self._thread = None
+        if self._screen is not None:
+            end = getattr(self._screen, "end_live_input", None)
+            if callable(end):
+                end()
 
 
 __all__ = ["InputChannel"]

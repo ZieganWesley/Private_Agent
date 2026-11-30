@@ -357,3 +357,32 @@ def test_input_channel_reads_lines_in_a_thread():
 
     assert controller.queued_count == 1
     assert controller.drain()[0].text == "queued from thread"
+
+
+def test_finish_turn_hands_back_text_typed_while_it_ran():
+    controller = TurnController()
+    controller.begin_turn()
+    controller.queue_message("focus on the failing test")
+
+    assert controller.finish_turn() == "focus on the failing test"
+    assert controller.queued_count == 0
+    assert controller.state == "idle"
+    assert controller.finish_turn() is None
+
+
+def test_finish_turn_does_not_repeat_steering_applied_mid_turn():
+    controller = TurnController()
+    controller.begin_turn()
+    controller.queue_message("use the second file")
+    controller.drain()
+
+    assert controller.finish_turn() is None
+
+
+def test_finish_turn_joins_several_steering_lines_in_order():
+    controller = TurnController()
+    controller.begin_turn()
+    controller.queue_message("first note")
+    controller.queue_message("second note")
+
+    assert controller.finish_turn() == "first note\nsecond note"

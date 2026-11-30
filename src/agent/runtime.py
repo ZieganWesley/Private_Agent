@@ -4152,7 +4152,7 @@ Create or update a relevant unit-test file in this project. Before each subtask 
                 finally:
                     if _steering_channel:
                         _steering_channel.stop()
-                    _turn_control.finish_turn()
+                    _pending_user_input = _turn_control.finish_turn()
                     f_integration.finish_turn(_f_state)
                     session_ui.set_generation(
                         getattr(response, "generation_stats", None)
@@ -4225,8 +4225,8 @@ Create or update a relevant unit-test file in this project. Before each subtask 
             continue
         if _mission_next := _mission_runtime.after_turn(full_output_content, response):
             _pending_user_input = _mission_next
-            continue
-        break
+        if _pending_user_input is None:
+            break
 
 
 async def run_agent_cli_async(

@@ -149,10 +149,23 @@ class TurnController:
         self._queue.clear()
         self._queued_chars = 0
 
-    def finish_turn(self) -> None:
+    def take_pending(self) -> str | None:
+        """Return queued steering text as one request and clear the queue."""
+        if not self._queue:
+            return None
+        return "\n".join(message.text for message in self.drain())
+
+    def finish_turn(self) -> str | None:
+        """End the turn and hand back text typed while it ran, if any.
+
+        A turn with tool batches drains steering at its safe points; a single
+        response has none, so its queued text becomes the next request instead
+        of being cleared when the next turn begins.
+        """
         self.state = "idle"
         self._abort_requested = False
         self._interrupt_requested = False
+        return self.take_pending()
 
 
 __all__ = [
