@@ -12,8 +12,8 @@ from types import SimpleNamespace
 
 import pytest
 from rich.console import Console
-from sandbox import SandboxManager
 
+from sandbox import SandboxManager
 from ui.session_presentation import SessionPresentation
 from ui.startup import COMMAND_FOOTER, figlet_banner, ready_header, runtime_info_panel
 

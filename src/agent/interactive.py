@@ -8,7 +8,6 @@ import shutil
 import sys
 import threading
 from collections.abc import Callable, Mapping
-from itertools import islice
 from pathlib import Path
 from typing import Any
 
@@ -330,126 +329,29 @@ class AgentCompleter(Completer):
         self.skills = skills or {}
 
     def get_completions(self, document, complete_event):
-        text = document.text_before_cursor
-        current_word = text.rsplit(None, 1)[-1] if text.strip() else ""
-        command_prefix = text.lstrip()
-        if command_prefix.startswith("/add "):
-            folder_prefix = command_prefix[len("/add ") :]
-            yield from self._file_completions(
-                folder_prefix,
-                marker="",
-                directories_only=True,
-            )
-            return
-        if command_prefix.startswith("/skills "):
-            skill_text = command_prefix[len("/skills ") :].strip()
-            skill_prefix = skill_text.rsplit(None, 1)[-1] if skill_text else ""
-            for key, skill in self.skills.items():
-                if key.casefold().startswith(skill_prefix.casefold()):
-                    insertion = key[len(skill_prefix) :]
-                    yield Completion(
-                        insertion,
-                        display=f"/skills {key}",
-                        display_meta=skill.name,
-                    )
-            return
-        if command_prefix.startswith(("/thinking ", "/think ")):
-            command = "/think" if command_prefix.startswith("/think ") else "/thinking"
-            arg_prefix = command_prefix[len(command) + 1 :]
-            for value in ("on", "off"):
-                if value.startswith(arg_prefix):
-                    yield Completion(
-                        value[len(arg_prefix) :],
-                        display=f"{command} {value}",
-                        display_meta="Model thinking state",
-                    )
-            return
-        if command_prefix.startswith("/effort "):
-            arg_prefix = command_prefix[len("/effort ") :]
-            for value in ("low", "medium", "high"):
-                if value.startswith(arg_prefix):
-                    yield Completion(
-                        value[len(arg_prefix) :],
-                        display=f"/effort {value}",
-                        display_meta="Thinking effort",
-                    )
-            return
-        if (
-            command_prefix.startswith("/")
-            and not text[: len(text) - len(command_prefix)].strip()
-        ):
-            for command, description in SLASH_COMMANDS.items():
-                if command.startswith(command_prefix):
-                    yield Completion(
-                        command[len(command_prefix) :],
-                        display=command,
-                        display_meta=description,
-                    )
-            return
-        if (
-            current_word
-            and not current_word.startswith("@")
-            and not text[: len(text) - len(current_word)].strip()
-        ):
-            for command, description in SESSION_COMMANDS.items():
-                if command.startswith(current_word):
-                    yield Completion(
-                        command[len(current_word) :],
-                        display=command,
-                        display_meta=description,
-                    )
-            return
-        if current_word.startswith("@"):
-            yield from self._file_completions(current_word)
-
-    def _file_completions(
-        self,
-        current_word: str,
-        *,
-        marker: str = "@",
-        directories_only: bool = False,
-    ):
-        typed_path = current_word[len(marker) :] if marker else current_word
-        typed_path = typed_path.replace("\\ ", " ")
-        path = Path(typed_path) if typed_path else Path()
-        if typed_path.endswith("/"):
-            parent_fragment = path
-            name_prefix = ""
-        else:
-            parent_fragment = path.parent if path.name else path
-            name_prefix = path.name
-        try:
-            parent = (self.workspace_root / parent_fragment).resolve()
-            if not parent.is_relative_to(self.workspace_root) or not parent.is_dir():
-                return
-            entries = sorted(
-                islice(parent.iterdir(), _MAX_COMPLETIONS),
-                key=lambda item: item.name.lower(),
-            )
-        except OSError:
-            return
-
-        count = 0
-        for entry in entries:
-            if not entry.name.startswith(name_prefix):
-                continue
-            resolved = entry.resolve()
-            if not resolved.is_relative_to(self.workspace_root):
-                continue
-            is_directory = entry.is_dir()
-            if directories_only and not is_directory:
-                continue
-            suffix = "/" if is_directory else ""
-            completed_path = str(parent_fragment / entry.name) + suffix
-            insertion = marker + completed_path
+        for suggestion in self.catalog.suggestions(document.text_before_cursor):
             yield Completion(
-                insertion[len(current_word) :],
-                display=insertion,
-                display_meta="directory" if is_directory else "workspace file",
+                suggestion.insertion,
+                display=suggestion.display,
+                display_meta=suggestion.meta,
             )
-            count += 1
-            if count >= _MAX_COMPLETIONS:
-                break
+
+    @property
+    def catalog(self):
+        """Return the completion catalogue shared with the chat input pane."""
+        catalog = getattr(self, "_catalog", None)
+        if catalog is None:
+            from ui.completion import CommandCompleter
+
+            catalog = CommandCompleter(
+                self.workspace_root,
+                commands=SLASH_COMMANDS,
+                session_commands=SESSION_COMMANDS,
+                skills=self.skills,
+                limit=_MAX_COMPLETIONS,
+            )
+            self._catalog = catalog
+        return catalog
 
 
 def build_prompt_key_bindings() -> KeyBindings:
