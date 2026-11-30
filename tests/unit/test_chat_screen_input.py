@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import os
 from io import StringIO
+from types import SimpleNamespace
 
 import pytest
 from rich.console import Console
 
+from sandbox import SandboxManager
 from ui.chat_screen import ChatScreenUI
 from ui.completion import CommandCompleter
 
@@ -189,6 +191,72 @@ def test_ribbon_survives_a_render_target_shorter_than_the_layout(tmp_path):
 
     assert "Live Status Ribbon" in rendered
     assert "[Context & Caps]" in rendered
+
+
+def test_session_surface_receives_the_shared_completion_catalogue(
+    monkeypatch, tmp_path
+):
+    """The started pane completes the real commands, including custom ones."""
+    from agent import session_orchestration
+
+    workspace = tmp_path / "workspace"
+    commands = workspace / ".private_agent" / "commands"
+    commands.mkdir(parents=True)
+    (commands / "ship.md").write_text("Release steps.", encoding="utf-8")
+    monkeypatch.setattr(SandboxManager, "get_root", classmethod(lambda cls: workspace))
+    captured: dict[str, object] = {}
+
+    def fake_start_session_surface(**kwargs):
+        captured.update(kwargs)
+        return SimpleNamespace(), None
+
+    monkeypatch.setattr(
+        "ui.session_ui.start_session_surface", fake_start_session_surface
+    )
+    setup = SimpleNamespace(
+        rag_label=str(tmp_path / "rag"),
+        rag_enabled=True,
+        workspace_label=str(workspace),
+        workspace_enabled=True,
+        permission_mode="auto",
+        session_id="session_1",
+        mode_label="Private Agent",
+        thinking_enabled=False,
+        thinking_effort="med",
+        loaded_skills={},
+        is_rag_active=True,
+        rag_detail="",
+    )
+    selection = SimpleNamespace(
+        provider_type="local",
+        selected_model="local-model",
+        selected_local_runtime=SimpleNamespace(name="llama.cpp"),
+        capabilities={"tools": True},
+        chat_history=[],
+    )
+
+    session_orchestration.start_chat_surface(
+        setup=setup,
+        selection=selection,
+        console=Console(file=StringIO(), width=100, no_color=True),
+        model="local-model",
+        permission="auto",
+        provider="Local (llama.cpp)",
+        thinking_enabled=False,
+        thinking_effort="med",
+        skills={},
+        capabilities={"tools": True},
+        rag_active=True,
+        input_history=None,
+        non_interactive=False,
+        llm=None,
+        show_welcome=False,
+    )
+
+    completer = captured["completer"]
+    assert isinstance(completer, CommandCompleter)
+    assert [item.display for item in completer.suggestions("/he")] == ["/help"]
+    assert [item.display for item in completer.suggestions("/sh")] == ["/ship"]
 
 
 @pytest.mark.parametrize("width", [80, 100])
