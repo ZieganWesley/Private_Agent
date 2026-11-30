@@ -101,7 +101,7 @@ def select_menu(
         message += f" (Default: {escape(str(default_display))})"
     try:
         answer = str(choose(f"[info]{message}: [/info]")).strip()
-    except EOFError, KeyboardInterrupt:
+    except (EOFError, KeyboardInterrupt):
         return None
     if not answer:
         return default

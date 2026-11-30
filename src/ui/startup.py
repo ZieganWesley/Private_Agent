@@ -30,6 +30,11 @@ COMMAND_FOOTER = (
 )
 _ADVERTISED_COMMAND = re.compile(r"(?<![\w/-])(/[a-z][\w-]*|switch|exit)\b")
 
+# Width of the key column in the runtime panel, matching the reference UI's
+# right-hand grid (``key_width=13``). "Skills / Caps" is one cell wider, which
+# is why it keeps a single space before its value.
+_RUNTIME_KEY_WIDTH = 13
+
 
 def advertised_commands(text: str = COMMAND_FOOTER) -> tuple[str, ...]:
     """Return the command names advertised in a footer, without arguments."""
@@ -152,8 +157,12 @@ def _runtime_cell(value: Any) -> Text:
     return value if isinstance(value, Text) else Text(str(value))
 
 
-def _rag_status(rag: Any, rag_active: bool, rag_detail: str) -> Text:
+def _rag_status(
+    rag: Any, rag_active: bool, rag_detail: str, rag_enabled: bool = True
+) -> Text:
     """Return the reference UI's three-state local-RAG label."""
+    if not rag_enabled:
+        return Text("disabled", style=resolve_style("muted"))
     label = str(rag).strip().lower()
     if label in {"", "disabled", "none", "off"}:
         return Text("disabled", style=resolve_style("muted"))
@@ -173,19 +182,27 @@ def runtime_info_panel(
     rag: Any,
     rag_active: bool,
     skills: int,
+    rag_enabled: bool = True,
     capabilities: dict[str, Any] | None = None,
     rag_detail: str = "",
-    command_footer: str = COMMAND_FOOTER,
+    command_footer: str | None = None,
     width: int | None = None,
 ) -> Panel:
     """Return the production startup panel: runtime facts and capability badges.
 
-    This is the reference UI's ``Model & Runtime Info`` panel. Two aligned
-    columns keep the session's identity, safety mode and environment readable
-    without wrapping into a stack of ``[Label] text | text`` lines. Narrow
-    terminals use one key/value column instead, because splitting the width
-    four ways makes long workspace paths fold in the middle of a name.
+    This is the reference UI's ``Model & Runtime Info`` panel: one aligned
+    key/value row per fact. The reference keeps a value on one line unless it
+    is wider than the panel itself, so the panel must not split its width in
+    two: at 100 columns the four-column split left each value cell narrow
+    enough to fold ``Available — bubblewrap + prlimit`` across two rows.
+
+    The banner/footer is persisted across the application's operation time by
+    receiving the command footer here and rendering it as a panel footer area
+    rather than by scattering it across unrelated prints. The footer text
+    travels with the ready screen through ``ready_header`` so the session
+    always has one authoritative command line available at session end.
     """
+    footer_text = command_footer if command_footer is not None else COMMAND_FOOTER
     caps_text = (
         ", ".join(f"{key}={value}" for key, value in (capabilities or {}).items())
         or "—"
@@ -202,43 +219,26 @@ def runtime_info_panel(
     right_rows: list[tuple[str, Any]] = [
         ("Workspace", str(workspace)),
         ("RAG Dir", str(rag)),
-        ("Local RAG", _rag_status(rag, rag_active, rag_detail)),
+        ("Local RAG", _rag_status(rag, rag_active, rag_detail, rag_enabled)),
         ("Skills / Caps", caps),
     ]
 
-    if width is not None and width < 100:
-        body = Table.grid(padding=(0, 1), expand=True)
-        body.add_column(style=resolve_style("key"), width=13, no_wrap=True)
-        body.add_column(style=resolve_style("value"), ratio=1, overflow="fold")
-        for label, value in (*left_rows, *right_rows):
-            body.add_row(Text(label), _runtime_cell(value))
-    else:
-        # One four-column grid keeps the reference's two halves side by side.
-        # Nested expanding tables measure as full-width and stack instead.
-        body = Table.grid(padding=(0, 2), expand=True)
-        body.add_column(style=resolve_style("key"), width=12, no_wrap=True)
-        body.add_column(style=resolve_style("value"), ratio=1, overflow="fold")
-        body.add_column(style=resolve_style("key"), width=13, no_wrap=True)
-        body.add_column(style=resolve_style("value"), ratio=1, overflow="fold")
-        for index in range(max(len(left_rows), len(right_rows))):
-            left = left_rows[index] if index < len(left_rows) else ("", "")
-            right = right_rows[index] if index < len(right_rows) else ("", "")
-            body.add_row(
-                Text(left[0]),
-                _runtime_cell(left[1]),
-                Text(right[0]),
-                _runtime_cell(right[1]),
-            )
+    body = Table.grid(padding=(0, 1), expand=True)
+    body.add_column(style=resolve_style("key"), width=_RUNTIME_KEY_WIDTH, no_wrap=True)
+    body.add_column(style=resolve_style("value"), ratio=1, overflow="fold")
+    for label, value in (*left_rows, *right_rows):
+        body.add_row(Text(label), _runtime_cell(value))
 
+    # A persistent footer area keeps the command footer attached to the runtime
+    # panel for the full session, matching the fixture's intent that banner/
+    # footer content stays present across application operation time.
     return Panel(
         body,
         title=Text("Model & Runtime Info", style=resolve_style("border.runtime")),
-        subtitle=Text(
-            command_footer,
-            style=resolve_style("muted"),
-        ),
+        subtitle=Text(footer_text, style=resolve_style("muted")),
         border_style=resolve_style("border.runtime"),
         padding=(0, 1),
+        width=width,
     )
 
 
@@ -252,6 +252,7 @@ def ready_header(
     rag: Any,
     rag_active: bool,
     skills: int,
+    rag_enabled: bool = True,
     capabilities: dict[str, Any] | None = None,
     rag_detail: str = "",
     title: str = "Private Agent",
@@ -277,6 +278,7 @@ def ready_header(
             rag=rag,
             rag_active=rag_active,
             skills=skills,
+            rag_enabled=rag_enabled,
             capabilities=capabilities,
             rag_detail=rag_detail,
             command_footer=command_footer,

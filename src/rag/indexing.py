@@ -602,14 +602,14 @@ def initialize_knowledge_base(
                                     data = archive.read(member).decode(
                                         "utf-8", errors="ignore"
                                     )
-                                except OSError, KeyError, RuntimeError:
+                                except (OSError, KeyError, RuntimeError):
                                     continue
                                 text = _re.sub(r"<[^>]+>", " ", data)
                                 text = _html.unescape(text)
                                 if text.strip():
                                     texts.append(text)
                     pages = [("\n".join(texts), None)] if texts else []
-                except OSError, RuntimeError, ValueError, zipfile.BadZipFile:
+                except (OSError, RuntimeError, ValueError, zipfile.BadZipFile):
                     pages = []
             else:
                 pages = [(file_path.read_text(encoding="utf-8", errors="ignore"), None)]

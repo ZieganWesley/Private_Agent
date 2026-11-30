@@ -46,3 +46,48 @@ def test_session_ui_binds_non_default_facts_to_chat_ribbon():
         "Caps:🚫⚡",
     ):
         assert expected in rendered, expected
+
+
+def _quiet_session() -> SessionUI:
+    console = Console(file=StringIO(), width=100, height=30, no_color=True)
+    return SessionUI(console=console, status_bar=False)
+
+
+def test_session_close_is_idempotent_and_stops_the_chat_surface():
+    from unittest.mock import MagicMock
+
+    ui = _quiet_session()
+    screen = MagicMock()
+    ui.attach_screen(screen)
+
+    ui.close()
+    ui.close()
+
+    assert ui.closed
+    # One teardown per surface, however many exit paths report the close.
+    screen.stop.assert_called_once()
+
+
+def test_close_active_sessions_is_the_shutdown_safety_net():
+    from ui.session_ui import close_active_sessions
+
+    ui = _quiet_session()
+
+    close_active_sessions()
+    assert ui.closed
+
+    # A second pass must not raise or reach the screen again.
+    close_active_sessions()
+    assert ui.closed
+
+
+def test_a_screen_attached_after_close_is_stopped_immediately():
+    from unittest.mock import MagicMock
+
+    ui = _quiet_session()
+    ui.close()
+    late_screen = MagicMock()
+    ui.attach_screen(late_screen)
+
+    assert ui._screen is None
+    late_screen.stop.assert_called_once()

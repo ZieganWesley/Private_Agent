@@ -47,7 +47,7 @@ def terminal_capable() -> bool:
     """Return whether the full-screen surface can drive this terminal."""
     try:
         return bool(sys.stdin.isatty() and sys.stdout.isatty())
-    except AttributeError, ValueError:
+    except (AttributeError, ValueError):
         return False
 
 

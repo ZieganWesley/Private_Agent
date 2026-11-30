@@ -128,6 +128,7 @@ class SessionPresentation:
             rag=self.rag_path if self.rag_enabled else "disabled",
             rag_active=self.rag_active,
             rag_detail=self.rag_detail,
+            rag_enabled=self.rag_enabled,
             skills=self.skills_count,
             capabilities=dict(self.capabilities),
             width=width,
