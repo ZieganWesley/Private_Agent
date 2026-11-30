@@ -30,9 +30,6 @@ COMMAND_FOOTER = (
 )
 _ADVERTISED_COMMAND = re.compile(r"(?<![\w/-])(/[a-z][\w-]*|switch|exit)\b")
 
-# Width of the key column in the runtime panel, matching the reference UI's
-# right-hand grid (``key_width=13``). "Skills / Caps" is one cell wider, which
-# is why it keeps a single space before its value.
 _RUNTIME_KEY_WIDTH = 13
 
 
@@ -88,26 +85,45 @@ def figlet_banner(
 ) -> Panel:
     """Return the startup banner: ASCII-art title and a short subtitle.
 
-    The reference UI falls back to a plain uppercase title when the ASCII art
-    would not fit the terminal. Keeping the fallback here avoids a broken,
-    wrapped figlet drawing in narrow windows.
+    Falls back to a plain uppercase title when pyfiglet is unavailable or the
+    ASCII art would not fit the terminal width.
     """
-    import pyfiglet
+    art = ""
+    try:
+        import pyfiglet
 
-    art = pyfiglet.figlet_format(title, font=font).rstrip("\n")
+        art = pyfiglet.figlet_format(title, font=font).rstrip("\n")
+    except Exception:  # noqa: BLE001 - graceful fallback when pyfiglet missing/bad font
+        art = ""
+
     art_width = max((len(line) for line in art.splitlines()), default=0)
-    fits = width is None or art_width + 6 <= width
+    fits = bool(art) and (width is None or art_width + 6 <= width)
     heading = Text(
         art if fits else title.upper(),
-        style=resolve_style("accent_alt" if fits else "accent"),
+        style=resolve_style("accent"),
+        no_wrap=fits,
     )
-    caption = Text(subtitle, style="dim italic")
+    if subtitle:
+        content = Text.assemble(heading, "\n", Text(subtitle, style="dim italic"))
+    else:
+        content = heading
     return Panel(
-        Align.center(Text.assemble(heading, "\n", caption)),
+        Align.center(content),
         border_style=resolve_style("border.banner"),
         padding=(0, 2),
         expand=True,
+        width=width,
     )
+
+
+def bye_banner(
+    *,
+    subtitle: str = "No active local or online provider confirmed — exiting in 3s...",
+    font: str = "slant",
+    width: int | None = None,
+) -> Panel:
+    """Return the BYE banner matching PROD_UI._show_bye_and_exit."""
+    return figlet_banner(title="BYE", subtitle=subtitle, font=font, width=width)
 
 
 def welcome_panel(
@@ -172,6 +188,20 @@ def _rag_status(
     return Text(f"inactive{detail}", style=resolve_style("border.warning"))
 
 
+def _build_kv_grid(
+    rows: Sequence[tuple[str, Any]],
+    *,
+    key_width: int = _RUNTIME_KEY_WIDTH,
+    padding: tuple[int, int] = (0, 1),
+) -> Table:
+    grid = Table.grid(padding=padding, expand=True)
+    grid.add_column(style=resolve_style("key"), width=key_width, no_wrap=True)
+    grid.add_column(style=resolve_style("value"), ratio=1, overflow="fold")
+    for label, value in rows:
+        grid.add_row(Text(label), _runtime_cell(value))
+    return grid
+
+
 def runtime_info_panel(
     *,
     model: str,
@@ -190,17 +220,8 @@ def runtime_info_panel(
 ) -> Panel:
     """Return the production startup panel: runtime facts and capability badges.
 
-    This is the reference UI's ``Model & Runtime Info`` panel: one aligned
-    key/value row per fact. The reference keeps a value on one line unless it
-    is wider than the panel itself, so the panel must not split its width in
-    two: at 100 columns the four-column split left each value cell narrow
-    enough to fold ``Available — bubblewrap + prlimit`` across two rows.
-
-    The banner/footer is persisted across the application's operation time by
-    receiving the command footer here and rendering it as a panel footer area
-    rather than by scattering it across unrelated prints. The footer text
-    travels with the ready screen through ``ready_header`` so the session
-    always has one authoritative command line available at session end.
+    Mirrors PROD_UI.build_ready_header's two-column layout on wide terminals and
+    stacks into one grid below 105 columns so narrow windows stay readable.
     """
     footer_text = command_footer if command_footer is not None else COMMAND_FOOTER
     caps_text = (
@@ -211,27 +232,30 @@ def runtime_info_panel(
     caps.append(caps_text, style=resolve_style("muted"))
 
     left_rows: list[tuple[str, Any]] = [
-        ("Model", model),
-        ("Provider", provider),
-        ("Permission", permission),
-        ("Isolation", isolation),
+        ("Model", Text(str(model), style="bold")),
+        ("Provider", Text(str(provider), style=resolve_style("accent"))),
+        ("Permission", Text(str(permission), style=resolve_style("border.warning"))),
+        ("Isolation", Text(str(isolation), style=resolve_style("border.success"))),
     ]
     right_rows: list[tuple[str, Any]] = [
-        ("Workspace", str(workspace)),
-        ("RAG Dir", str(rag)),
+        ("Workspace", Text(str(workspace), style=resolve_style("muted"))),
+        ("RAG Dir", Text(str(rag), style=resolve_style("muted"))),
         ("Local RAG", _rag_status(rag, rag_active, rag_detail, rag_enabled)),
         ("Skills / Caps", caps),
     ]
 
-    body = Table.grid(padding=(0, 1), expand=True)
-    body.add_column(style=resolve_style("key"), width=_RUNTIME_KEY_WIDTH, no_wrap=True)
-    body.add_column(style=resolve_style("value"), ratio=1, overflow="fold")
-    for label, value in (*left_rows, *right_rows):
-        body.add_row(Text(label), _runtime_cell(value))
+    if width is None or width >= 105:
+        body: Any = Columns(
+            [
+                _build_kv_grid(left_rows, key_width=12),
+                _build_kv_grid(right_rows, key_width=_RUNTIME_KEY_WIDTH),
+            ],
+            padding=(0, 2),
+            expand=True,
+        )
+    else:
+        body = _build_kv_grid((*left_rows, *right_rows), key_width=_RUNTIME_KEY_WIDTH)
 
-    # A persistent footer area keeps the command footer attached to the runtime
-    # panel for the full session, matching the fixture's intent that banner/
-    # footer content stays present across application operation time.
     return Panel(
         body,
         title=Text("Model & Runtime Info", style=resolve_style("border.runtime")),
@@ -239,6 +263,7 @@ def runtime_info_panel(
         border_style=resolve_style("border.runtime"),
         padding=(0, 1),
         width=width,
+        expand=True,
     )
 
 
@@ -261,12 +286,7 @@ def ready_header(
     width: int | None = None,
     command_footer: str = COMMAND_FOOTER,
 ) -> Group:
-    """Return the combined production ready screen.
-
-    The reference UI does not print the banner and runtime facts as separate
-    blocks. Keeping them in one renderable also lets the command footer travel
-    with the runtime panel instead of being rediscovered from scattered prints.
-    """
+    """Return the combined production ready screen."""
     return Group(
         figlet_banner(title=title, subtitle=subtitle, font=font, width=width),
         runtime_info_panel(
@@ -291,13 +311,14 @@ __all__ = [
     "CAPABILITY_ICONS",
     "COMMAND_FOOTER",
     "advertised_commands",
+    "bye_banner",
     "capability_icons",
     "figlet_banner",
     "field_text",
     "key_value_columns",
+    "ready_header",
     "runtime_info_panel",
     "startup_rule",
     "startup_section",
-    "ready_header",
     "welcome_panel",
 ]

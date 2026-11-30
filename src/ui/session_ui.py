@@ -415,7 +415,7 @@ def start_session_surface(
             banner=banner,
         )
     session_ui.attach_screen(screen)
-    if show_welcome and not non_interactive:
+    if show_welcome and not non_interactive and screen is None:
         from .startup import welcome_panel
 
         session_ui.print(welcome_panel(model, workspace_root))

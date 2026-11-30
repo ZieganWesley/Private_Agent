@@ -1,15 +1,15 @@
-"""Interactive configuration shell for the production CLI.
+"""Interactive configuration shell for the production CLI matching PROD_UI.
 
 The runtime already knows how to discover providers, validate paths, index RAG
-documents and resolve sessions.  This module only supplies the presentation
-around those steps: a progress banner, isolated step screens, a summary before
-chat starts, and the reconfigure decision.  It deliberately does not reimplement
-any setup or validation logic.
+documents and resolve sessions.  This module supplies the presentation around
+those steps: provider readiness gate, progress banner, isolated step screens,
+pre-chat summary, and the reconfigure decision.
 """
 
 from __future__ import annotations
 
 import sys
+import time
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
@@ -78,7 +78,7 @@ def config_progress_banner(
         else:
             badges.append(Text(label, style=resolve_style("muted")))
     body: list[Any] = [
-        Text("⚙  Configuration under Process", style=resolve_style("accent")),
+        Text("⚙  Configuration under Process", style=resolve_style("border.warning")),
         Text("  ·  ").join(badges),
     ]
     if detail:
@@ -86,9 +86,70 @@ def config_progress_banner(
     return Panel(
         Group(*body),
         title=Text("Private Agent Setup", style="bold"),
-        border_style=resolve_style("border"),
+        border_style=resolve_style("border.banner"),
         padding=(0, 1),
+        expand=True,
     )
+
+
+def provider_readiness_panel() -> Panel:
+    """Return the provider readiness confirmation panel matching PROD_UI."""
+    return Panel(
+        Text(
+            "Confirm if a local provider instance is running and active to use, "
+            "or an online provider endpoint/key is ready to consume."
+        ),
+        title=Text("Provider Readiness", style=resolve_style("accent")),
+        border_style=resolve_style("border.info"),
+        padding=(0, 1),
+        expand=True,
+    )
+
+
+def run_provider_readiness_gate(
+    console: Any,
+    *,
+    font: str = "slant",
+    input_fn: Any = None,
+    sleep_fn: Any = time.sleep,
+) -> bool:
+    """Confirm once whether a local or online provider instance is ready."""
+    from .startup import bye_banner, figlet_banner
+
+    with _suppress_terminal_errors():
+        console.clear()
+    width = getattr(getattr(console, "size", None), "width", None)
+    console.print(
+        figlet_banner(
+            title="Private Agent",
+            subtitle="Local-first AI assistant · Provider readiness check",
+            font=font,
+            width=width,
+        )
+    )
+    console.print(provider_readiness_panel())
+    ask = input_fn if input_fn is not None else console.input
+    try:
+        answer = (
+            str(
+                ask(
+                    "Is a local provider instance running/active or an online "
+                    "provider ready to use? [Y/n]: "
+                )
+            )
+            .strip()
+            .lower()
+        )
+    except (EOFError, KeyboardInterrupt):
+        answer = "n"
+    if answer in {"n", "no"}:
+        with _suppress_terminal_errors():
+            console.clear()
+        console.print(bye_banner(font=font, width=width))
+        if sleep_fn is not None:
+            sleep_fn(3)
+        return False
+    return True
 
 
 @dataclass
@@ -186,11 +247,12 @@ def build_configuration_summary(
         rows,
         title=Text("Configuration Complete — Ready for Chat", style="bold"),
         subtitle=Text(
-            "Enter / y: open chat window · r: re-run configuration",
+            "Enter / y: open chat window · r: re-run config steps",
             style=resolve_style("muted"),
         ),
         border_style=resolve_style("border.success"),
         padding=(0, 1),
+        expand=True,
     )
 
 
@@ -201,12 +263,14 @@ def confirm_enter_chat(
     input_fn: Any = None,
 ) -> str:
     """Show the summary and return ``enter`` or ``reconfigure``."""
+    with _suppress_terminal_errors():
+        console.clear()
     console.print(summary)
     ask = input_fn if input_fn is not None else console.input
     while True:
         try:
             answer = str(
-                ask("Enter chat window now? [y=enter, r=reconfigure]: ")
+                ask("Enter chat window now? (y=enter, r=reconfigure): ")
             ).strip().lower()
         except (EOFError, KeyboardInterrupt):
             return "enter"
@@ -234,7 +298,7 @@ def resolve_workspace_path(
 
     controller.enter_step(
         ConfigStep.WORKSPACE,
-        "Configure the project workspace folder.",
+        "Configure project workspace folder.",
     )
     if flagged:
         console.print(f"[success][Workspace flag][/success] Using {flagged}.")
@@ -250,7 +314,7 @@ def resolve_workspace_path(
                 console,
                 "Select Workspace Directory",
                 initial,
-                presets=[("Default", initial), ("Home", Path.home())],
+                presets=[("Default WS", initial), ("Home", Path.home())],
                 input_fn=input_fn,
             )
             or initial
@@ -294,7 +358,7 @@ def resolve_rag_path(
 
     controller.enter_step(
         ConfigStep.RAG_RUNTIME,
-        "Configure local RAG documents and runtime indexing.",
+        "Configure local RAG knowledge base and runtime.",
     )
     if flagged:
         console.print(f"[success][RAG flag][/success] Using {flagged}.")
@@ -309,7 +373,7 @@ def resolve_rag_path(
             console,
             "Select RAG Documents Directory",
             initial,
-            presets=[("RAG", initial), ("Workspace", Path(workspace or initial))],
+            presets=[("Default RAG", initial), ("Workspace", Path(workspace or initial))],
             input_fn=input_fn,
             allow_skip=True,
         )
@@ -416,9 +480,11 @@ __all__ = [
     "choose_session_for_configuration",
     "config_progress_banner",
     "confirm_enter_chat",
-    "resolve_rag_path",
     "provider_label_for",
+    "provider_readiness_panel",
+    "resolve_rag_path",
     "resolve_workspace_path",
     "run_configuration_gate",
+    "run_provider_readiness_gate",
     "terminal_config_capable",
 ]

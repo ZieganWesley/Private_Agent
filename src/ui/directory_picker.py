@@ -1,20 +1,18 @@
-"""Interactive directory picker with POSIX permission badges.
-
-The picker supplies the reference view's navigation and validation without
-taking over validation from the runtime: it returns a path, and the runtime's
-existing sandbox checks remain authoritative.
-"""
+"""Interactive directory picker with POSIX permission badges matching PROD_UI."""
 
 from __future__ import annotations
 
 import contextlib
 import os
 import stat
+import sys
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from rich.console import Group
+from rich.live import Live
 from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
@@ -87,16 +85,22 @@ def permission_badge_table(
     report: FolderPermissionReport,
     label: str = "Folder",
 ) -> Panel:
-    """Render the reference's exists / directory / rwx badge matrix."""
-    table = Table.grid(padding=(0, 2), expand=True)
-    table.add_column(style=resolve_style("key"), width=22, no_wrap=True)
-    table.add_column(style=resolve_style("value"), ratio=1)
+    """Render the reference's Check / Status rwx badge matrix."""
+    table = Table(
+        show_header=True,
+        header_style=resolve_style("accent"),
+        box=None,
+        padding=(0, 2),
+        expand=True,
+    )
+    table.add_column("Check", style=resolve_style("key"), width=22, no_wrap=True)
+    table.add_column("Status", style=resolve_style("value"), ratio=1)
     checks = (
         ("Path exists", report.exists, "EXISTS", "MISSING"),
         ("Directory type", report.is_dir, "DIR", "NOT DIR"),
         ("Read entries", report.readable, "READ (r)", "NO READ"),
         ("Create/modify files", report.writable, "WRITE (w)", "NO WRITE"),
-        ("Enter/traverse folder", report.executable, "EXEC (x)", "NO EXEC"),
+        ("Enter/traverse folder", report.executable, "EXEC/TRAVERSE (x)", "NO EXEC"),
     )
     for description, ok, yes_text, no_text in checks:
         badge = Text(
@@ -112,13 +116,18 @@ def permission_badge_table(
         style=resolve_style("border.success" if report.accessible else "border.error"),
     )
     return Panel(
-        Group(Text.assemble(("Permissions: ", resolve_style("muted")), overall), table),
-        title=Text(f"{label} Permissions", style="bold"),
+        table,
+        title=Text.assemble(
+            (f"{label} Permissions", "bold"),
+            (" · ", resolve_style("muted")),
+            overall,
+        ),
         subtitle=Text(str(report.path), style=resolve_style("muted")),
         border_style=resolve_style(
             "border.success" if report.accessible else "border.error"
         ),
         padding=(0, 1),
+        expand=True,
     )
 
 
@@ -150,7 +159,7 @@ def subdirectories(current: Path, *, limit: int = 10) -> list[Path]:
 def picker_entries(current: Path, *, limit: int = 10) -> list[DirectoryEntry]:
     """Build the parent row and the visible child rows with rwx badges."""
     entries = [
-        DirectoryEntry(".. (parent directory)", current.parent, parent=True)
+        DirectoryEntry(".. (parent directory)", current.parent, badge="up", parent=True)
     ]
     for child in subdirectories(current, limit=limit):
         report = inspect_folder(child)
@@ -166,47 +175,62 @@ def picker_panel(
     cursor: int = 0,
     presets: list[tuple[str, Path]] | None = None,
     allow_skip: bool = False,
+    tty_keys: bool = False,
 ) -> Panel:
     """Render the current folder, navigable entries and permission tags."""
-    table = Table.grid(padding=(0, 2), expand=True)
-    table.add_column(style=resolve_style("key"), width=5, no_wrap=True)
-    table.add_column(style=resolve_style("value"), ratio=1)
-    table.add_column(style=resolve_style("muted"), justify="right", no_wrap=True)
+    table = Table(show_header=False, box=None, padding=(0, 2), expand=True)
+    table.add_column("Key", style=resolve_style("key"), width=5, no_wrap=True)
+    table.add_column("Entry", style=resolve_style("value"), ratio=1)
+    table.add_column("Access", style=resolve_style("border.success"), justify="right", no_wrap=True)
     if not entries:
         table.add_row("", Text("No visible subdirectories."), "")
     for index, entry in enumerate(entries, 1):
-        marker = "▸" if index - 1 == cursor else " "
+        selected = index - 1 == cursor
+        ptr = "›" if (tty_keys and selected) else ("▸" if selected else " ")
+        key_text = ptr if tty_keys else f"{ptr}{index}"
+        label_style = "bold" if selected else resolve_style("value")
         table.add_row(
-            Text(f"{marker}{index}"),
-            Text(entry.label),
+            Text(key_text, style=resolve_style("accent") if selected else resolve_style("key")),
+            Text(entry.label, style=label_style),
             Text(entry.badge),
         )
     report = inspect_folder(current)
+    status_style = resolve_style("border.success" if report.accessible else "border.error")
+    status_label = (
+        "rwx ok"
+        if report.accessible
+        else f"r:{int(report.readable)} w:{int(report.writable)} x:{int(report.executable)}"
+    )
     body: list[Any] = [
         Text.assemble(
             ("Current folder: ", resolve_style("muted")),
-            (str(current), resolve_style("value")),
-            (f"  ({report.badge})", resolve_style("muted")),
+            (str(current), resolve_style("accent")),
+            ("  (", resolve_style("muted")),
+            (status_label, status_style),
+            (")", resolve_style("muted")),
         ),
         table,
     ]
     if presets:
         body.append(
             Text(
-                "Presets: "
-                + " | ".join(f"{name}={path}" for name, path in presets),
+                "Presets: " + " | ".join(f"{name}={path}" for name, path in presets),
                 style=resolve_style("muted"),
             )
         )
-    keys = "number: open · c: choose this folder · t: type path · ..: parent · q: keep current"
+    if tty_keys:
+        keys = "↑/↓ move · Enter open dir · c use dir · t type path · q keep default"
+    else:
+        keys = "number: open · c: choose this folder · t: type path · ..: parent · q: keep current"
     if allow_skip:
         keys += " · s: skip"
     return Panel(
         Group(*body),
         title=Text(title, style="bold"),
         subtitle=Text(keys, style=resolve_style("muted")),
-        border_style=resolve_style("border.info"),
+        border_style=resolve_style("border"),
         padding=(0, 1),
+        expand=True,
     )
 
 
@@ -220,13 +244,12 @@ def _ask_yes(ask: Any, question: str, *, default: bool = False) -> bool:
     return answer in {"y", "yes"}
 
 
-def _ensure_target(console: Any, target: Path, ask: Any) -> Path | None:
+def _ensure_target(console: Any, target: Path, ask: Any, label: str = "Folder") -> Path | None:
     """Validate one target, offering creation when it does not exist."""
     report = inspect_folder(target)
     if report.accessible:
-        console.print(permission_badge_table(report))
+        console.print(permission_badge_table(report, label=label))
         return report.path
-    console.print(permission_badge_table(report))
     if not report.exists and _ask_yes(
         ask, f"Directory {target} does not exist. Create it?", default=True
     ):
@@ -239,8 +262,9 @@ def _ensure_target(console: Any, target: Path, ask: Any) -> Path | None:
             return None
         report = inspect_folder(target)
         if report.accessible:
-            console.print(permission_badge_table(report))
+            console.print(permission_badge_table(report, label=label))
             return report.path
+    console.print(permission_badge_table(report, label=label))
     console.print(
         Text(
             "Permissions look restricted. Choose another directory or fix access.",
@@ -248,6 +272,133 @@ def _ensure_target(console: Any, target: Path, ask: Any) -> Path | None:
         )
     )
     return None
+
+
+@contextlib.contextmanager
+def _raw_tty() -> Iterator[int | None]:
+    if not sys.stdin.isatty():
+        yield None
+        return
+    import termios
+    import tty
+
+    fd = sys.stdin.fileno()
+    old_attrs = termios.tcgetattr(fd)
+    try:
+        tty.setcbreak(fd)
+        yield fd
+    finally:
+        termios.tcsetattr(fd, termios.TCSADRAIN, old_attrs)
+
+
+def _read_escape(fd: int) -> str:
+    first = os.read(fd, 1).decode("utf-8", errors="ignore")
+    if first != "[":
+        return first
+    seq = ["["]
+    while len(seq) < 12:
+        nxt = os.read(fd, 1).decode("utf-8", errors="ignore")
+        if not nxt:
+            break
+        seq.append(nxt)
+        if nxt == "~" or nxt.isalpha():
+            break
+    return "".join(seq)
+
+
+def _read_key() -> str:
+    with _raw_tty() as fd:
+        if fd is None:
+            line = sys.stdin.readline()
+            if not line:
+                raise EOFError
+            return "\r"
+        ch = os.read(fd, 1).decode("utf-8", errors="ignore")
+        if ch == "\x1b":
+            return "\x1b" + _read_escape(fd)
+        return ch
+
+
+def _pick_directory_live(
+    console: Any,
+    title: str,
+    start: Path,
+    *,
+    presets: list[tuple[str, Path]] | None = None,
+    allow_skip: bool = False,
+) -> Path | None:
+    """Interactive Live arrow-key directory browser matching PROD_UI."""
+    current = (
+        start
+        if start.is_dir()
+        else (start.parent if start.parent.is_dir() else Path.home())
+    )
+    cursor = 0
+
+    def _limit() -> int:
+        height = getattr(getattr(console, "size", None), "height", 24) or 24
+        return max(4, int(height) - 13)
+
+    def _render() -> Panel:
+        entries = picker_entries(current, limit=_limit())
+        clamped = max(0, min(cursor, max(0, len(entries) - 1)))
+        return picker_panel(
+            current,
+            entries,
+            title=title,
+            cursor=clamped,
+            presets=presets,
+            allow_skip=allow_skip,
+            tty_keys=True,
+        )
+
+    with contextlib.suppress(AttributeError, OSError, ValueError):
+        console.clear()
+    with Live(_render(), console=console, refresh_per_second=12, transient=True) as live:
+        while True:
+            entries = picker_entries(current, limit=_limit())
+            cursor = max(0, min(cursor, max(0, len(entries) - 1)))
+            live.update(_render())
+
+            key = _read_key()
+            if key in ("\x1b[A", "k") and entries:
+                cursor = (cursor - 1) % len(entries)
+            elif key in ("\x1b[B", "j") and entries:
+                cursor = (cursor + 1) % len(entries)
+            elif key in ("\r", "\n") and entries:
+                target = entries[cursor].path
+                if target.is_dir():
+                    current = target.resolve()
+                    cursor = 0
+            elif key.lower() == "c":
+                break
+            elif key.lower() == "q":
+                current = start
+                break
+            elif allow_skip and key.lower() == "s":
+                return None
+            elif key.lower() == "t":
+                live.stop()
+                typed = console.input("Enter directory path: ").strip()
+                if typed:
+                    current = Path(typed).expanduser()
+                cursor = 0
+                with contextlib.suppress(AttributeError, OSError, ValueError):
+                    console.clear()
+                live.start()
+            elif key == "\x03":
+                raise KeyboardInterrupt
+
+    with contextlib.suppress(AttributeError, OSError, ValueError):
+        console.clear()
+    chosen = _ensure_target(console, current, console.input, label=title)
+    if chosen is not None:
+        return chosen
+    if _ask_yes(console.input, "Enter a different path?", default=False):
+        return _pick_directory_live(
+            console, title, Path.home(), presets=presets, allow_skip=allow_skip
+        )
+    return current
 
 
 def pick_directory(
@@ -259,13 +410,19 @@ def pick_directory(
     input_fn: Any = None,
     allow_skip: bool = False,
 ) -> Path | None:
-    """Browse for a directory, with typed-path fallback for every entry.
-
-    The caller decides whether this is shown at all; non-TTY sessions keep their
-    existing typed prompt path and never enter this loop.
-    """
-    ask = input_fn if input_fn is not None else console.input
+    """Browse for a directory (Live arrow-key UI on a TTY, numbered fallback otherwise)."""
     start = Path(initial_path).expanduser()
+    if (
+        input_fn is None
+        and getattr(console, "is_terminal", False)
+        and sys.stdin.isatty()
+        and sys.stdout.isatty()
+    ):
+        return _pick_directory_live(
+            console, title, start, presets=presets, allow_skip=allow_skip
+        )
+
+    ask = input_fn if input_fn is not None else console.input
     current = (
         start
         if start.is_dir()
@@ -299,7 +456,7 @@ def pick_directory(
         if allow_skip and lowered in {"s", "skip"}:
             return None
         if lowered in {"q", "quit", "cancel"}:
-            chosen = _ensure_target(console, current, ask)
+            chosen = _ensure_target(console, current, ask, label=title)
             if chosen is not None:
                 return chosen
             continue
@@ -308,7 +465,7 @@ def pick_directory(
             cursor = 0
             continue
         if lowered in {"c", "choose"}:
-            chosen = _ensure_target(console, current, ask)
+            chosen = _ensure_target(console, current, ask, label=title)
             if chosen is not None:
                 return chosen
             continue
@@ -324,7 +481,7 @@ def pick_directory(
                 current = target
                 cursor = 0
                 continue
-            chosen = _ensure_target(console, target, ask)
+            chosen = _ensure_target(console, target, ask, label=title)
             if chosen is not None:
                 return chosen
             continue

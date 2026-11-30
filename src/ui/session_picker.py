@@ -1,10 +1,4 @@
-"""Recent-session table and selection for the configuration flow.
-
-The database already records session ids, message counts and last activity.
-This module turns those records into the reference UI's numbered resume table;
-model and focus are shown when the database knows them and explicitly marked
-unknown otherwise.
-"""
+"""Recent-session table and selection for the configuration flow."""
 
 from __future__ import annotations
 
@@ -72,24 +66,32 @@ def recent_sessions(memory: Any, *, limit: int = 8) -> list[RecentSession]:
 
 
 def recent_sessions_table(sessions: list[RecentSession]) -> Panel:
-    """Render numbered sessions with the fields the reference displays."""
-    table = Table.grid(padding=(0, 1), expand=True)
-    table.add_column(style=resolve_style("key"), width=4, no_wrap=True)
-    table.add_column(style=resolve_style("value"))
-    table.add_column(style=resolve_style("muted"))
-    table.add_column(style=resolve_style("value"))
-    table.add_column(style=resolve_style("value"), justify="right", no_wrap=True)
-    table.add_column(style=resolve_style("muted"))
+    """Render numbered sessions with column headers matching PROD_UI."""
+    table = Table(
+        show_header=True,
+        header_style=resolve_style("accent"),
+        box=None,
+        padding=(0, 1),
+        expand=True,
+    )
+    table.add_column("#", style=resolve_style("key"), width=10, justify="right", no_wrap=True)
+    table.add_column("Session ID", style=resolve_style("accent"))
+    table.add_column("When", style=resolve_style("muted"))
+    table.add_column("Model", style=resolve_style("value"))
+    table.add_column("Msgs", justify="right", style=resolve_style("value"), no_wrap=True)
+    table.add_column("Focus", style=resolve_style("muted"))
+
     if not sessions:
         table.add_row("", Text("No saved sessions yet."), "", "", "", "")
     for index, session in enumerate(sessions, 1):
+        tag = "[1] latest" if index == 1 else f"[{index}]"
         short_id = (
             session.session_id
             if len(session.session_id) <= 22
-            else session.session_id[:21] + "…"
+            else session.session_id[:18] + "…"
         )
         table.add_row(
-            Text(f"[{index}]"),
+            Text(tag),
             Text(short_id),
             Text(session.timestamp),
             Text(session.model),
@@ -105,6 +107,7 @@ def recent_sessions_table(sessions: list[RecentSession]) -> Panel:
         ),
         border_style=resolve_style("border"),
         padding=(0, 1),
+        expand=True,
     )
 
 
@@ -121,12 +124,16 @@ def select_recent_session(
     ask = input_fn if input_fn is not None else console.input
     while True:
         try:
-            answer = str(
-                ask(
-                    f"Resume latest (y), choose # (1-{len(sessions)}), "
-                    "or start new (n): "
+            answer = (
+                str(
+                    ask(
+                        f"Resume latest (y), pick session # (1-{len(sessions)}), "
+                        "or start new (n)? "
+                    )
                 )
-            ).strip().lower()
+                .strip()
+                .lower()
+            )
         except (EOFError, KeyboardInterrupt):
             return None
         if answer in {"y", "yes"}:

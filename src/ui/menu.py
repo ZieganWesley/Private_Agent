@@ -1,10 +1,4 @@
-"""Rich menu rendering and numbered selection.
-
-The runtime has several menus that fall back to numbered text when the
-arrow-key selector is unavailable. This module gives them one panel layout and
-one selection rule, so every menu looks the same and maps numbers to values
-consistently.
-"""
+"""Rich menu rendering and numbered selection matching PROD_UI.select_menu_option."""
 
 from __future__ import annotations
 
@@ -14,6 +8,7 @@ from typing import Any
 
 from rich.markup import escape
 from rich.panel import Panel
+from rich.table import Table
 from rich.text import Text
 
 from .console import resolve_style
@@ -45,28 +40,34 @@ def menu_panel(
     options: Sequence[Any],
     *,
     subtitle: str | None = None,
+    default: str | None = None,
 ) -> Panel:
-    """Render ``options`` as a compact, numbered Rich panel."""
+    """Render ``options`` as a full-width, numbered Rich table inside a Panel."""
     entries = _entries(options)
-    lines: list[Text] = []
-    for index, entry in enumerate(entries, 1):
-        line = Text()
-        line.append(f"[{index}]", style=resolve_style("key"))
-        line.append(" ")
-        line.append(entry.label, style=resolve_style("value"))
-        if entry.hint:
-            line.append("  ")
-            line.append(entry.hint, style=resolve_style("muted"))
-        lines.append(line)
-    body = Text("\n").join(lines) if lines else Text("No options.")
-    content: Any = body
-    if subtitle:
-        content = Text.assemble((subtitle, resolve_style("muted")), "\n\n", body)
+    table = Table(show_header=False, box=None, padding=(0, 2), expand=True)
+    table.add_column("Key", style=resolve_style("key"), width=5, justify="right", no_wrap=True)
+    table.add_column("Option", style=resolve_style("value"))
+    table.add_column("Details", style=resolve_style("muted"))
+
+    if not entries:
+        table.add_row("", Text("No options.", style=resolve_style("muted")), "")
+    else:
+        for index, entry in enumerate(entries, 1):
+            is_default = default is not None and entry.value == default
+            label_style = "bold" if is_default else resolve_style("value")
+            table.add_row(
+                Text(f"[{index}]", style=resolve_style("key")),
+                Text(entry.label, style=label_style),
+                Text(entry.hint, style=resolve_style("muted")),
+            )
+
     return Panel(
-        content,
-        title=Text(title, style=resolve_style("accent")),
+        table,
+        title=Text(title, style="bold"),
+        subtitle=Text(subtitle, style=resolve_style("muted")) if subtitle else None,
         border_style=resolve_style("border"),
-        expand=False,
+        padding=(0, 1),
+        expand=True,
     )
 
 
@@ -77,22 +78,23 @@ def select_menu(
     console: Any,
     input_fn: Any = None,
     default: str | None = None,
-    prompt: str = "Choose",
+    prompt: str = "Select option",
     subtitle: str | None = None,
     allow_custom: bool = False,
     allow_cancel: bool = False,
 ) -> str | None:
-    """Show a Rich menu and return the chosen option value.
+    """Show a full-width Rich menu and return the chosen option value.
 
     ``options`` accepts ``MenuOption`` or ``(value, label[, hint])`` tuples.
     A number selects by position; an exact value also works for text menus.
-    ``allow_custom`` returns an unrecognised answer unchanged, which lets a
-    model menu accept a typed model id. Invalid answers return ``default``.
+    ``allow_custom`` returns an unrecognised answer unchanged. Invalid answers
+    return ``default``.
     """
     entries = _entries(options)
     if not entries:
         return None
-    console.print(menu_panel(title, options, subtitle=subtitle))
+    console.print()
+    console.print(menu_panel(title, options, subtitle=subtitle, default=default))
     choose = input_fn if input_fn is not None else console.input
     values = [entry.value for entry in entries]
     default_display = str(values.index(default) + 1) if default in values else default
