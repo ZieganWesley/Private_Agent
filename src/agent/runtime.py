@@ -1958,7 +1958,7 @@ async def _choose_provider(
             )
             try:
                 selected_model = available_models[int(_model_choice) - 1]
-            except TypeError, ValueError, IndexError:
+            except (TypeError, ValueError, IndexError):
                 selected_model = available_models[0]
         console.print(
             f"[success][Info] Initializing local model client for: {selected_model}[/success]"
@@ -2560,7 +2560,7 @@ async def _run_agent_cli_session(
                     if not non_interactive:
                         session_ui._footer.start()
                         session_ui._footer.update(session_ui._current_state())
-                except KeyboardInterrupt, EOFError, asyncio.CancelledError:
+                except (KeyboardInterrupt, EOFError, asyncio.CancelledError):
                     _acknowledge_interrupt()
                     user_input = "exit"
                     if not non_interactive:
@@ -3039,8 +3039,7 @@ async def _run_agent_cli_session(
                             provider_type,
                             model_name=selected_model,
                         )
-                    if chat_screen is not None and hasattr(chat_screen, "stop"):
-                        chat_screen.stop()
+                    session_ui.close()
                     _print_session_statistics()
                     return
                 if _footer_action == "switch":
@@ -4182,7 +4181,7 @@ Create or update a relevant unit-test file in this project. Before each subtask 
                 session_summary_saved = False
                 _SESSION_STATS.turns += 1
                 chat_history = chat_history[-MAX_HISTORY_MESSAGES:]
-        except KeyboardInterrupt, asyncio.CancelledError:
+        except (KeyboardInterrupt, asyncio.CancelledError):
             cleanup_code_task(finalize=False)
             _acknowledge_interrupt()
             if non_interactive:
@@ -4262,6 +4261,11 @@ async def run_agent_cli_async(
             if outcome != "reconfigure":
                 break
     finally:
+        # Close any session surface an exit point, an exception or an abort
+        # left open. Explicit closes have already run, so this is a no-op then.
+        from ui.session_ui import close_active_sessions
+
+        close_active_sessions()
         # Leave the full-screen surface before shutdown messages so cleanup
         # warnings and the final status print land in normal scrollback.
         from ui.chat_screen import active_chat_screen

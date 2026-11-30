@@ -503,7 +503,7 @@ async def _invoke_with_budget(
                 exc_info=True,
             )
             raise
-        except ValueError, OSError:
+        except (ValueError, OSError):
             log_event(
                 RUN_LOGGER,
                 "model.invoke.failed",
@@ -523,7 +523,7 @@ async def _invoke_with_budget(
         )
         if interrupted:
             return _interrupted_response()
-    except ValueError, OSError:
+    except (ValueError, OSError):
         log_event(
             RUN_LOGGER,
             "model.invoke.failed",

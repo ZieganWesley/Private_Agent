@@ -5919,3 +5919,112 @@ async def test_reconfigure_gate_tears_down_startup_and_reruns_setup(monkeypatch,
     assert prepare_calls["n"] == 2, prepare_calls
     assert discard_calls["n"] == 2, discard_calls
     assert confirm_calls["n"] == 2, confirm_calls
+
+
+def _spy_session_close(monkeypatch):
+    """Record every SessionUI.close call made during a run."""
+    from ui.session_ui import SessionUI
+
+    calls = []
+    original = SessionUI.close
+
+    def spy(self):
+        calls.append(self)
+        original(self)
+
+    monkeypatch.setattr(SessionUI, "close", spy)
+    return calls
+
+
+def _script_prompt_menus(inputs):
+    inputs.side_effect = lambda prompt: (
+        "n"
+        if "Resume latest session" in prompt
+        else "1"
+        if "Choose provider" in prompt or "Select model choice" in prompt
+        else "2"
+        if "permission mode" in prompt
+        else ""
+    )
+
+
+@pytest.mark.asyncio
+async def test_session_close_runs_once_on_the_exit_command(
+    scripted_local_cli, monkeypatch
+):
+    import agent.runtime as agent
+
+    _agent, model, inputs, _workspace, _database_path = scripted_local_cli
+    calls = _spy_session_close(monkeypatch)
+    monkeypatch.setattr(agent, "prompt_user_input", AsyncMock(return_value="exit"))
+    model.responses = [AIMessage(content="the summary")]
+    _script_prompt_menus(inputs)
+
+    await run_agent_cli_async()
+
+    assert len(calls) == 1
+    assert calls[0].closed
+    assert calls[0]._footer.started is False
+
+
+@pytest.mark.asyncio
+async def test_session_close_runs_once_on_eof(scripted_local_cli, monkeypatch):
+    import agent.runtime as agent
+
+    _agent, model, inputs, _workspace, _database_path = scripted_local_cli
+    calls = _spy_session_close(monkeypatch)
+    monkeypatch.setattr(agent, "prompt_user_input", AsyncMock(side_effect=EOFError))
+    model.responses = [AIMessage(content="the summary")]
+    _script_prompt_menus(inputs)
+
+    await run_agent_cli_async()
+
+    assert len(calls) == 1
+    assert calls[0].closed
+
+
+@pytest.mark.asyncio
+async def test_session_close_runs_once_on_ctrl_c(scripted_local_cli, monkeypatch):
+    import agent.runtime as agent
+
+    _agent, model, inputs, _workspace, _database_path = scripted_local_cli
+    calls = _spy_session_close(monkeypatch)
+    monkeypatch.setattr(
+        agent, "prompt_user_input", AsyncMock(side_effect=KeyboardInterrupt)
+    )
+    model.responses = [AIMessage(content="the summary")]
+    _script_prompt_menus(inputs)
+
+    await run_agent_cli_async()
+
+    assert len(calls) == 1
+    assert calls[0].closed
+
+
+@pytest.mark.asyncio
+async def test_session_close_runs_once_when_the_session_raises(
+    scripted_local_cli, monkeypatch
+):
+    import agent.runtime as agent
+
+    _agent, model, inputs, _workspace, _database_path = scripted_local_cli
+    calls = _spy_session_close(monkeypatch)
+    monkeypatch.setattr(
+        agent, "prompt_user_input", AsyncMock(side_effect=["hello", "exit"])
+    )
+
+    async def boom(**_kwargs):
+        raise KeyError("boom")
+
+    # An unexpected failure mid-turn is not a recoverable turn error: it ends
+    # the session and must still run the close exactly once.
+    monkeypatch.setattr(agent, "_store_turn_output", boom)
+    model.responses = [AIMessage(content="hi there")]
+    _script_prompt_menus(inputs)
+
+    with pytest.raises(KeyError):
+        await run_agent_cli_async()
+
+    # The shutdown safety net closes the surface the error unwound past.
+    assert len(calls) == 1
+    assert calls[0].closed

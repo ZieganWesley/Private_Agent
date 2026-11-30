@@ -18,6 +18,21 @@ from .status_bar import StatusBar
 from .theme import ACCESSIBLE_ENV
 from .turn import TurnReport
 
+# Every live facade registers itself so an abort or an unexpected exception can
+# still close the session surface from the runtime's single shutdown path.
+_ACTIVE_SESSIONS: set["SessionUI"] = set()
+
+
+def close_active_sessions() -> None:
+    """Close every session that is still open (idempotent safety net).
+
+    Exit points call ``SessionUI.close`` themselves; this is the one net that
+    catches an abort or an exception unwinding past them, so a session can
+    never leave a live footer or chat surface behind.
+    """
+    for session in tuple(_ACTIVE_SESSIONS):
+        session.close()
+
 
 class SessionUI:
     def __init__(
@@ -52,6 +67,9 @@ class SessionUI:
         )
         self._turn_start: float | None = None
         self._generation: Any = None
+        self._screen: Any = None
+        self._closed: bool = False
+        _ACTIVE_SESSIONS.add(self)
 
     def _current_state(self) -> StatusState:
         return StatusState(
@@ -205,11 +223,11 @@ class SessionUI:
     def set_context(self, used: Any, maximum: Any) -> None:
         try:
             self._context_used = int(used)
-        except TypeError, ValueError:
+        except (TypeError, ValueError):
             self._context_used = 0
         try:
             self._context_max = int(maximum)
-        except TypeError, ValueError:
+        except (TypeError, ValueError):
             self._context_max = 0
         self._footer.update(self._current_state())
 
@@ -226,14 +244,14 @@ class SessionUI:
         if width is None:
             try:
                 width = int(getattr(self.console, "width", 0) or 0)
-            except TypeError, ValueError:
+            except (TypeError, ValueError):
                 width = 0
         if not width:
             try:
                 import shutil
 
                 width = shutil.get_terminal_size().columns
-            except OSError, ValueError:
+            except (OSError, ValueError):
                 width = 80
         return status_ribbon(self._current_state(), width=width, accessible=accessible)
 
@@ -315,8 +333,35 @@ class SessionUI:
     def set_workspace(self, enabled: bool) -> None:
         self.set_workspace_enabled(enabled)
 
+    def attach_screen(self, screen: Any) -> None:
+        """Make the chat surface part of this session's single teardown path."""
+        if self._closed:
+            if screen is not None:
+                screen.stop()
+            return
+        self._screen = screen
+
+    @property
+    def closed(self) -> bool:
+        return self._closed
+
     def close(self) -> None:
+        """Close the session exactly once: footer first, then its chat surface.
+
+        Every application exit point (the ``exit`` command, EOF, Ctrl+C and the
+        error paths) calls this, and ``close_active_sessions`` repeats it as a
+        safety net.  The guard keeps a second call a no-op instead of a
+        double teardown.
+        """
+        if self._closed:
+            return
+        self._closed = True
+        _ACTIVE_SESSIONS.discard(self)
         self._footer.stop()
+        screen = self._screen
+        self._screen = None
+        if screen is not None:
+            screen.stop()
 
 
 def start_session_surface(
@@ -369,6 +414,7 @@ def start_session_surface(
             input_history=input_history,
             banner=banner,
         )
+    session_ui.attach_screen(screen)
     if show_welcome and not non_interactive:
         from .startup import welcome_panel
 
@@ -376,4 +422,4 @@ def start_session_surface(
     return session_ui, screen
 
 
-__all__ = ["SessionUI", "start_session_surface"]
+__all__ = ["SessionUI", "close_active_sessions", "start_session_surface"]
