@@ -117,7 +117,7 @@ from .session_orchestration import (
     finalize_selected_rag as _finalize_selected_rag,
     start_chat_surface as _start_chat_surface,
 )
-from .steering_session import begin_steering_turn, start_steering_channel
+from .steering_session import begin_steering_turn
 from .lazy_imports import install_lazy_globals
 from .memory_context import (
     _build_learned_context,
@@ -1958,7 +1958,7 @@ async def _choose_provider(
             )
             try:
                 selected_model = available_models[int(_model_choice) - 1]
-            except (TypeError, ValueError, IndexError):
+            except TypeError, ValueError, IndexError:
                 selected_model = available_models[0]
         console.print(
             f"[success][Info] Initializing local model client for: {selected_model}[/success]"
@@ -2560,7 +2560,7 @@ async def _run_agent_cli_session(
                     if not non_interactive:
                         session_ui._footer.start()
                         session_ui._footer.update(session_ui._current_state())
-                except (KeyboardInterrupt, EOFError, asyncio.CancelledError):
+                except KeyboardInterrupt, EOFError, asyncio.CancelledError:
                     _acknowledge_interrupt()
                     user_input = "exit"
                     if not non_interactive:
@@ -3859,11 +3859,11 @@ Create or update a relevant unit-test file in this project. Before each subtask 
                 _tool_context = get_tool_context()
                 _tool_context.turn_id = turn_id
                 set_tool_context(_tool_context)
-                # Create the controller now, but start the stdin reader only
-                # immediately before the turn body.  A pre-turn failure must
-                # not leave a background reader competing with the prompt.
+                # The reader starts with the turn, so the pane keeps accepting
+                # steering input through the first model call; the prompt path
+                # stops a reader left alive by a pre-turn failure.
                 _turn_control, _steering_channel = begin_steering_turn(
-                    interactive=False, session_ui=session_ui
+                    interactive=interactive, session_ui=session_ui
                 )
                 start_time = time.monotonic()
                 chat_transcript = ChatTranscript(console=console, sink=chat_screen)
@@ -3896,7 +3896,11 @@ Create or update a relevant unit-test file in this project. Before each subtask 
                         memory=memory,
                         session_id=session_id,
                         interactive=interactive,
-                        input_fn=console.input,
+                        input_fn=(
+                            _steering_channel.console_input
+                            if _steering_channel
+                            else console.input
+                        ),
                         discover=_discover_available_local_runtimes,
                         first_local_turn=not _local_model_has_answered,
                         cancel_event=_turn_control.cancel_event,
@@ -4144,9 +4148,6 @@ Create or update a relevant unit-test file in this project. Before each subtask 
                     reset_internet_check_cache()
                 with contextlib.suppress(Exception):  # noqa: BLE001 - optional best-effort context feature
                     reset_internet_check_for_turn()
-                _steering_channel = start_steering_channel(
-                    _turn_control, interactive=interactive, session_ui=session_ui
-                )
                 try:
                     response = await _run_agent_turn(response)
                 finally:
@@ -4181,7 +4182,7 @@ Create or update a relevant unit-test file in this project. Before each subtask 
                 session_summary_saved = False
                 _SESSION_STATS.turns += 1
                 chat_history = chat_history[-MAX_HISTORY_MESSAGES:]
-        except (KeyboardInterrupt, asyncio.CancelledError):
+        except KeyboardInterrupt, asyncio.CancelledError:
             cleanup_code_task(finalize=False)
             _acknowledge_interrupt()
             if non_interactive:

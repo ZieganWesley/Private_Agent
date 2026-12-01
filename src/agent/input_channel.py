@@ -54,7 +54,7 @@ class InputChannel:
     def _stdin_fd() -> int | None:
         try:
             fd = sys.stdin.fileno()
-        except (AttributeError, OSError, ValueError):
+        except AttributeError, OSError, ValueError:
             return None
         return fd if isinstance(fd, int) and fd >= 0 else None
 
@@ -107,7 +107,7 @@ class InputChannel:
                         should_stop=self._stop.is_set,
                         is_paused=self._paused.is_set,
                     )
-                except (EOFError, OSError, ValueError):
+                except EOFError, OSError, ValueError:
                     break
                 # read_live_line restores the terminal before it returns on a
                 # pause, so the permission prompt may take stdin from here.
@@ -126,7 +126,7 @@ class InputChannel:
         while not self._stop.is_set():
             try:
                 line = self._read_line()
-            except (EOFError, OSError, ValueError):
+            except EOFError, OSError, ValueError:
                 break
             if line == "":
                 break
@@ -141,7 +141,7 @@ class InputChannel:
         while not self._stop.is_set():
             try:
                 ready, _, _ = select.select([self._fd], [], [], 0.05)
-            except (OSError, ValueError):
+            except OSError, ValueError:
                 break
             if self._stop.is_set():
                 break
@@ -149,7 +149,7 @@ class InputChannel:
                 continue
             try:
                 chunk = os.read(self._fd, 4096)
-            except (OSError, ValueError):
+            except OSError, ValueError:
                 break
             if not chunk:
                 break
@@ -168,6 +168,16 @@ class InputChannel:
 
     def resume(self) -> None:
         self._paused.clear()
+
+    def console_input(self, prompt: str = "") -> str:
+        """Ask a blocking console question while the reader releases stdin."""
+        from ui.console import console as _console
+
+        self.pause()
+        try:
+            return _console.input(prompt)
+        finally:
+            self.resume()
 
     def submit(self, text: str) -> None:
         """Parse one line and route it to the controller."""

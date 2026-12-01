@@ -9,6 +9,7 @@ limits; the runtime decides where to drain it.
 from __future__ import annotations
 
 import asyncio
+import threading
 import time
 from collections import deque
 from dataclasses import dataclass, field
@@ -60,6 +61,8 @@ class TurnController:
         self._interrupt_requested = False
         self._queued_chars = 0
         self.applied: list[SteerMessage] = []
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._loop_thread: int | None = None
 
     @property
     def queued_count(self) -> int:
@@ -82,6 +85,12 @@ class TurnController:
         return self._interrupt_requested
 
     def begin_turn(self) -> None:
+        try:
+            self._loop = asyncio.get_running_loop()
+            self._loop_thread = threading.get_ident()
+        except RuntimeError:  # no loop in this thread: plain set() is enough
+            self._loop = None
+            self._loop_thread = None
         self.state = "generating"
         self._queue.clear()
         self._queued_chars = 0
@@ -92,6 +101,18 @@ class TurnController:
 
     def set_state(self, state: TurnState) -> None:
         self.state = state
+
+    def _signal_cancel(self) -> None:
+        """Raise the cancel event, safely from the steering reader thread.
+
+        ``asyncio.Event.set`` only wakes waiters on its own loop, so a stop
+        typed in the pane used to leave the in-flight model call running.
+        """
+        loop, thread = self._loop, self._loop_thread
+        if loop is not None and loop.is_running() and thread != threading.get_ident():
+            loop.call_soon_threadsafe(self._cancel_event.set)
+        else:
+            self._cancel_event.set()
 
     def queue_message(
         self,
@@ -110,7 +131,7 @@ class TurnController:
         if mode == "interrupt":
             message = SteerMessage(cleaned, "interrupt", source)
             self._interrupt_requested = True
-            self._cancel_event.set()
+            self._signal_cancel()
             self._append(message)
             return message
         if len(self._queue) >= self.max_messages:
@@ -127,11 +148,11 @@ class TurnController:
 
     def request_interrupt(self) -> None:
         self._interrupt_requested = True
-        self._cancel_event.set()
+        self._signal_cancel()
 
     def request_stop(self) -> None:
         self._abort_requested = True
-        self._cancel_event.set()
+        self._signal_cancel()
 
     def clear_stop(self) -> None:
         """Clear a pending pause-stop when the user resumes the mission."""
