@@ -54,7 +54,7 @@ from .providers import (
 from .providers import create_robust_local_chat_model as _create_robust_local_chat_model
 from .providers import select_online_model as _select_online_model
 from .providers import validate_online_base_url as _validate_online_base_url
-from .session_state import SESSION_STATS as _SESSION_STATS
+from .session.session_state import SESSION_STATS as _SESSION_STATS
 
 
 def _configured_probe_ttl() -> float:

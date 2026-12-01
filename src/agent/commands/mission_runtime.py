@@ -19,6 +19,11 @@ def mission_controls_hint() -> str:
     return "/pause · /resume · /steer <text> · /stop"
 
 
+def active_mission_controls_hint() -> str | None:
+    """Return the mission controls when one is running, else ``None``."""
+    return mission_controls_hint() if _ACTIVE_RUNNER is not None else None
+
+
 def _control_notice(session_ui, text: str) -> None:
     _print(session_ui, f"[info][Mission][/info] {text}")
 

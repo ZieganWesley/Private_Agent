@@ -9,7 +9,7 @@ from rich.console import Console
 from rich.text import Text
 
 from agent.interactive import SESSION_COMMANDS, SLASH_COMMANDS, format_help
-from agent.session_stats import SessionStats, build_stats_table
+from agent.session.session_stats import SessionStats, build_stats_table
 from ui.chat_screen import ChatScreenUI
 from ui.session_presentation import SessionPresentation
 from ui.startup import COMMAND_FOOTER, advertised_commands
@@ -81,7 +81,6 @@ def test_presentation_is_the_ready_header_source():
 
     assert "Model & Runtime Info" in rendered
     assert "local-model" in rendered
-    assert "/work/project" in rendered
     assert COMMAND_FOOTER in rendered
 
 

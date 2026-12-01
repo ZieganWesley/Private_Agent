@@ -9,6 +9,7 @@ one leaf per command with a dim description.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from typing import Any
 
 from rich.console import Group
 from rich.text import Text
@@ -17,11 +18,16 @@ from rich.tree import Tree
 from .console import resolve_style
 
 
-def _command_leaf(name: str, description: str) -> Text:
+def _command_leaf(name: str, description: str, *, disabled: bool = False) -> Text:
     label = Text()
-    label.append(name, style=resolve_style("accent"))
+    name_style = "strike dim" if disabled else resolve_style("accent")
+    label.append(name, style=name_style)
     label.append(" — ", style=resolve_style("muted"))
     label.append(description)
+    if disabled:
+        label.append(
+            " (disabled: the API endpoint does not support this)", style="strike dim"
+        )
     return label
 
 
@@ -31,6 +37,7 @@ def help_tree(
     *,
     title: str = "Commands",
     flat: bool = False,
+    disabled: Any = None,
 ) -> Tree:
     """Build the grouped command tree.
 
@@ -38,6 +45,7 @@ def help_tree(
     mirrors the ungrouped ``/help`` mode. Commands missing from ``descriptions``
     are skipped, and a command listed in two groups appears once.
     """
+    disabled_set = set(disabled or ())
     # Styled in two passes: rich cannot parse a compound style containing a
     # theme name ("bold accent"), only a whole-token lookup.
     title_text = Text(title, style="bold")
@@ -46,7 +54,7 @@ def help_tree(
     seen: set[str] = set()
     if flat:
         for name, description in descriptions.items():
-            root.add(_command_leaf(name, description))
+            root.add(_command_leaf(name, description, disabled=name in disabled_set))
         return root
     for group_name, command_names in groups.items():
         commands = [
@@ -59,14 +67,18 @@ def help_tree(
         )
         for name in commands:
             seen.add(name)
-            branch.add(_command_leaf(name, descriptions[name]))
+            branch.add(
+                _command_leaf(name, descriptions[name], disabled=name in disabled_set)
+            )
     leftover = [name for name in descriptions if name not in seen]
     if leftover:
         branch = root.add(
             Text("Other", style="bold"), guide_style=resolve_style("muted")
         )
         for name in leftover:
-            branch.add(_command_leaf(name, descriptions[name]))
+            branch.add(
+                _command_leaf(name, descriptions[name], disabled=name in disabled_set)
+            )
     return root
 
 
@@ -77,13 +89,16 @@ def help_renderable(
     title: str = "Commands",
     footer: Sequence[str] = (),
     flat: bool = False,
+    disabled: Any = None,
 ) -> Group:
     """Return the tree plus the footer lines as one printable renderable.
 
     ``footer`` entries are markup strings, matching the string help so both
     modes describe file context in the same words.
     """
-    renderables: list = [help_tree(groups, descriptions, title=title, flat=flat)]
+    renderables: list = [
+        help_tree(groups, descriptions, title=title, flat=flat, disabled=disabled)
+    ]
     for line in footer:
         plain = Text.from_markup(line).plain
         renderables.append(Text(plain, style=resolve_style("muted")))

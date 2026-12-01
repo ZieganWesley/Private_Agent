@@ -394,9 +394,7 @@ def build_pyfiglet_banner(
         else Text(raw_art, style="bold cyan", no_wrap=True)
     )
     body = (
-        Align.center(
-            Text.assemble(art_text, "\n", Text(subtitle, style="dim italic"))
-        )
+        Align.center(Text.assemble(art_text, "\n", Text(subtitle, style="dim italic")))
         if subtitle
         else Align.center(art_text)
     )
@@ -468,7 +466,11 @@ def render_grouped_session_statistics(state: SessionState) -> Panel:
     )
 
     table = Table(
-        show_header=True, header_style="bold cyan", box=None, padding=(0, 2), expand=True
+        show_header=True,
+        header_style="bold cyan",
+        box=None,
+        padding=(0, 2),
+        expand=True,
     )
     table.add_column("Metric", style="white", min_width=22)
     table.add_column("Value", style="bright_white")
@@ -587,7 +589,11 @@ def render_permission_badge_table(
 ) -> Panel:
     """Render a permission matrix panel for a target path."""
     table = Table(
-        show_header=True, header_style="bold cyan", box=None, padding=(0, 2), expand=True
+        show_header=True,
+        header_style="bold cyan",
+        box=None,
+        padding=(0, 2),
+        expand=True,
     )
     table.add_column("Check", style="bold dim")
     table.add_column("Status")
@@ -640,7 +646,9 @@ def _list_subdirs(current: Path) -> list[Path]:
 
 def _build_nav_entries(current: Path, max_subdirs: int) -> list[tuple[str, Path, str]]:
     """Build parent + visible subdirectory entries with rwx permission tags."""
-    items: list[tuple[str, Path, str]] = [(".. (parent directory)", current.parent, "up")]
+    items: list[tuple[str, Path, str]] = [
+        (".. (parent directory)", current.parent, "up")
+    ]
     for d in _list_subdirs(current)[:max_subdirs]:
         rep = check_folder_permissions(d)
         tag = (
@@ -741,7 +749,8 @@ def pick_directory_path(
             elif key.lower() == "t":
                 live.stop()
                 typed = Prompt.ask(
-                    "[bold green]Enter directory path[/bold green]", default=str(current)
+                    "[bold green]Enter directory path[/bold green]",
+                    default=str(current),
                 )
                 current = Path(typed.strip() or str(current)).expanduser()
                 cursor = 0
@@ -829,7 +838,9 @@ def select_menu_option(
     console.print()
     console.print(
         _make_panel(
-            table, title=f"[bold bright_white]{title}[/bold bright_white]", border_style="blue"
+            table,
+            title=f"[bold bright_white]{title}[/bold bright_white]",
+            border_style="blue",
         )
     )
 
@@ -846,7 +857,11 @@ def select_menu_option(
 def _render_recent_sessions_table(sessions: list[dict[str, str]]) -> Panel:
     """Render numbered recent sessions across current width."""
     table = Table(
-        show_header=True, header_style="bold cyan", box=None, padding=(0, 1), expand=True
+        show_header=True,
+        header_style="bold cyan",
+        box=None,
+        padding=(0, 1),
+        expand=True,
     )
     table.add_column("#", style="bold cyan", width=5, justify="right", no_wrap=True)
     table.add_column("Session ID", style="cyan")
@@ -1212,7 +1227,9 @@ class ChatScreenUI:
         elif isinstance(item, Markdown):
             raw = getattr(item, "markup", "")
             lines = raw.splitlines() or [" "]
-            est = max(3, sum(max(1, (len(line) + eff_w - 1) // eff_w) for line in lines) + 1)
+            est = max(
+                3, sum(max(1, (len(line) + eff_w - 1) // eff_w) for line in lines) + 1
+            )
         else:
             est = 4
 
@@ -1282,9 +1299,7 @@ class ChatScreenUI:
             )
             border = "yellow"
         else:
-            subtitle = (
-                f"[dim]Auto-scroll active · History: {total} block(s) · ↑/↓/PgUp/PgDn or /up /down[/dim]"
-            )
+            subtitle = f"[dim]Auto-scroll active · History: {total} block(s) · ↑/↓/PgUp/PgDn or /up /down[/dim]"
             border = "dim blue"
 
         return Panel(

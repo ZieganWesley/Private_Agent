@@ -2,9 +2,9 @@
 
 import logging
 
-from agent import context_telemetry
-from agent.context_engine import ContextEngine, start_turn_allocation
-from agent.context_telemetry import (
+from agent.context import context_telemetry
+from agent.context.context_engine import ContextEngine, start_turn_allocation
+from agent.context.context_telemetry import (
     build_context_telemetry,
     format_context_report,
     log_context_allocation,

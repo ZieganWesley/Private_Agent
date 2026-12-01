@@ -2,7 +2,7 @@
 
 from types import SimpleNamespace
 
-from agent.provider_resume import (
+from agent.providers.provider_resume import (
     persist_provider_choice,
     provider_loss_guidance,
     provider_record_for_resume,
@@ -121,7 +121,7 @@ def test_provider_loss_guidance_handles_no_other_provider_and_discovery_errors()
 
 
 def test_capability_change_warnings_describe_what_a_resumed_model_lost():
-    from agent.provider_resume import capability_change_warnings
+    from agent.providers.provider_resume import capability_change_warnings
 
     previous = ProviderRecord(
         "ollama",
@@ -144,7 +144,7 @@ def test_capability_change_warnings_describe_what_a_resumed_model_lost():
 
 
 def test_capability_change_warnings_are_quiet_when_nothing_shrank():
-    from agent.provider_resume import capability_change_warnings
+    from agent.providers.provider_resume import capability_change_warnings
 
     previous = ProviderRecord(
         "ollama", "Ollama", "http://127.0.0.1:11434", "qwen3:8b", needs_tools=True

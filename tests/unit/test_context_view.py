@@ -6,7 +6,7 @@ import io
 
 from rich.console import Console
 
-from agent.context_telemetry import build_context_telemetry, print_context_usage
+from agent.context.context_telemetry import build_context_telemetry, print_context_usage
 from ui.context_view import bars_supported, budget_bar, context_report_panel
 from ui.theme import ACCESSIBLE_ENV
 

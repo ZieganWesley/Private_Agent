@@ -13,7 +13,6 @@ from providers.endpoints import EndpointRegistry
 from rag.rerank import reranker_for_route
 from utils.run_logging import RUN_LOGGER, log_event
 
-from .memory_context import _initialize_rag_for_docs
 from .rag_routes import resolve_rag_routes, runtime_for_online_selection
 
 
@@ -45,7 +44,7 @@ async def initialize_rag_session(
     knowledge_base_signature_fn: Any,
 ) -> tuple[Any, bool, Any, float, Any]:
     """Resolve the startup RAG routes and start indexing."""
-    from .provider_report import record_embedding_route
+    from agent.providers.provider_report import record_embedding_route
 
     embedding_route, rerank_route = resolve_rag_routes(
         runtimes=local_runtimes,
@@ -53,6 +52,8 @@ async def initialize_rag_session(
         console=console,
         interactive=interactive,
         embedding_enabled=str(EMBEDDING_PROVIDER).strip().lower() != "none",
+        input_fn=input_fn,
+        rag_requested=bool(docs_input),
     )
     embedding_provider = (
         embedding_route.label if embedding_route is not None else "none"
@@ -65,6 +66,8 @@ async def initialize_rag_session(
         if rerank_route is not None
         else None
     )
+
+    from agent.memory_context import _initialize_rag_for_docs
 
     return await _initialize_rag_for_docs(
         docs_input,
@@ -108,12 +111,16 @@ async def _reinitialize(
         console=console,
         interactive=interactive,
         embedding_enabled=str(EMBEDDING_PROVIDER).strip().lower() != "none",
+        input_fn=input_fn,
+        rag_requested=bool(docs_input),
     )
     reranker = (
         reranker_for_route(rerank_route, app_config)
         if rerank_route is not None
         else None
     )
+
+    from agent.memory_context import _initialize_rag_for_docs
 
     return await _initialize_rag_for_docs(
         docs_input,

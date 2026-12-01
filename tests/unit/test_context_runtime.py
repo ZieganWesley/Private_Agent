@@ -2,9 +2,9 @@
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
-from agent.context_cache import ContextCachePolicy
-from agent.context_runtime import prepare_context_request
-from agent.context_telemetry import format_context_report
+from agent.context.context_cache import ContextCachePolicy
+from agent.context.context_runtime import prepare_context_request
+from agent.context.context_telemetry import format_context_report
 
 
 def _prepare(policy, previous_hash=None, user="hello"):

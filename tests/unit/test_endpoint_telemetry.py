@@ -3,7 +3,7 @@
 import httpx
 import pytest
 
-from agent import provider_report
+from agent.providers import provider_report
 from providers.endpoint_telemetry import (
     endpoint_snapshot,
     format_endpoint_report,

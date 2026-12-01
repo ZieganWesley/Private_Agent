@@ -45,9 +45,7 @@ async def finalize_rag_selection(
                 f"without RAG ({type(exc).__name__}; reference {reference_id}).[/warning]"
             )
         is_rag_active = vectorstore is not None
-        rag_signature = (
-            knowledge_base_signature(docs_input) if is_rag_active else None
-        )
+        rag_signature = knowledge_base_signature(docs_input) if is_rag_active else None
         rag_last_check = time.monotonic()
         with contextlib.suppress(Exception):  # best effort
             session_info["Local RAG"] = "active" if is_rag_active else "off"

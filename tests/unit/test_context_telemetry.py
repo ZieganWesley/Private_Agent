@@ -1,4 +1,4 @@
-from agent.context_telemetry import (
+from agent.context.context_telemetry import (
     build_context_telemetry,
     configured_context_telemetry,
     format_context_report,

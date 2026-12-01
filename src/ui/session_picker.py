@@ -74,11 +74,15 @@ def recent_sessions_table(sessions: list[RecentSession]) -> Panel:
         padding=(0, 1),
         expand=True,
     )
-    table.add_column("#", style=resolve_style("key"), width=10, justify="right", no_wrap=True)
+    table.add_column(
+        "#", style=resolve_style("key"), width=10, justify="right", no_wrap=True
+    )
     table.add_column("Session ID", style=resolve_style("accent"))
     table.add_column("When", style=resolve_style("muted"))
     table.add_column("Model", style=resolve_style("value"))
-    table.add_column("Msgs", justify="right", style=resolve_style("value"), no_wrap=True)
+    table.add_column(
+        "Msgs", justify="right", style=resolve_style("value"), no_wrap=True
+    )
     table.add_column("Focus", style=resolve_style("muted"))
 
     if not sessions:
@@ -134,7 +138,7 @@ def select_recent_session(
                 .strip()
                 .lower()
             )
-        except (EOFError, KeyboardInterrupt):
+        except EOFError, KeyboardInterrupt:
             return None
         if answer in {"y", "yes"}:
             return sessions[0].session_id

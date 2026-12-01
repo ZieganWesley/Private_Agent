@@ -49,7 +49,7 @@ def terminal_config_capable(console: Any) -> bool:
             and sys.stdout.isatty()
             and getattr(console, "is_terminal", False)
         )
-    except (AttributeError, OSError, ValueError):
+    except AttributeError, OSError, ValueError:
         return False
 
 
@@ -140,7 +140,7 @@ def run_provider_readiness_gate(
             .strip()
             .lower()
         )
-    except (EOFError, KeyboardInterrupt):
+    except EOFError, KeyboardInterrupt:
         answer = "n"
     if answer in {"n", "no"}:
         with _suppress_terminal_errors():
@@ -240,7 +240,10 @@ def build_configuration_summary(
     rows.add_row(Text("Provider / Model"), Text(f"{provider} · {model}"))
     rows.add_row(Text("Permission Mode"), Text(str(permission)))
     rows.add_row(Text("Workspace"), Text(str(workspace)))
-    rows.add_row(Text("Local RAG"), Text(f"{_rag_label(rag_path, rag_active)} · {rag_path or '—'}"))
+    rows.add_row(
+        Text("Local RAG"),
+        Text(f"{_rag_label(rag_path, rag_active)} · {rag_path or '—'}"),
+    )
     rows.add_row(Text("Session"), Text(session_id or "new session"))
     rows.add_row(Text("Mode"), Text(str(mode)))
     return Panel(
@@ -269,16 +272,20 @@ def confirm_enter_chat(
     ask = input_fn if input_fn is not None else console.input
     while True:
         try:
-            answer = str(
-                ask("Enter chat window now? (y=enter, r=reconfigure): ")
-            ).strip().lower()
-        except (EOFError, KeyboardInterrupt):
+            answer = (
+                str(ask("Enter chat window now? (y=enter, r=reconfigure): "))
+                .strip()
+                .lower()
+            )
+        except EOFError, KeyboardInterrupt:
             return "enter"
         if answer in {"", "y", "yes", "enter"}:
             return "enter"
         if answer in {"r", "reconfigure"}:
             return "reconfigure"
-        console.print("[warning]Enter 'y' to start chat or 'r' to reconfigure.[/warning]")
+        console.print(
+            "[warning]Enter 'y' to start chat or 'r' to reconfigure.[/warning]"
+        )
 
 
 def resolve_workspace_path(
@@ -373,19 +380,25 @@ def resolve_rag_path(
             console,
             "Select RAG Documents Directory",
             initial,
-            presets=[("Default RAG", initial), ("Workspace", Path(workspace or initial))],
+            presets=[
+                ("Default RAG", initial),
+                ("Workspace", Path(workspace or initial)),
+            ],
             input_fn=input_fn,
             allow_skip=True,
         )
         selected = str(picked) if picked is not None else ""
     elif default:
-        selected = str(
-            (input_fn or console.input)(
-                "[warning]RAG documents directory "
-                f"(Enter to use configured path '{default}', or enter a "
-                "project-specific path): [/warning]"
-            )
-        ).strip() or default
+        selected = (
+            str(
+                (input_fn or console.input)(
+                    "[warning]RAG documents directory "
+                    f"(Enter to use configured path '{default}', or enter a "
+                    "project-specific path): [/warning]"
+                )
+            ).strip()
+            or default
+        )
     else:
         selected = str(
             (input_fn or console.input)(
@@ -412,20 +425,18 @@ def choose_session_for_configuration(
     input_fn: Any = None,
 ) -> str | None:
     """Offer the recent-session table when no explicit resume flag was used."""
-    if (
-        not controller.enabled
-        or not interactive
-        or resume_session
-        or continue_session
-    ):
+    if not controller.enabled or not interactive or resume_session or continue_session:
         return resume_session
     from .session_picker import recent_sessions, select_recent_session
 
-    return select_recent_session(
-        console,
-        recent_sessions(memory),
-        input_fn=input_fn,
-    ) or resume_session
+    return (
+        select_recent_session(
+            console,
+            recent_sessions(memory),
+            input_fn=input_fn,
+        )
+        or resume_session
+    )
 
 
 def provider_label_for(selection: Any) -> str:

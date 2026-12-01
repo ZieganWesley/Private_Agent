@@ -113,7 +113,9 @@ def test_prod_ui_pty_runs_real_configuration_and_reconfigure_gate(tmp_path):
     assert "✓ 2. RAG & Runtime" in plain, plain
     assert "✓ 3. Session & Permissions" in plain, plain
     assert "▸ 4. Provider & Model" in plain, plain
-    assert plain.count("Select Workspace Directory") == 2, plain
+    # The permissions panel title also starts with these words, so match the
+    # picker's own title line instead of a substring that both panels carry.
+    assert plain.count("Select Workspace Directory ─") == 2, plain
     assert plain.count("Select RAG Documents Directory") == 2, plain
     assert plain.count("Configuration Complete — Ready for Chat") == 2, plain
     assert "Local (pty-local) · pty-model" in plain, plain

@@ -1,7 +1,7 @@
 """Unit tests for context source adapters."""
 
-from agent import context_sources as cs
-from agent.context_manager import ContextSource
+from agent.context import context_sources as cs
+from agent.context.context_manager import ContextSource
 
 
 def test_trim_text_to_tokens_respects_budget():

@@ -21,6 +21,7 @@ else:  # pragma: no cover - PTY tests are skipped on Windows
     fcntl = pty = select = struct = termios = None
 
 HARNESS = r"""
+import asyncio
 import fcntl
 import os
 import sys
@@ -37,7 +38,7 @@ if sys.platform != "win32":
 sys.path.insert(0, os.environ["PA_SRC"])
 
 import agent.runtime as runtime
-from agent.session_types import ProviderSelection, SessionSetup
+from agent.session.session_types import ProviderSelection, SessionSetup
 from types import SimpleNamespace
 from database import PersistentMemory
 from langchain_core.messages import AIMessage
@@ -47,11 +48,25 @@ from sandbox import SandboxManager
 class _FakeLLM:
     def __init__(self):
         self.calls = 0
+        self.requests = 0
 
     def bind_tools(self, tools):
         return self
 
-    async def ainvoke(self, _messages):
+    async def ainvoke(self, messages):
+        self.requests += 1
+        prompt_log = os.environ.get("PA_PTY_PROMPTS")
+        if prompt_log:
+            humans = [m for m in messages if getattr(m, "type", "") == "human"]
+            text = str(humans[-1].content) if humans else ""
+            with open(prompt_log, "a", encoding="utf-8") as handle:
+                handle.write(text + "\n<<<REQUEST>>>\n")
+        slow_turns = int(os.environ.get("PA_PTY_SLOW_TURNS") or 0)
+        if self.requests <= slow_turns:
+            await asyncio.sleep(float(os.environ.get("PA_PTY_SLOW_TURN") or 1.0))
+            return AIMessage(content=f"slow turn {self.requests} complete")
+        if os.environ.get("PA_PTY_LIVE"):
+            return AIMessage(content=f"turn {self.requests} evidence")
         if os.environ.get("PA_PTY_TRANSCRIPT_OUTPUT"):
             self.calls += 1
             if self.calls == 1:
@@ -341,12 +356,16 @@ def ansi_screen(raw: str) -> str:
 
 
 PROMPT_MARKER = b"pa-prompt"
+# Written by the in-pane reader once it holds stdin during a running turn.
+LIVE_MARKER = b"pa-live"
 
 
 def run_cli_in_pty(
     tmp_path: Path,
     *,
-    replies: Sequence[tuple[bytes, bytes]] = ((PROMPT_MARKER, b"exit\n"),),
+    replies: Sequence[tuple[bytes, bytes | None | Callable[..., None]]] = (
+        (PROMPT_MARKER, b"exit\n"),
+    ),
     extra_env: dict[str, str] | None = None,
     before_reply: Callable[[bytes], None] | None = None,
     width: int = 100,
@@ -355,6 +374,7 @@ def run_cli_in_pty(
     reply_delay: float = 0.0,
     emulate_cpr: bool = False,
     snapshot_path: Path | None = None,
+    script_dir: Path | None = None,
     cwd: Path | None = None,
 ) -> tuple[str, bytes]:
     """Run the CLI under a PTY and send each reply when its marker appears."""
@@ -362,7 +382,7 @@ def run_cli_in_pty(
     harness = tmp_path / "pty_cli_harness.py"
     harness.write_text(HARNESS, encoding="utf-8")
     workspace = tmp_path / "workspace"
-    workspace.mkdir()
+    workspace.mkdir(exist_ok=True)
 
     environment = os.environ.copy()
     environment.update(
@@ -425,6 +445,22 @@ def run_cli_in_pty(
             if emulate_cpr and b"\x1b[6n" in chunk:
                 os.write(master, b"\x1b[30;1R")
 
+    class _Driver:
+        """Control surface handed to a scripted action while the CLI runs."""
+
+        def write(self, data: bytes) -> None:
+            os.write(master, data)
+
+        def pump(self, duration: float) -> None:
+            pump(duration)
+
+        def snapshot(self, name: str) -> Path:
+            if script_dir is None:
+                raise AssertionError("script_dir= is required to take a snapshot")
+            path = script_dir / name
+            path.write_bytes(bytes(output))
+            return path
+
     def send_pending() -> None:
         nonlocal cursor, resized
         while pending:
@@ -457,7 +493,10 @@ def run_cli_in_pty(
                 pump(reply_delay)
             if snapshot_path is not None:
                 snapshot_path.write_bytes(bytes(output))
-            os.write(master, reply)
+            if callable(reply):
+                reply(_Driver())
+            elif reply:
+                os.write(master, reply)
             pending.popleft()
 
     try:
@@ -509,6 +548,7 @@ def run_cli_in_pty(
 
 __all__ = [
     "HARNESS",
+    "LIVE_MARKER",
     "PROMPT_MARKER",
     "ansi_screen",
     "plain_text",

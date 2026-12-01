@@ -7,7 +7,7 @@ import httpx
 import pytest
 from langchain_core.messages import HumanMessage, SystemMessage
 
-from agent import session_summary
+from agent.session import session_summary
 from config.settings import Settings
 from database import PersistentMemory
 from providers import utility

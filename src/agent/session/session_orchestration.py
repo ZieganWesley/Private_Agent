@@ -32,7 +32,13 @@ def start_chat_surface(
     show_welcome: bool,
 ) -> tuple[Any, Any]:
     """Build the presentation and start the persistent chat surface."""
+    from agent.interactive import (
+        SESSION_COMMANDS,
+        SLASH_COMMANDS,
+        load_custom_slash_commands,
+    )
     from sandbox import SandboxManager
+    from ui.completion import CommandCompleter
     from ui.session_presentation import SessionPresentation
     from ui.session_ui import start_session_surface
 
@@ -51,6 +57,39 @@ def start_chat_surface(
         selection,
         workspace_fallback=str(workspace_root),
         rag_active=rag_active,
+    )
+    # Both input surfaces complete from one catalogue: the slash commands the
+    # session loop dispatches (including workspace Markdown commands), their
+    # arguments, the loaded skills and @file references.
+    # Online providers that do not expose thinking/reasoning support keep the
+    # thinking slash commands visible but struck through so users know the
+    # capability exists but is disabled for the selected endpoint.
+    disabled_commands: set[str] = set()
+    try:
+        import agent.runtime as _runtime_mod
+
+        if _runtime_mod._thinking_commands_disabled_for(capabilities):
+            disabled_commands.update(
+                {"/thinking", "/think", "/effort", "/think-status"}
+            )
+    except Exception:  # noqa: BLE001 - capability lookup is best effort
+        if not bool((capabilities or {}).get("thinking")):
+            disabled_commands.update(
+                {"/thinking", "/think", "/effort", "/think-status"}
+            )
+    try:
+        from agent import interactive as _interactive
+
+        _interactive._DISABLED_COMMANDS = set(disabled_commands)
+    except Exception:  # noqa: BLE001 - best effort global disabled set
+        pass
+    completer = CommandCompleter(
+        workspace_root,
+        commands=SLASH_COMMANDS,
+        session_commands=SESSION_COMMANDS,
+        custom_commands=load_custom_slash_commands(workspace_root),
+        skills=skills,
+        disabled_commands=disabled_commands,
     )
     return start_session_surface(
         console=console,
@@ -71,6 +110,7 @@ def start_chat_surface(
         non_interactive=non_interactive,
         show_welcome=show_welcome,
         banner=presentation.ready_header(width=console.size.width),
+        completer=completer,
     )
 
 
@@ -86,10 +126,10 @@ async def finalize_selected_rag(
 ) -> tuple[Any, bool, Any, float, Any]:
     """Apply the provider's RAG selection."""
     from rag.indexing import knowledge_base_signature
+    from rag.rag_runtime import finalize_rag_selection
     from ui.console import console
 
-    from . import runtime as runtime_module
-    from .rag_runtime import finalize_rag_selection
+    from .. import runtime as runtime_module
 
     result = await finalize_rag_selection(
         selection,
@@ -122,7 +162,7 @@ async def confirm_provider_selection(
     from ui.config_flow import provider_label_for, run_configuration_gate
     from ui.console import console
 
-    from .runtime import _discard_session_startup
+    from ..runtime import _discard_session_startup
 
     action = run_configuration_gate(
         console,

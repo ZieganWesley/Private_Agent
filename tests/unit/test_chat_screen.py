@@ -47,7 +47,7 @@ def test_chat_screen_has_conversation_input_and_live_ribbon_panes():
         "Conversation",
         "Auto-scroll active · History: 2 block(s)",
         "User: inspect the repository",
-        "AI:",
+        "AI",
         "The repository is ready.",
         "You ›",
         "Live Status Ribbon",
@@ -307,7 +307,7 @@ def test_chat_screen_finalize_upgrades_a_partial_stream_in_place():
     assert len(screen.history) == 1
     assert screen._last_assistant_text == "partial final answer"
     rendered = _render(screen.render())
-    assert rendered.count("AI:") == 1
+    assert rendered.count("AI (local-model)") == 1
     assert "partial final answer" in rendered
 
 

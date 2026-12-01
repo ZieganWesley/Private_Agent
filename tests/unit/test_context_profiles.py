@@ -1,6 +1,6 @@
 """Unit tests for request-aware context profiles."""
 
-from agent import context_profiles as cp
+from agent.context import context_profiles as cp
 
 
 def test_select_profile_coding():
@@ -49,7 +49,7 @@ def test_build_profile():
 
 
 def test_apply_profile_to_budget():
-    from agent.context_manager import ContextBudget
+    from agent.context.context_manager import ContextBudget
 
     b = ContextBudget(total_tokens=1000)
     cp.apply_profile_to_budget(b, "coding")

@@ -28,13 +28,21 @@ def start_steering_channel(
     """Return a running TTY reader, or None for non-interactive sessions."""
     if not interactive or not sys.stdin.isatty():
         return None
-    # The full-screen chat owns stdin and runs its own in-pane editor.  A
-    # background steering reader would race that editor and can consume the
-    # next prompt after a turn, so full-screen sessions do not start one.
+    # The full-screen chat owns stdin and its in-pane editor.  Its reader still
+    # serves steering: it reads through the pane instead of a second raw fd, so
+    # the two never compete for the same bytes.
     from ui.chat_screen import active_chat_screen
 
-    if active_chat_screen() is not None:
-        return None
+    screen = active_chat_screen()
+    if screen is not None:
+        if not hasattr(screen, "read_live_line"):
+            return None
+        channel = InputChannel(controller, session_ui=session_ui, screen=screen)
+        channel.start()
+        if not channel.running:
+            channel.stop()
+            return None
+        return channel
     channel = InputChannel(controller, session_ui=session_ui)
     channel.start()
     if not channel.running:

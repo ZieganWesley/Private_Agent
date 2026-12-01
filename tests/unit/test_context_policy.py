@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from agent.context_policy import apply_rag_cutoff, decide_compaction
+from agent.context.context_policy import apply_rag_cutoff, decide_compaction
 
 
 @dataclass

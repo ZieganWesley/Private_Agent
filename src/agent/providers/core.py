@@ -7,8 +7,8 @@ from urllib.parse import urlsplit, urlunsplit
 
 from utils.run_logging import RUN_LOGGER, log_event
 
-from .model_capabilities import find_model_entry, merge_capabilities
-from .model_catalog import (
+from ..model_capabilities import find_model_entry, merge_capabilities
+from ..model_catalog import (
     ROLE_EMBEDDING,
     ROLE_RERANKER,
     record_from_listing_entry,
@@ -284,7 +284,7 @@ def online_request_failure(exc: Exception) -> str:
     if status_code is not None:
         try:
             status_code = int(status_code)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             status_code = None
     if status_code is None:
         return (

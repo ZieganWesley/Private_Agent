@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from agent.rag_routes import (
+from providers.selection import load_embedding_choice, load_reranker_choice
+from rag.embedding_resolver import ModelRoute, embedding_routes, rerank_routes
+from rag.rag_routes import (
     choose_embedding_route,
     choose_rerank_route,
     choose_route,
     runtime_for_online_selection,
 )
-from providers.selection import load_embedding_choice, load_reranker_choice
-from rag.embedding_resolver import ModelRoute, embedding_routes, rerank_routes
 
 
 class _Console:

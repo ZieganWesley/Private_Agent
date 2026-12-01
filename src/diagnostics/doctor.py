@@ -208,7 +208,7 @@ def _read_proc_meminfo_total_gb() -> float | None:
                         return None
                     kilobytes = int(parts[1])
                     return round(kilobytes * 1024 / (1024**3), 2)
-    except (OSError, ValueError, IndexError):
+    except OSError, ValueError, IndexError:
         return None
     return None
 
@@ -469,7 +469,7 @@ def run_doctor() -> int:
             subtitle=f"Configuration file: {_config_path()}",
         )
     )
-    from agent.context_telemetry import (
+    from agent.context.context_telemetry import (
         configured_context_telemetry,
         print_context_usage,
     )
@@ -520,7 +520,7 @@ def doctor_interactive() -> int:
         console.print(f"  {key}: {value}")
     try:
         answer = console.input("Is this information correct? \\[y/N]: ").strip().lower()
-    except (EOFError, KeyboardInterrupt):
+    except EOFError, KeyboardInterrupt:
         answer = ""
     if answer not in {"y", "yes"}:
         console.print(

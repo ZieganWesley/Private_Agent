@@ -224,37 +224,15 @@ def runtime_info_panel(
     stacks into one grid below 105 columns so narrow windows stay readable.
     """
     footer_text = command_footer if command_footer is not None else COMMAND_FOOTER
-    caps_text = (
-        ", ".join(f"{key}={value}" for key, value in (capabilities or {}).items())
-        or "—"
-    )
-    caps = Text(f"{skills} · ")
-    caps.append(caps_text, style=resolve_style("muted"))
 
-    left_rows: list[tuple[str, Any]] = [
+    rows: list[tuple[str, Any]] = [
         ("Model", Text(str(model), style="bold")),
         ("Provider", Text(str(provider), style=resolve_style("accent"))),
-        ("Permission", Text(str(permission), style=resolve_style("border.warning"))),
+        ("RAG Dir", Text(str(rag), style=resolve_style("muted"))),
         ("Isolation", Text(str(isolation), style=resolve_style("border.success"))),
     ]
-    right_rows: list[tuple[str, Any]] = [
-        ("Workspace", Text(str(workspace), style=resolve_style("muted"))),
-        ("RAG Dir", Text(str(rag), style=resolve_style("muted"))),
-        ("Local RAG", _rag_status(rag, rag_active, rag_detail, rag_enabled)),
-        ("Skills / Caps", caps),
-    ]
 
-    if width is None or width >= 105:
-        body: Any = Columns(
-            [
-                _build_kv_grid(left_rows, key_width=12),
-                _build_kv_grid(right_rows, key_width=_RUNTIME_KEY_WIDTH),
-            ],
-            padding=(0, 2),
-            expand=True,
-        )
-    else:
-        body = _build_kv_grid((*left_rows, *right_rows), key_width=_RUNTIME_KEY_WIDTH)
+    body = _build_kv_grid(tuple(rows), key_width=_RUNTIME_KEY_WIDTH)
 
     return Panel(
         body,

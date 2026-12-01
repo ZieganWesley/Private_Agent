@@ -12,11 +12,12 @@ from typing import Any
 
 from config import CONTEXT_ENGINE_ENABLED, CONTEXT_ENGINE_PROFILE
 
-from .compaction import (
+from ..compaction import (
     messages_tokens,
     needs_history_compaction,
     trim_history_for_budget,
 )
+from ..prompts import token_count, trim_history_messages
 from .context_manager import ContextBudget, ContextSource
 from .context_profiles import (
     apply_profile_to_budget,
@@ -26,7 +27,6 @@ from .context_profiles import (
 )
 from .context_sources import ADAPTERS, adapt_source
 from .context_telemetry import build_context_telemetry
-from .prompts import token_count, trim_history_messages
 
 
 @dataclass(frozen=True)

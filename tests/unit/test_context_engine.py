@@ -1,6 +1,6 @@
 """Unit tests for the context engine coordination layer."""
 
-from agent import context_engine as ce
+from agent.context import context_engine as ce
 
 
 def test_from_config_defaults_disabled():

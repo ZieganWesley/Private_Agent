@@ -3,7 +3,7 @@ from io import StringIO
 from langchain_core.messages import AIMessage, HumanMessage
 from rich.console import Console
 
-from agent.session_stats import (
+from agent.session.session_stats import (
     SessionStats,
     build_stats_table,
     format_duration,

@@ -2,11 +2,11 @@
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
-from agent import context_profiles, context_telemetry
-from agent.context_engine import ContextEngine, start_turn_allocation
-from agent.context_manager import ContextBudget, ContextSource
-from agent.context_sources import adapt_source
-from agent.context_turn import build_turn_prompt
+from agent.context import context_profiles, context_telemetry
+from agent.context.context_engine import ContextEngine, start_turn_allocation
+from agent.context.context_manager import ContextBudget, ContextSource
+from agent.context.context_sources import adapt_source
+from agent.context.context_turn import build_turn_prompt
 from agent.prompts import (
     build_bounded_user_input,
     token_count,

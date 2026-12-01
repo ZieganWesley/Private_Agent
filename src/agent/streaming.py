@@ -26,7 +26,7 @@ from utils.run_logging import RUN_LOGGER, log_event
 from .console import console, resolve_style
 from .messages import normalize_system_messages
 from .prompts import token_count as _token_count
-from .session_state import SESSION_STATS as _SESSION_STATS
+from .session.session_state import SESSION_STATS as _SESSION_STATS
 from .status import (
     LOADING,
     PROCESSING,
@@ -503,7 +503,7 @@ async def _invoke_with_budget(
                 exc_info=True,
             )
             raise
-        except (ValueError, OSError):
+        except ValueError, OSError:
             log_event(
                 RUN_LOGGER,
                 "model.invoke.failed",
@@ -523,7 +523,7 @@ async def _invoke_with_budget(
         )
         if interrupted:
             return _interrupted_response()
-    except (ValueError, OSError):
+    except ValueError, OSError:
         log_event(
             RUN_LOGGER,
             "model.invoke.failed",

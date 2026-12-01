@@ -12,8 +12,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from ..prompts import _truncate_to_tokens, token_count
 from .context_manager import ContextSource
-from .prompts import _truncate_to_tokens, token_count
 
 # Source priority defaults (higher preserved first).
 SOURCE_PRIORITIES: dict[str, int] = {

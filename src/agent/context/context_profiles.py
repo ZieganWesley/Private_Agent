@@ -200,7 +200,7 @@ def apply_profile_to_budget(
 def load_profile_overrides(config: dict[str, Any] | None) -> dict[str, Any]:
     if not isinstance(config, dict):
         return {}
-    # support agent.context_profiles
+    # support agent.context.context_profiles
     agent = config.get("agent", {}) if isinstance(config.get("agent"), dict) else {}
     cp = (
         agent.get("context_profiles", {})
@@ -214,7 +214,7 @@ def load_profile_overrides(config: dict[str, Any] | None) -> dict[str, Any]:
 
 
 def load_share_overrides(config: dict[str, Any] | None) -> dict[str, float]:
-    """Read per-source share overrides from ``[agent.context_shares]``."""
+    """Read per-source share overrides from ``[agent.context.context_shares]``."""
     if not isinstance(config, dict):
         return {}
     agent = config.get("agent") if isinstance(config.get("agent"), dict) else {}

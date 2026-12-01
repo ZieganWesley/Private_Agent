@@ -1,20 +1,22 @@
 """Configured MCP server validation, isolation, and tool discovery."""
 
 import pathlib
-import shutil
-import tempfile
 import urllib.parse
 
 from ui.console import console
 
-from .network import mcp_http_client_factory, validate_explicit_service_url
 
-_mcp_sandbox_dirs = []
+def _sandbox_dirs():
+    from .. import mcp as _mcp_pkg
+
+    return _mcp_pkg._mcp_sandbox_dirs
 
 
 def _remove_mcp_sandbox_dir(directory: str):
     try:
-        shutil.rmtree(directory)
+        from .. import mcp as _mcp_pkg
+
+        _mcp_pkg.shutil.rmtree(directory)
     except FileNotFoundError:
         pass
     except OSError as exc:
@@ -23,12 +25,13 @@ def _remove_mcp_sandbox_dir(directory: str):
             f"'{directory}': {type(exc).__name__}[/warning]"
         )
         return
-    if directory in _mcp_sandbox_dirs:
-        _mcp_sandbox_dirs.remove(directory)
+    dirs = _sandbox_dirs()
+    if directory in dirs:
+        dirs.remove(directory)
 
 
 def close_mcp_sandbox_dirs():
-    for directory in _mcp_sandbox_dirs:
+    for directory in list(_sandbox_dirs()):
         _remove_mcp_sandbox_dir(directory)
 
 
@@ -106,7 +109,9 @@ async def load_configured_mcp_tools(server_name: str, server_config: dict) -> li
                 )
     if transport in {"sse", "streamable_http"}:
         try:
-            normalized_config["url"] = validate_explicit_service_url(
+            from .. import mcp as _mcp_pkg
+
+            normalized_config["url"] = _mcp_pkg.validate_explicit_service_url(
                 server_config["url"], supported_schemes
             )
         except (OSError, ValueError) as exc:
@@ -122,12 +127,16 @@ async def load_configured_mcp_tools(server_name: str, server_config: dict) -> li
 
     sandbox_dir = None
     if transport in {"sse", "streamable_http"}:
-        normalized_config["httpx_client_factory"] = mcp_http_client_factory
+        from .. import mcp as _mcp_pkg
+
+        normalized_config["httpx_client_factory"] = _mcp_pkg.mcp_http_client_factory
     elif transport == "stdio":
         from code_tasks import _isolated_command
 
-        sandbox_dir = tempfile.mkdtemp(prefix="private-agent-mcp-")
-        _mcp_sandbox_dirs.append(sandbox_dir)
+        from .. import mcp as _mcp_pkg
+
+        sandbox_dir = _mcp_pkg.tempfile.mkdtemp(prefix="private-agent-mcp-")
+        _sandbox_dirs().append(sandbox_dir)
         try:
             command = [
                 server_config["command"],

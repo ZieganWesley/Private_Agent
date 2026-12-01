@@ -1,4 +1,4 @@
-from agent import context_manager
+from agent.context import context_manager
 
 
 def test_allocate_sums_to_total():

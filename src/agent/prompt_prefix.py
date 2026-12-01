@@ -127,6 +127,6 @@ def project_instructions() -> str:
         path = pathlib.Path(SandboxManager.get_root()) / PROJECT_INSTRUCTIONS_FILE
         if path.is_file():
             return path.read_text(encoding="utf-8").strip()
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return ""
     return ""

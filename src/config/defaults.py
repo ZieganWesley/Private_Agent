@@ -51,6 +51,7 @@ DEFAULT_CONFIG = {
         "raw_completions_enabled": False,
         "online_api_key": None,
         "online_permission_override": False,
+        "thinking_override": False,
         "temperature": 0.1,
         "embedding_model": "nomic-embed-text",
         "thinking_enabled_by_default": False,

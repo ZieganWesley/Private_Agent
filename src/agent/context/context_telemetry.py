@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from .prompts import token_count as _token_count
+from ..prompts import token_count as _token_count
 
 
 @dataclass
@@ -243,7 +243,7 @@ def build_runtime_context_report(
         return dict(allocation.telemetry)
     report = None
     try:
-        from .prompts import estimate_context_window
+        from ..prompts import estimate_context_window
 
         report = {
             "profile": "chat",

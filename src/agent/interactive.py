@@ -8,7 +8,6 @@ import shutil
 import sys
 import threading
 from collections.abc import Callable, Mapping
-from itertools import islice
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +19,9 @@ from prompt_toolkit.key_binding import KeyBindings
 from config import MAX_READ_FILE_BYTES
 from sandbox import SandboxManager
 from ui.prompt import prompt_text
+
+_DISABLED_COMMANDS: set[str] = set()
+
 
 SLASH_COMMANDS = {
     "/help": "Show available commands and file-context syntax.",
@@ -196,7 +198,18 @@ def help_renderable(grouped: bool = True):
         _help_descriptions(),
         footer=_help_footer(),
         flat=not grouped,
+        disabled=_DISABLED_COMMANDS,
     )
+
+
+def _help_command_line(command: str, description: str) -> str:
+    """Render one help command entry, striking disabled thinking commands."""
+    if command in _DISABLED_COMMANDS:
+        return (
+            f"  [strike]{command}[/strike] — "
+            f"{description} (disabled: the API endpoint does not support this)"
+        )
+    return f"  [info]{command}[/info] — {description}"
 
 
 def format_help(grouped: bool = True) -> str:
@@ -205,7 +218,7 @@ def format_help(grouped: bool = True) -> str:
     if not grouped:
         for command in list(SLASH_COMMANDS) + list(SESSION_COMMANDS):
             description = SLASH_COMMANDS.get(command) or SESSION_COMMANDS.get(command)
-            lines.append(f"  [info]{command}[/info] — {description}")
+            lines.append(_help_command_line(command, description))
         lines.extend(_help_footer(include_notes=False))
         return "\n".join(lines)
     printed = set()
@@ -216,7 +229,7 @@ def format_help(grouped: bool = True) -> str:
             if description is None or command in printed:
                 continue
             printed.add(command)
-            group_lines.append(f"  [info]{command}[/info] — {description}")
+            group_lines.append(_help_command_line(command, description))
         if group_lines:
             lines.append(f"[bold]{group_name}[/bold]")
             lines.extend(group_lines)
@@ -230,7 +243,7 @@ def format_help(grouped: bool = True) -> str:
         lines.append("[bold]Other[/bold]")
         for command in leftover:
             description = SLASH_COMMANDS.get(command) or SESSION_COMMANDS.get(command)
-            lines.append(f"  [info]{command}[/info] — {description}")
+            lines.append(_help_command_line(command, description))
     lines.extend(_help_footer())
     return "\n".join(lines)
 
@@ -242,7 +255,7 @@ def help_page_lines(default: int = _HELP_PAGE_LINES) -> int:
     """Return how many help lines fit on the current terminal."""
     try:
         rows = shutil.get_terminal_size((80, 24)).lines
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return default
     # Leave a row for the "more?" prompt and a row for breathing room.
     return max(5, rows - 2)
@@ -296,7 +309,7 @@ def wait_for_next_help_page(index: int, total: int) -> bool:
     """Prompt before the next help page; Enter continues, ``q`` stops."""
     try:
         answer = input(f"[{index}/{total}] Enter for more, q to stop: ")
-    except (EOFError, KeyboardInterrupt, OSError):
+    except EOFError, KeyboardInterrupt, OSError:
         print()
         return False
     return answer.strip().lower() not in {"q", "quit"}
@@ -314,7 +327,7 @@ def load_custom_slash_commands(workspace_root=None) -> dict[str, str]:
         for path in sorted(root.glob("*.md")):
             try:
                 content = path.read_text(encoding="utf-8").strip()
-            except (OSError, UnicodeError):
+            except OSError, UnicodeError:
                 continue
             commands[f"/{path.stem}"] = content
     return commands
@@ -330,126 +343,29 @@ class AgentCompleter(Completer):
         self.skills = skills or {}
 
     def get_completions(self, document, complete_event):
-        text = document.text_before_cursor
-        current_word = text.rsplit(None, 1)[-1] if text.strip() else ""
-        command_prefix = text.lstrip()
-        if command_prefix.startswith("/add "):
-            folder_prefix = command_prefix[len("/add ") :]
-            yield from self._file_completions(
-                folder_prefix,
-                marker="",
-                directories_only=True,
-            )
-            return
-        if command_prefix.startswith("/skills "):
-            skill_text = command_prefix[len("/skills ") :].strip()
-            skill_prefix = skill_text.rsplit(None, 1)[-1] if skill_text else ""
-            for key, skill in self.skills.items():
-                if key.casefold().startswith(skill_prefix.casefold()):
-                    insertion = key[len(skill_prefix) :]
-                    yield Completion(
-                        insertion,
-                        display=f"/skills {key}",
-                        display_meta=skill.name,
-                    )
-            return
-        if command_prefix.startswith(("/thinking ", "/think ")):
-            command = "/think" if command_prefix.startswith("/think ") else "/thinking"
-            arg_prefix = command_prefix[len(command) + 1 :]
-            for value in ("on", "off"):
-                if value.startswith(arg_prefix):
-                    yield Completion(
-                        value[len(arg_prefix) :],
-                        display=f"{command} {value}",
-                        display_meta="Model thinking state",
-                    )
-            return
-        if command_prefix.startswith("/effort "):
-            arg_prefix = command_prefix[len("/effort ") :]
-            for value in ("low", "medium", "high"):
-                if value.startswith(arg_prefix):
-                    yield Completion(
-                        value[len(arg_prefix) :],
-                        display=f"/effort {value}",
-                        display_meta="Thinking effort",
-                    )
-            return
-        if (
-            command_prefix.startswith("/")
-            and not text[: len(text) - len(command_prefix)].strip()
-        ):
-            for command, description in SLASH_COMMANDS.items():
-                if command.startswith(command_prefix):
-                    yield Completion(
-                        command[len(command_prefix) :],
-                        display=command,
-                        display_meta=description,
-                    )
-            return
-        if (
-            current_word
-            and not current_word.startswith("@")
-            and not text[: len(text) - len(current_word)].strip()
-        ):
-            for command, description in SESSION_COMMANDS.items():
-                if command.startswith(current_word):
-                    yield Completion(
-                        command[len(current_word) :],
-                        display=command,
-                        display_meta=description,
-                    )
-            return
-        if current_word.startswith("@"):
-            yield from self._file_completions(current_word)
-
-    def _file_completions(
-        self,
-        current_word: str,
-        *,
-        marker: str = "@",
-        directories_only: bool = False,
-    ):
-        typed_path = current_word[len(marker) :] if marker else current_word
-        typed_path = typed_path.replace("\\ ", " ")
-        path = Path(typed_path) if typed_path else Path()
-        if typed_path.endswith("/"):
-            parent_fragment = path
-            name_prefix = ""
-        else:
-            parent_fragment = path.parent if path.name else path
-            name_prefix = path.name
-        try:
-            parent = (self.workspace_root / parent_fragment).resolve()
-            if not parent.is_relative_to(self.workspace_root) or not parent.is_dir():
-                return
-            entries = sorted(
-                islice(parent.iterdir(), _MAX_COMPLETIONS),
-                key=lambda item: item.name.lower(),
-            )
-        except OSError:
-            return
-
-        count = 0
-        for entry in entries:
-            if not entry.name.startswith(name_prefix):
-                continue
-            resolved = entry.resolve()
-            if not resolved.is_relative_to(self.workspace_root):
-                continue
-            is_directory = entry.is_dir()
-            if directories_only and not is_directory:
-                continue
-            suffix = "/" if is_directory else ""
-            completed_path = str(parent_fragment / entry.name) + suffix
-            insertion = marker + completed_path
+        for suggestion in self.catalog.suggestions(document.text_before_cursor):
             yield Completion(
-                insertion[len(current_word) :],
-                display=insertion,
-                display_meta="directory" if is_directory else "workspace file",
+                suggestion.insertion,
+                display=suggestion.display,
+                display_meta=suggestion.meta,
             )
-            count += 1
-            if count >= _MAX_COMPLETIONS:
-                break
+
+    @property
+    def catalog(self):
+        """Return the completion catalogue shared with the chat input pane."""
+        catalog = getattr(self, "_catalog", None)
+        if catalog is None:
+            from ui.completion import CommandCompleter
+
+            catalog = CommandCompleter(
+                self.workspace_root,
+                commands=SLASH_COMMANDS,
+                session_commands=SESSION_COMMANDS,
+                skills=self.skills,
+                limit=_MAX_COMPLETIONS,
+            )
+            self._catalog = catalog
+        return catalog
 
 
 def build_prompt_key_bindings() -> KeyBindings:
@@ -795,18 +711,36 @@ def arrow_select(
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         return None
     try:
-        from ui.console import console
-        from ui.menu import select_menu
-
-        return select_menu(
-            title.rstrip(":"),
-            choices,
-            console=console,
-            default=default,
-            allow_cancel=True,
-        )
+        from prompt_toolkit.application import Application
+        from prompt_toolkit.key_binding import KeyBindings as KB
+        from prompt_toolkit.layout import Layout
+        from prompt_toolkit.layout.containers import HSplit, Window
+        from prompt_toolkit.layout.controls import FormattedTextControl
+        from prompt_toolkit.widgets import RadioList
     except Exception:  # noqa: BLE001 - optional UI
         return None
+
+    radio = RadioList(choices)
+    if default is not None:
+        for _i, (value, _label) in enumerate(choices):
+            if value == default:
+                radio.current_value = value
+                break
+
+    kb = KB()
+
+    @kb.add("enter")
+    def _accept(event) -> None:  # type: ignore[no-untyped-def]
+        event.app.exit(result=radio.current_value)
+
+    @kb.add("escape")
+    @kb.add("c-c")
+    def _cancel(event) -> None:  # type: ignore[no-untyped-def]
+        event.app.exit(result=None)
+
+    body = HSplit([Window(FormattedTextControl(title), height=1), radio])
+    app = Application(layout=Layout(body), key_bindings=kb, full_screen=False)
+    return _run_arrow_app(app)
 
 
 def _run_arrow_app(app: Any) -> str | None:
@@ -823,7 +757,7 @@ def _run_arrow_app(app: Any) -> str | None:
     def _runner() -> None:
         try:
             outcome["value"] = app.run()
-        except (KeyboardInterrupt, EOFError):
+        except KeyboardInterrupt, EOFError:
             outcome["value"] = None
         except Exception:  # noqa: BLE001 - fall back to typed prompt on any UI failure
             outcome["value"] = None

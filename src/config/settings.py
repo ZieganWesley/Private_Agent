@@ -68,7 +68,7 @@ def positive_int(config: Mapping[str, Any], key: str, default: int) -> int:
     try:
         value = int(config.get(key, default))
         return value if value > 0 else default
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return default
 
 
@@ -76,7 +76,7 @@ def positive_float(config: Mapping[str, Any], key: str, default: float) -> float
     try:
         value = float(config.get(key, default))
         return value if value > 0 else default
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return default
 
 
@@ -86,7 +86,7 @@ def configured_int(
     try:
         value = int(config_section(config, section).get(key, default))
         return value if value > 0 else default
-    except (AttributeError, TypeError, ValueError):
+    except AttributeError, TypeError, ValueError:
         return default
 
 
@@ -96,7 +96,7 @@ def configured_nonnegative_int(
     try:
         value = int(config_section(config, section).get(key, default))
         return value if value >= 0 else default
-    except (AttributeError, TypeError, ValueError):
+    except AttributeError, TypeError, ValueError:
         return default
 
 
@@ -132,7 +132,7 @@ def configured_float(
     try:
         value = float(config_section(config, section).get(key, default))
         return value if value > 0 else default
-    except (AttributeError, TypeError, ValueError):
+    except AttributeError, TypeError, ValueError:
         return default
 
 
@@ -239,6 +239,12 @@ def resolve_config_values(
         "models",
         "online_permission_override",
         default_for("models", "online_permission_override"),
+    )
+    THINKING_OVERRIDE = configured_bool(
+        config,
+        "models",
+        "thinking_override",
+        default_for("models", "thinking_override"),
     )
     EMBEDDING_MODEL = configured_str(
         config, "models", "embedding_model", default_for("models", "embedding_model")
@@ -1144,7 +1150,7 @@ def resolve_config_values(
         CONTEXT_COMPACTION_THRESHOLD = float(
             config_section(config, "agent").get("context_compaction_threshold", 0.8)
         )
-    except (AttributeError, TypeError, ValueError):
+    except AttributeError, TypeError, ValueError:
         CONTEXT_COMPACTION_THRESHOLD = 0.8
     if not 0 <= CONTEXT_COMPACTION_THRESHOLD <= 1:
         CONTEXT_COMPACTION_THRESHOLD = 0.8
@@ -1186,7 +1192,7 @@ def resolve_config_values(
         default_for("agent", "context_output_reserve_ratio"),
     )
 
-    # KV cache settings may live under agent, agent.context_cache, or a
+    # KV cache settings may live under agent, agent.context.context_cache, or a
     # top-level context_cache section.
     def _kv_raw(key, default):
         agent_section = config_section(config, "agent")
@@ -1317,6 +1323,7 @@ class Settings:
     rag_docs_default: str
     model_temperature: float
     online_permission_override: bool
+    thinking_override: bool
     embedding_model: str
     embedding_provider: str
     embedding_base_url: str
