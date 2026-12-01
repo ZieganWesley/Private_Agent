@@ -46,6 +46,24 @@ from .transcript_model import TranscriptModel
 
 _ACTIVE_SCREEN: ChatScreenUI | None = None
 
+# Written once the in-pane reader holds stdin in cbreak mode: ``pa-app-ready``
+# for the between-turns prompt and ``pa-live`` while a turn is running and the
+# pane accepts steering input.  The old prompt_toolkit Application announced
+# readiness from its after_render hook; the raw reader announces it itself so a
+# PTY driver never races the canonical-to-cbreak switch.
+INPUT_READY_MARKER = "\x1b]1337;pa-app-ready\x07"
+LIVE_INPUT_MARKER = "\x1b]1337;pa-live\x07"
+
+
+def _announce_input_ready(*, live: bool) -> None:
+    """Tell a PTY driver that the pane's reader now accepts keystrokes."""
+    if not _is_real_tty():
+        return
+    marker = LIVE_INPUT_MARKER if live else INPUT_READY_MARKER
+    with contextlib.suppress(Exception):  # noqa: BLE001 - marker is best effort
+        (sys.__stdout__ or sys.stdout).write(marker)
+        (sys.__stdout__ or sys.stdout).flush()
+
 
 def _is_real_tty() -> bool:
     """Check underlying stdio TTY status even while Rich Live wraps sys.stdout."""
@@ -53,7 +71,7 @@ def _is_real_tty() -> bool:
         in_stream = sys.__stdin__ if sys.__stdin__ is not None else sys.stdin
         out_stream = sys.__stdout__ if sys.__stdout__ is not None else sys.stdout
         return bool(in_stream.isatty() and out_stream.isatty())
-    except (AttributeError, ValueError):
+    except AttributeError, ValueError:
         return False
 
 
@@ -771,7 +789,10 @@ class ChatScreenUI:
             return
         self._last_size = size
         if self._live is not None:
-            self._live.update(self.render())
+            # A shrink leaves the bottom rows of the taller frame behind the
+            # shorter one; blank the screen first so no fragment survives.
+            self.console.clear()
+            self._paint_now()
         else:
             self.console.clear()
             self.console.print(self.render())
@@ -802,6 +823,18 @@ class ChatScreenUI:
         with self._render_lock:
             if self._live is not None:
                 self._live.update(self.render())
+
+    def _paint_now(self) -> None:
+        """Paint the current frame synchronously instead of waiting for a tick.
+
+        ``Live.update`` only stores the renderable; with an auto-refresh thread
+        the frame reaches the terminal up to a tick later.  A reader that is
+        about to take stdin has to know the frame it will type into is already
+        on screen, so the ready marker is emitted only after this paint.
+        """
+        with self._render_lock:
+            if self._live is not None:
+                self._live.update(self.render(), refresh=True)
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -968,6 +1001,10 @@ class ChatScreenUI:
             "[1;2A": 1,
             "[1;2B": -1,
         }
+        # Paint before announcing: a PTY driver that reacts to the marker must
+        # never snapshot or type into a frame that is still being drawn.
+        self._paint_now()
+        _announce_input_ready(live=live)
         while True:
             if should_stop is not None and should_stop():
                 return None
