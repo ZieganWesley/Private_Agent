@@ -469,7 +469,7 @@ def run_doctor() -> int:
             subtitle=f"Configuration file: {_config_path()}",
         )
     )
-    from agent.context_telemetry import (
+    from agent.context.context_telemetry import (
         configured_context_telemetry,
         print_context_usage,
     )

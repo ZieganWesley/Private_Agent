@@ -682,7 +682,7 @@ async def _run_memory_maintenance(
                     console.print("[warning]RAG reindex cancelled.[/warning]")
                     continue
                 try:
-                    from .rag_routes import (
+                    from rag.rag_routes import (
                         remembered_embedding_route,
                         remembered_rerank_route,
                     )

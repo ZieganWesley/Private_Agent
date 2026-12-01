@@ -4,15 +4,15 @@ from __future__ import annotations
 
 from utils.run_logging import RUN_LOGGER, log_event
 
-from .model_selection import (
+from ..model_selection import (
     _discover_available_local_runtimes,
     _make_local_openai_compatible_chat_model,
     _make_selected_local_chat_model,
     inspect_openai_compatible_model_capabilities,
 )
+from ..streaming import _invoke_with_status
+from .core import online_request_failure as _online_request_failure
 from .provider_resume import persist_provider_choice, provider_loss_guidance
-from .providers import online_request_failure as _online_request_failure
-from .streaming import _invoke_with_status
 
 _TOOL_UNSUPPORTED_MARKERS = (
     "does not support tools",

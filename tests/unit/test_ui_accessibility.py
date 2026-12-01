@@ -163,7 +163,7 @@ def test_mode_b_prints_the_ribbon_as_the_turn_closing_line(monkeypatch):
 
 
 def test_context_state_line_is_silent_while_a_footer_shows_the_ribbon(monkeypatch):
-    from agent import session_summary
+    from agent.session import session_summary
 
     monkeypatch.setenv("NO_COLOR", "1")
     console = Console(record=True, width=120)
@@ -181,7 +181,7 @@ def test_context_state_line_is_silent_while_a_footer_shows_the_ribbon(monkeypatc
 
 
 def test_context_state_line_prints_when_no_footer_presents_the_ribbon(monkeypatch):
-    from agent import session_summary
+    from agent.session import session_summary
     from ui.status_bar import unregister_active_footer
 
     console = Console(record=True, width=120)

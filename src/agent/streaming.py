@@ -26,7 +26,7 @@ from utils.run_logging import RUN_LOGGER, log_event
 from .console import console, resolve_style
 from .messages import normalize_system_messages
 from .prompts import token_count as _token_count
-from .session_state import SESSION_STATS as _SESSION_STATS
+from .session.session_state import SESSION_STATS as _SESSION_STATS
 from .status import (
     LOADING,
     PROCESSING,

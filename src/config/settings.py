@@ -240,6 +240,12 @@ def resolve_config_values(
         "online_permission_override",
         default_for("models", "online_permission_override"),
     )
+    THINKING_OVERRIDE = configured_bool(
+        config,
+        "models",
+        "thinking_override",
+        default_for("models", "thinking_override"),
+    )
     EMBEDDING_MODEL = configured_str(
         config, "models", "embedding_model", default_for("models", "embedding_model")
     )
@@ -1186,7 +1192,7 @@ def resolve_config_values(
         default_for("agent", "context_output_reserve_ratio"),
     )
 
-    # KV cache settings may live under agent, agent.context_cache, or a
+    # KV cache settings may live under agent, agent.context.context_cache, or a
     # top-level context_cache section.
     def _kv_raw(key, default):
         agent_section = config_section(config, "agent")
@@ -1317,6 +1323,7 @@ class Settings:
     rag_docs_default: str
     model_temperature: float
     online_permission_override: bool
+    thinking_override: bool
     embedding_model: str
     embedding_provider: str
     embedding_base_url: str

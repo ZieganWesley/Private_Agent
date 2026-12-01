@@ -338,6 +338,7 @@ SKILLS_FOLDER_DEFAULT = SETTINGS.skills_folder_default
 RAG_DOCS_DEFAULT = SETTINGS.rag_docs_default
 MODEL_TEMPERATURE = SETTINGS.model_temperature
 ONLINE_PERMISSION_OVERRIDE = SETTINGS.online_permission_override
+THINKING_OVERRIDE = SETTINGS.thinking_override
 EMBEDDING_MODEL = SETTINGS.embedding_model
 EMBEDDING_PROVIDER = SETTINGS.embedding_provider
 PROVIDER_API_MODE = SETTINGS.provider_api_mode

@@ -399,7 +399,12 @@ class ChatScreenUI:
         self.scroll_offset = 0
         self._last_assistant_text = ""
         self._last_assistant_renderable = None
-        selected = banner if banner is not None else self._build_default_banner()
+        if banner is not None:
+            selected = banner
+        elif self._banner is not None:
+            selected = self._banner
+        else:
+            selected = self._build_default_banner()
         self._banner = selected
         self.transcript.clear_with_banner(selected)
         self._last_max_offset = max(0, len(self.history) - 1)
@@ -629,7 +634,14 @@ class ChatScreenUI:
                 "❯ " if index == self._suggestion_index else "  ",
                 style=resolve_style("input.prompt"),
             )
-            line.append(suggestion.display, style=resolve_style("value"))
+            line.append(
+                suggestion.display,
+                style=(
+                    "strike dim"
+                    if getattr(suggestion, "disabled", False)
+                    else resolve_style("value")
+                ),
+            )
             if suggestion.meta:
                 line.append(f"  {suggestion.meta}", style=resolve_style("muted"))
             lines.append(line)
@@ -946,17 +958,35 @@ class ChatScreenUI:
         return True
 
     def _accept_suggestion(self) -> bool:
-        """Apply the selected completion to the buffer."""
+        """Apply the selected completion to the buffer.
+
+        Every Tab press resolves to a deterministic outcome: an auto-fill of
+        the command/token (or its first argument for toggle-type commands) or
+        a state toggle.  Repeated Tab cycles through the available suggestions
+        instead of re-echoing the current line, so a press is never a no-op.
+        """
         if not self._suggestions:
             return False
-        suggestion = self._suggestions[self._suggestion_index]
-        self.input_buffer = (
-            self.input_buffer[: suggestion.start]
-            + suggestion.replacement
-            + self.input_buffer[suggestion.end :]
-        )
+        count = len(self._suggestions)
+        for offset in range(count):
+            index = (self._suggestion_index + offset) % count
+            suggestion = self._suggestions[index]
+            if getattr(suggestion, "disabled", False):
+                continue
+            new_buffer = (
+                self.input_buffer[: suggestion.start]
+                + suggestion.replacement
+                + self.input_buffer[suggestion.end :]
+            )
+            if new_buffer != self.input_buffer:
+                self.input_buffer = new_buffer
+                self._suggestion_index = index
+                self._dismiss_suggestions()
+                self._refresh_suggestions()
+                self.refresh()
+                return True
+        # Every suggestion re-echoes the current line: keep the text and dismiss.
         self._dismiss_suggestions()
-        self._refresh_suggestions()
         self.refresh()
         return True
 

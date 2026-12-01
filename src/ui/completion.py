@@ -28,6 +28,9 @@ _AT_FRAGMENT = re.compile(r"(?<!\S)@(?P<path>\"[^\"]*\"?|'[^']*'?|[^\s]*)$")
 _THINKING_ARGUMENTS = ("on", "off")
 _EFFORT_ARGUMENTS = ("low", "medium", "high")
 _THINKING_COMMANDS = ("/thinking", "/think")
+# Disabled commands that stay visible (struck through) in the input pane so
+# users can see the capability exists but is unsupported by the endpoint.
+_DISABLED_VISIBLE_COMMANDS = frozenset(("/thinking", "/think", "/effort"))
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,6 +43,7 @@ class Suggestion:
     replacement: str
     insertion: str = ""
     meta: str = ""
+    disabled: bool = False
 
 
 def _suggestion(
@@ -50,6 +54,7 @@ def _suggestion(
     end: int,
     replacement: str,
     meta: str = "",
+    disabled: bool = False,
 ) -> Suggestion:
     """Build a suggestion whose insertion is the part not typed yet."""
     typed = text[start:end]
@@ -63,6 +68,7 @@ def _suggestion(
         replacement=replacement,
         insertion=insertion,
         meta=meta,
+        disabled=disabled,
     )
 
 
@@ -138,6 +144,7 @@ class CommandCompleter:
         custom_commands: Mapping[str, str] | None = None,
         skills: Mapping[str, Any] | None = None,
         limit: int = MAX_SUGGESTIONS,
+        disabled_commands: frozenset[str] | set[str] | None = None,
     ) -> None:
         self.workspace_root = Path(workspace_root).resolve()
         self.commands = dict(commands or {})
@@ -145,6 +152,7 @@ class CommandCompleter:
         self.custom_commands = dict(custom_commands or {})
         self.skills = dict(skills or {})
         self.limit = max(1, int(limit))
+        self.disabled_commands = frozenset(disabled_commands or ())
 
     def suggestions(self, text: str) -> tuple[Suggestion, ...]:
         """Return every completion that applies to the line, best first."""
@@ -165,6 +173,15 @@ class CommandCompleter:
             if text.startswith(f"{command} "):
                 return self._argument_suggestions(text, command)
         if text.startswith("/") and " " not in text:
+            # A command that takes arguments, typed in full without a trailing
+            # argument, completes to its first argument instead of re-echoing the
+            # command (which would be a Tab no-op).  Commands without arguments
+            # keep the existing auto-fill behaviour.
+            if text in {"/skills", *_THINKING_COMMANDS, "/effort"}:
+                suggestions = self._first_argument_suggestions(text)
+                if suggestions:
+                    return suggestions
+                return self._slash_command_suggestions(text)
             return self._slash_command_suggestions(text)
         word = text.strip()
         if word and " " not in word and not word.startswith(("@", "/")):
@@ -189,9 +206,13 @@ class CommandCompleter:
                 end=len(text),
                 replacement=name,
                 meta=description,
+                disabled=name in self.disabled_commands,
             )
             for name, description in self.commands.items()
             if name.startswith(text)
+            and (
+                name not in self.disabled_commands or name in _DISABLED_VISIBLE_COMMANDS
+            )
         ]
         suggestions.extend(
             _suggestion(
@@ -223,6 +244,35 @@ class CommandCompleter:
             if name.startswith(word)
         )[: self.limit]
 
+    def _argument_values(self, command: str) -> tuple[tuple[str, ...], str]:
+        """The argument choices and hint label for one argument command."""
+        if command == "/skills":
+            return tuple(str(key) for key in self.skills), "skill"
+        thinking = command in _THINKING_COMMANDS
+        return (
+            (_THINKING_ARGUMENTS, "thinking")
+            if thinking
+            else (_EFFORT_ARGUMENTS, "effort")
+        )
+
+    def _first_argument_suggestions(self, command: str) -> tuple[Suggestion, ...]:
+        """Complete an argument command typed in full to its first argument."""
+        if command in self.disabled_commands:
+            return ()
+        values, meta = self._argument_values(command)
+        return tuple(
+            _suggestion(
+                command,
+                display=f"{command} {value}",
+                start=0,
+                end=len(command),
+                replacement=f"{command} {value}",
+                meta=meta,
+                disabled=command in self.disabled_commands,
+            )
+            for value in values
+        )[: self.limit]
+
     def _argument_suggestions(self, text: str, command: str) -> tuple[Suggestion, ...]:
         start = len(command) + 1
         prefix = text[start:]
@@ -240,9 +290,18 @@ class CommandCompleter:
                 if str(key).casefold().startswith(prefix.casefold())
             ]
             return tuple(suggestions[: self.limit])
+        if command in self.disabled_commands:
+            return ()
         thinking = command in _THINKING_COMMANDS
         values = _THINKING_ARGUMENTS if thinking else _EFFORT_ARGUMENTS
         meta = "thinking" if thinking else "effort"
+        # Toggle-type commands: when the argument is already complete, offer
+        # every state so a repeated Tab press flips to another state instead
+        # of re-echoing the current line.
+        if (thinking or command == "/effort") and prefix in values:
+            matching = list(values)
+        else:
+            matching = [value for value in values if value.startswith(prefix)]
         return tuple(
             _suggestion(
                 text,
@@ -251,9 +310,9 @@ class CommandCompleter:
                 end=len(text),
                 replacement=value,
                 meta=meta,
+                disabled=command in self.disabled_commands,
             )
-            for value in values
-            if value.startswith(prefix)
+            for value in matching
         )[: self.limit]
 
 

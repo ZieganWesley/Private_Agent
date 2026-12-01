@@ -141,7 +141,7 @@ def test_requested_flags_read_the_environment(monkeypatch):
 
 
 def test_provider_loss_guidance_lists_reachable_alternatives():
-    from agent.provider_resume import provider_loss_guidance
+    from agent.providers.provider_resume import provider_loss_guidance
 
     runtimes = [
         SimpleNamespace(name="Ollama", models=("qwen3:8b",)),
@@ -159,7 +159,7 @@ def test_provider_loss_guidance_lists_reachable_alternatives():
 
 
 def test_provider_loss_guidance_handles_no_alternatives():
-    from agent.provider_resume import provider_loss_guidance
+    from agent.providers.provider_resume import provider_loss_guidance
 
     message = provider_loss_guidance(
         runtime_name="Ollama", session_id="s-1", discover=lambda: []
@@ -170,7 +170,7 @@ def test_provider_loss_guidance_handles_no_alternatives():
 
 
 def test_provider_loss_guidance_survives_a_failing_discovery():
-    from agent.provider_resume import provider_loss_guidance
+    from agent.providers.provider_resume import provider_loss_guidance
 
     def exploding():
         raise OSError("probe failed")

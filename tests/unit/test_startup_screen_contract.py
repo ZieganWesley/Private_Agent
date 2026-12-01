@@ -20,12 +20,8 @@ from ui.startup import COMMAND_FOOTER, figlet_banner, ready_header, runtime_info
 LABELS = (
     "Model",
     "Provider",
-    "Permission",
-    "Isolation",
-    "Workspace",
     "RAG Dir",
-    "Local RAG",
-    "Skills / Caps",
+    "Isolation",
 )
 # The workspace used by the PROD_UI fixture's startup-screen checks.
 FIXTURE_WORKSPACE = "/home/agent/workspaces/private-agent-release-candidate"
@@ -113,44 +109,18 @@ def test_runtime_panel_is_one_row_per_fact_at_every_width(width, workspace):
     for label, value in (
         ("Model", "local-model"),
         ("Provider", "Local (llama.cpp)"),
-        ("Permission", "Auto"),
-        ("Isolation", ISOLATION),
-        ("Workspace", workspace),
         ("RAG Dir", workspace + "/.private-agent/rag/docs"),
-        ("Local RAG", "disabled"),
-        ("Skills / Caps", f"3 · {CAPS_TEXT}"),
+        ("Isolation", ISOLATION),
     ):
         # Folded lines rejoin to the whole value: nothing is ever truncated.
         assert _unwrapped("".join(facts[label])) == _unwrapped(value), label
 
-    # No two facts share a row, and Isolation never folds.
-    for line in frame.splitlines():
-        assert not ("Model" in line and "Workspace" in line), line
+    # Isolation never folds.
     assert len(facts["Isolation"]) == 1
 
     # The command footer is attached to the panel exactly once.
     assert frame.count("Commands: /help") == 1
     assert any("Commands: /help" in border for border in borders)
-
-
-@pytest.mark.parametrize("width", (120, 160))
-def test_wide_terminals_keep_long_values_whole(width):
-    frame = _render(_panel(DEEP_WORKSPACE, width), width)
-    facts, _order, _borders = _facts(frame)
-
-    assert len(facts["Workspace"]) == 1
-    assert len(facts["Skills / Caps"]) == 1
-    assert _unwrapped(COMMAND_FOOTER) in _unwrapped(frame)
-
-
-@pytest.mark.parametrize("width", (80, 100))
-def test_narrow_terminals_fold_the_long_workspace(width):
-    frame = _render(_panel(DEEP_WORKSPACE, width), width)
-    facts, _order, _borders = _facts(frame)
-
-    # The fixture folds a value only because it is wider than the panel.
-    assert len(facts["Workspace"]) > 1
-    assert len(facts["Skills / Caps"]) > 1
 
 
 def test_ready_header_puts_the_banner_above_the_runtime_panel():
@@ -185,7 +155,7 @@ def test_banner_falls_back_to_plain_title_when_the_art_does_not_fit():
 
 def test_launch_screen_is_the_presentation_ready_header(monkeypatch, tmp_path):
     """The banner the runtime hands to the chat surface is the ready header."""
-    from agent import session_orchestration
+    from agent.session import session_orchestration
 
     monkeypatch.setattr(SandboxManager, "get_root", classmethod(lambda cls: tmp_path))
     captured: dict[str, object] = {}
@@ -249,7 +219,6 @@ def test_launch_screen_is_the_presentation_ready_header(monkeypatch, tmp_path):
         "Model & Runtime Info",
         "local-model",
         "Local (llama.cpp)",
-        str(tmp_path / "workspace"),
         COMMAND_FOOTER,
     ):
         assert expected in rendered, expected

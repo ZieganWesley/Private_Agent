@@ -49,7 +49,7 @@ def choose_route(
     ]
     chosen = None
     try:
-        from .interactive import arrow_select
+        from agent.interactive import arrow_select
 
         chosen = arrow_select(title, choices, default=str(default))
     except Exception:  # noqa: BLE001 - fall back to the numbered prompt
@@ -105,25 +105,102 @@ def resolve_rag_routes(
     console: Any,
     interactive: bool,
     embedding_enabled: bool = True,
+    input_fn: Any = None,
+    rag_requested: bool = True,
 ) -> tuple[ModelRoute | None, ModelRoute | None]:
-    """Select both RAG routes, disabling a capability nobody serves."""
-    embedding = None
-    if embedding_enabled:
-        embedding = choose_embedding_route(
-            embedding_routes(runtimes, registry),
-            console=console,
-            interactive=interactive,
-        )
+    """Select both RAG routes, disabling the ones nobody serves.
+
+    RAG is only active when BOTH an embedding model and a reranker are
+    available from the endpoint used for this session.  Embedding and
+    reranker models are never forced at the application level: when an
+    endpoint does not serve one of them the user is asked (interactively)
+    whether to fall back to an on-device (local) model instead.  A missing
+    model disables semantic search gracefully rather than failing.
+    """
+    ask = input_fn if input_fn is not None else getattr(console, "input", None)
+
+    embedding_routes_list = embedding_routes(runtimes, registry)
+    rerank_routes_list = rerank_routes(runtimes, registry)
+
+    # On-device fallback confirmation when the session endpoint lacks a model.
+    # The local cosine reranker (``rag.rerank.rerank_with_fallback``) and the
+    # local embedding path are used only when the user confirms, never forced.
+    # Only ask when a local runtime is actually available to serve an on-device
+    # model; otherwise the capability is silently disabled.
+    use_ondevice_embedding = False
+    if not embedding_routes_list and interactive and ask is not None and rag_requested:
+        try:
+            answer = (
+                str(
+                    ask(
+                        "[warning][RAG][/warning] No embedding model from the configured "
+                        "endpoint. Use an on-device/local embedding model instead? [y/N]: "
+                    )
+                )
+                .strip()
+                .lower()
+            )
+        except Exception:  # noqa: BLE001 - prompt failures disable the capability
+            answer = ""
+        use_ondevice_embedding = answer in {"y", "yes"}
+
+    use_ondevice_rerank = False
+    if not rerank_routes_list and interactive and ask is not None and rag_requested:
+        try:
+            answer = (
+                str(
+                    ask(
+                        "[warning][RAG][/warning] No reranking model from the configured "
+                        "endpoint. Use an on-device (local cosine) reranker instead? [y/N]: "
+                    )
+                )
+                .strip()
+                .lower()
+            )
+        except Exception:  # noqa: BLE001 - prompt failures disable the capability
+            answer = ""
+        use_ondevice_rerank = answer in {"y", "yes"}
+
+    # ``choose_*`` always runs so the selection (including "disabled") is
+    # remembered; an empty route list resolves to ``None`` and records "none".
+    embedding = choose_embedding_route(
+        embedding_routes_list if embedding_enabled else (),
+        console=console,
+        interactive=interactive,
+    )
+    rerank = choose_rerank_route(
+        rerank_routes_list,
+        console=console,
+        interactive=interactive,
+    )
+
     if embedding is None:
         console.print(
             "[warning][RAG][/warning] No embedding model is served by a "
             "configured endpoint; semantic search is disabled."
+            + (
+                " (on-device embedding requested but unavailable)"
+                if use_ondevice_embedding
+                else ""
+            )
         )
-    rerank = choose_rerank_route(
-        rerank_routes(runtimes, registry),
-        console=console,
-        interactive=interactive,
-    )
+    if rerank is None:
+        console.print(
+            "[warning][RAG][/warning] No reranking model is served by a "
+            "configured endpoint; reranking falls back to the on-device cosine "
+            "order."
+            if use_ondevice_rerank
+            else "[warning][RAG][/warning] No reranking model is served by a "
+            "configured endpoint; reranking is disabled."
+        )
+
+    # RAG requires BOTH an embedding and a reranker to be active.  The reranker
+    # may be the confirmed on-device cosine fallback.
+    if embedding is None or (rerank is None and not use_ondevice_rerank):
+        console.print(
+            "[warning][RAG][/warning] RAG disabled: both an embedding model and a "
+            "reranking model are required from the session endpoint."
+        )
     return embedding, rerank
 
 

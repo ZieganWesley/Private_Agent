@@ -100,7 +100,7 @@ def permission_badge_table(
         ("Directory type", report.is_dir, "DIR", "NOT DIR"),
         ("Read entries", report.readable, "READ (r)", "NO READ"),
         ("Create/modify files", report.writable, "WRITE (w)", "NO WRITE"),
-        ("Enter/traverse folder", report.executable, "EXEC/TRAVERSE (x)", "NO EXEC"),
+        ("Enter/traverse folder", report.executable, "EXEC (x)", "NO EXEC"),
     )
     for description, ok, yes_text, no_text in checks:
         badge = Text(

@@ -11,7 +11,9 @@ from config import (
     CONTEXT_SAFETY_MARGIN_TOKENS,
 )
 
-from . import runtime_f_integration as f_integration
+from .. import runtime_f_integration as f_integration
+from ..model_selection import request_limits_for_provider
+from ..prompts import build_bounded_user_input, trim_history_to_context_budget
 from .context_engine import (
     ContextAllocation,
     ContextEngine,
@@ -19,8 +21,6 @@ from .context_engine import (
     start_turn_allocation,
 )
 from .context_engine import is_enabled as context_engine_is_enabled
-from .model_selection import request_limits_for_provider
-from .prompts import build_bounded_user_input, trim_history_to_context_budget
 
 
 def start_turn_context(

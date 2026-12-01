@@ -146,6 +146,25 @@ def test_unknown_slash_prefix_offers_nothing(tmp_path):
     assert completer.suggestions("/zzz") == ()
 
 
+def test_disabled_commands_are_excluded_from_slash_suggestions(tmp_path):
+    completer = _completer(tmp_path, disabled_commands={"/plan"})
+    suggestions = completer.suggestions("/pl")
+    assert suggestions == ()
+
+
+def test_disabled_commands_are_excluded_from_argument_suggestions(tmp_path):
+    completer = _completer(tmp_path, disabled_commands={"/thinking"})
+    suggestions = completer.suggestions("/thinking o")
+    assert suggestions == ()
+
+
+def test_enabled_commands_are_suggested_normally(tmp_path):
+    completer = _completer(tmp_path)
+    suggestions = completer.suggestions("/pl")
+    assert suggestions[0].display == "/plan"
+    assert suggestions[0].disabled is False
+
+
 def test_suggestions_are_frozen_slotted_values(tmp_path):
     suggestion = _completer(tmp_path).suggestions("/he")[0]
 
@@ -156,6 +175,7 @@ def test_suggestions_are_frozen_slotted_values(tmp_path):
         "replacement",
         "insertion",
         "meta",
+        "disabled",
     )
     with pytest.raises(FrozenInstanceError):
         suggestion.display = "changed"

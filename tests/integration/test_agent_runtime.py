@@ -20,11 +20,11 @@ from agent import (
     execute_tool_call,
     memory_context,
     model_selection,
-    provider_fallback,
     run_agent_cli_async,
     streaming,
     tool_display,
 )
+from agent.providers import provider_fallback
 from database import PersistentMemory
 from sandbox import SandboxManager
 
@@ -528,7 +528,7 @@ async def test_cli_uses_configured_rag_path_or_explicit_project_override(
         "print",
         lambda *values, **kwargs: capture.print(*values, **kwargs),
     )
-    inputs.side_effect = [rag_input, "", "", "1", ""]
+    inputs.side_effect = [rag_input, "", "", "", "1", ""]
 
     await run_agent_cli_async(verbose_startup=True)
 
@@ -3763,14 +3763,14 @@ async def test_cli_auto_uses_project_workspace_rag_and_skills(
         "prompt_user_input",
         AsyncMock(side_effect=["exit"]),
     )
-    inputs.side_effect = ["1", ""]
+    inputs.side_effect = ["", "", "1"]
 
     await run_agent_cli_async()
 
     assert agent._SESSION_INFO["Workspace"] == str(workspace.resolve())
     assert initialize_rag.call_args.args[0] == str(rag.resolve())
     assert load_skills.call_args.args[0] == str(skills.resolve())
-    assert len(inputs.call_args_list) == 2
+    assert len(inputs.call_args_list) == 3
 
 
 @pytest.mark.asyncio
@@ -4872,7 +4872,7 @@ async def test_continue_resumes_the_latest_session_and_appends_to_it(
 async def test_resuming_an_unknown_session_fails_before_startup(
     scripted_local_cli,
 ):
-    from agent.session_resume import SessionResumeError
+    from agent.session.session_resume import SessionResumeError
 
     agent, _model, _inputs, _workspace, database_path = scripted_local_cli
 

@@ -197,7 +197,7 @@ def test_session_surface_receives_the_shared_completion_catalogue(
     monkeypatch, tmp_path
 ):
     """The started pane completes the real commands, including custom ones."""
-    from agent import session_orchestration
+    from agent.session import session_orchestration
 
     workspace = tmp_path / "workspace"
     commands = workspace / ".private_agent" / "commands"

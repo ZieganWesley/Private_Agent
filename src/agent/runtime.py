@@ -98,21 +98,21 @@ from .compaction import (
     needs_history_compaction,
     summary_system_message,
 )
-from .context_engine import (
+from .context.context_engine import (
     ContextEngine,
     is_enabled as context_engine_is_enabled,
 )
-from .context_turn import build_turn_prompt, rag_budget_for, start_turn_context
-from .context_runtime import context_cache_policy, prepare_context_request
-from .context_telemetry import (
+from .context.context_turn import build_turn_prompt, rag_budget_for, start_turn_context
+from .context.context_runtime import context_cache_policy, prepare_context_request
+from .context.context_telemetry import (
     build_runtime_context_report,
     log_context_allocation,
 )
-from .context_engine import plan_turn_compaction
+from .context.context_engine import plan_turn_compaction
 from .console import console
 from .commands import mission_runtime as _mission_runtime
 from .commands.mission_runtime import mission_slash_command as _mission_slash_command
-from .session_orchestration import (
+from .session.session_orchestration import (
     confirm_provider_selection as _confirm_provider_selection,
     finalize_selected_rag as _finalize_selected_rag,
     start_chat_surface as _start_chat_surface,
@@ -166,8 +166,11 @@ from .prompts import (
 from .prompts import (
     current_datetime_context as _current_datetime_context,
 )
-from .provider_fallback import _bind_tools, _invoke_initial_model_with_fallback
-from .provider_resume import (
+from .providers.provider_fallback import (
+    _bind_tools,
+    _invoke_initial_model_with_fallback,
+)
+from .providers.provider_resume import (
     always_ask_provider,
     auto_select_single_provider,
     match_runtime_by_address,
@@ -180,18 +183,17 @@ from .providers import (
 from .providers import (
     online_request_failure as _online_request_failure,
 )
-from .session_resume import resolve_session_id, take_over_session_task_lease
-from .rag_startup import finalize_online_rag, initialize_rag_session
-from .session_state import SESSION_INFO as _SESSION_INFO
-from .session_state import SESSION_STATS as _SESSION_STATS
-from .session_summary import (
+from .session.session_resume import resolve_session_id, take_over_session_task_lease
+from .session.session_state import SESSION_INFO as _SESSION_INFO
+from .session.session_state import SESSION_STATS as _SESSION_STATS
+from .session.session_summary import (
     _acknowledge_interrupt,
     _history_with_summary,
     _print_context_state,
     _print_session_statistics,
     _summarize_and_save_session,
 )
-from .session_types import ProviderPreference, ProviderSelection, SessionSetup
+from .session.session_types import ProviderPreference, ProviderSelection, SessionSetup
 from .streaming import (
     _invoke_with_status,
     _visible_chunk_text,
@@ -1433,6 +1435,8 @@ async def _build_session_setup(
         input_fn=_input,
     )
     global _ACTIVE_RAG_TASK
+    from rag.rag_startup import initialize_rag_session
+
     (
         vectorstore,
         is_rag_active,
@@ -2084,6 +2088,8 @@ async def _choose_provider(
         )
         return None
     if provider_type == "online" and docs_input:
+        from rag.rag_startup import finalize_online_rag
+
         online_rag = await finalize_online_rag(
             docs_input=docs_input,
             local_runtimes=local_runtimes,
@@ -2329,6 +2335,12 @@ def _run_doctor_command(*, session_ui: Any, non_interactive: bool) -> None:
                 session_ui._footer.update(session_ui._current_state())
 
 
+from . import thinking_availability as _ta  # noqa: E402
+
+_is_thinking_command_blocked = _ta.is_thinking_command_blocked
+_thinking_commands_disabled_for = _ta.thinking_commands_disabled_for
+
+
 async def _run_agent_cli_session(
     *,
     verbose_startup: bool = False,
@@ -2476,7 +2488,7 @@ async def _run_agent_cli_session(
             if active_code_workspace is None:
                 return None
             result = active_code_workspace.finalize() if finalize else None
-            from .code_task_runtime import (
+            from code_tasks.code_task_runtime import (
                 record_code_task_validation,
                 restore_code_task_environment,
             )
@@ -2671,7 +2683,7 @@ async def _run_agent_cli_session(
                     "/context stats",
                     "/context usage",
                 }:
-                    from .context_telemetry import print_context_usage
+                    from .context.context_telemetry import print_context_usage
 
                     print_context_usage(
                         _CONTEXT_REPORT_STATE.get("value", {}) or {},
@@ -2679,7 +2691,7 @@ async def _run_agent_cli_session(
                         console=session_ui.console,
                     )
                     continue
-                from .provider_report import handle_provider_command
+                from .providers.provider_report import handle_provider_command
 
                 if handle_provider_command(user_input, session_ui.print):
                     continue
@@ -2902,7 +2914,11 @@ async def _run_agent_cli_session(
                         unavailable_names=unavailable_names,
                     )
                     continue
-                _thinking_command = user_input.lower()
+                if _is_thinking_command_blocked(user_input, capabilities):
+                    session_ui.print(
+                        f"[warning]'{user_input.lower()}' is disabled: the active provider's API does not support changing thinking status or effort.[/warning]"
+                    )
+                    continue
                 if _footer_action == "thinking" and _thinking_command in {
                     "/thinking on",
                     "/thinking off",
@@ -2928,9 +2944,9 @@ async def _run_agent_cli_session(
                         llm = new_llm
                         llm_with_tools = new_llm_with_tools
                     continue
-                _effort_command = user_input.lower()
+
                 if _footer_action == "effort":
-                    parts = _effort_command.split()
+                    parts = user_input.lower().split()
                     if len(parts) != 2 or parts[1] not in {"low", "medium", "high"}:
                         session_ui.print(
                             "[warning]Usage: /effort low|medium|high[/warning]"
@@ -4473,5 +4489,9 @@ def __getattr__(name: str):
         return attr
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
+
+# Default for monkeypatch/attribute access; config-level value is resolved
+# dynamically by thinking_availability.
+THINKING_OVERRIDE = False
 
 install_lazy_globals(globals())

@@ -44,24 +44,21 @@ def menu_panel(
 ) -> Panel:
     """Render ``options`` as a full-width, numbered Rich table inside a Panel."""
     entries = _entries(options)
-    table = Table(show_header=False, box=None, padding=(0, 2), expand=True)
-    table.add_column(
-        "Key", style=resolve_style("key"), width=5, justify="right", no_wrap=True
-    )
-    table.add_column("Option", style=resolve_style("value"))
-    table.add_column("Details", style=resolve_style("muted"))
+    table = Table(show_header=False, box=None, padding=(0, 0), expand=True)
+    table.add_column("Row", no_wrap=True)
 
     if not entries:
-        table.add_row("", Text("No options.", style=resolve_style("muted")), "")
+        table.add_row(Text("No options.", style=resolve_style("muted")))
     else:
         for index, entry in enumerate(entries, 1):
             is_default = default is not None and entry.value == default
             label_style = "bold" if is_default else resolve_style("value")
-            table.add_row(
-                Text(f"[{index}]", style=resolve_style("key")),
-                Text(entry.label, style=label_style),
-                Text(entry.hint, style=resolve_style("muted")),
-            )
+            line = Text()
+            line.append(f"[{index}] ", style=resolve_style("key"))
+            line.append(entry.label, style=label_style)
+            if entry.hint:
+                line.append("  " + entry.hint, style=resolve_style("muted"))
+            table.add_row(line)
 
     return Panel(
         table,
@@ -95,7 +92,7 @@ def select_menu(
     entries = _entries(options)
     if not entries:
         return None
-    console.print()
+    console.print("")
     console.print(menu_panel(title, options, subtitle=subtitle, default=default))
     choose = input_fn if input_fn is not None else console.input
     values = [entry.value for entry in entries]

@@ -49,9 +49,8 @@ def record_code_task_validation(
 ) -> None:
     """Persist code-task evidence without breaking the cleanup path."""
     try:
+        from agent.learning import _record_code_task_validation
         from tools import get_tool_context
-
-        from .learning import _record_code_task_validation
 
         context = get_tool_context()
         _record_code_task_validation(

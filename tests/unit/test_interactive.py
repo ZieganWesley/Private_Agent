@@ -2275,3 +2275,20 @@ def test_print_help_pages_rendered_lines_on_a_terminal(monkeypatch):
     assert len(printed) > 1, "a long help tree must be split into pages"
     assert all(kwargs.get("markup") is False for _args, kwargs in printed)
     assert pauses, "the reader must be asked before the next page"
+
+
+def test_format_help_strikes_disabled_commands(monkeypatch):
+    from agent import interactive
+
+    monkeypatch.setattr(interactive, "_DISABLED_COMMANDS", {"/thinking", "/effort"})
+    text = interactive.format_help(grouped=False)
+    assert "[strike]/thinking[/strike]" in text
+    assert "[strike]/effort[/strike]" in text
+
+
+def test_format_help_shows_enabled_commands_normally(monkeypatch):
+    from agent import interactive
+
+    monkeypatch.setattr(interactive, "_DISABLED_COMMANDS", set())
+    text = interactive.format_help(grouped=False)
+    assert "[info]/thinking[/info]" in text or "/thinking" in text

@@ -7,8 +7,8 @@ from urllib.parse import urlsplit, urlunsplit
 
 from utils.run_logging import RUN_LOGGER, log_event
 
-from .model_capabilities import find_model_entry, merge_capabilities
-from .model_catalog import (
+from ..model_capabilities import find_model_entry, merge_capabilities
+from ..model_catalog import (
     ROLE_EMBEDDING,
     ROLE_RERANKER,
     record_from_listing_entry,

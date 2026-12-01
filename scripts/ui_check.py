@@ -240,7 +240,7 @@ def run_ui_check(console: Any = None) -> int:
             assert not overlong, f"width {width} produced {overlong[:1]}"
 
     def context_bars() -> None:
-        from agent.context_telemetry import build_context_telemetry
+        from agent.context.context_telemetry import build_context_telemetry
         from ui.context_view import context_report_panel
 
         telemetry = build_context_telemetry(

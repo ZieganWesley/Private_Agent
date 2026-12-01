@@ -38,7 +38,7 @@ if sys.platform != "win32":
 sys.path.insert(0, os.environ["PA_SRC"])
 
 import agent.runtime as runtime
-from agent.session_types import ProviderSelection, SessionSetup
+from agent.session.session_types import ProviderSelection, SessionSetup
 from types import SimpleNamespace
 from database import PersistentMemory
 from langchain_core.messages import AIMessage

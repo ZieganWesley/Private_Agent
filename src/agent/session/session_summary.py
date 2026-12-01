@@ -16,18 +16,18 @@ from database import PersistentMemory
 from ui.status_bar import get_active_footer
 from utils.run_logging import RUN_LOGGER, log_event
 
-from .console import console
-from .prompts import token_count as _token_count
-from .session_state import SESSION_INFO as _SESSION_INFO
-from .session_state import SESSION_STATS as _SESSION_STATS
-from .session_stats import build_stats_table, format_duration
-from .status import (
+from ..console import console
+from ..prompts import token_count as _token_count
+from ..status import (
     SUMMARIZING,
     StatusIndicator,
     StatusState,
     status_ribbon,
     summarizing_message,
 )
+from .session_state import SESSION_INFO as _SESSION_INFO
+from .session_state import SESSION_STATS as _SESSION_STATS
+from .session_stats import build_stats_table, format_duration
 
 
 def _print_context_state(

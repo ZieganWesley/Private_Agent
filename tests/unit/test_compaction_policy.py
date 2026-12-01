@@ -3,7 +3,7 @@
 from langchain_core.messages import AIMessage, HumanMessage
 
 from agent.compaction import messages_tokens
-from agent.context_engine import ContextEngine, plan_turn_compaction
+from agent.context.context_engine import ContextEngine, plan_turn_compaction
 
 
 def history(count, text="word " * 50):

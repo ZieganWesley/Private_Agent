@@ -8,9 +8,9 @@ from types import SimpleNamespace
 import pytest
 from rich.console import Console
 
-import agent.rag_startup as rag_startup
-from agent.rag_startup import initialize_rag_session
+import rag.rag_startup as rag_startup
 from providers.selection import STATE_ENV, load_embedding_choice, load_reranker_choice
+from rag.rag_startup import initialize_rag_session
 from rag.rerank import HttpReranker
 
 

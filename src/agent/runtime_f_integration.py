@@ -12,7 +12,8 @@ from config import DEFAULT_DB_PATH
 from ui import json_output
 
 from . import capabilities as capability_packs
-from . import context_manager, task_orchestrator, timeline
+from . import task_orchestrator, timeline
+from .context import context_manager
 
 
 def rebuild_tools(base_tools_list, user_input, llm):

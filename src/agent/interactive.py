@@ -20,6 +20,9 @@ from config import MAX_READ_FILE_BYTES
 from sandbox import SandboxManager
 from ui.prompt import prompt_text
 
+_DISABLED_COMMANDS: set[str] = set()
+
+
 SLASH_COMMANDS = {
     "/help": "Show available commands and file-context syntax.",
     "/commands": "List all available slash commands.",
@@ -195,7 +198,18 @@ def help_renderable(grouped: bool = True):
         _help_descriptions(),
         footer=_help_footer(),
         flat=not grouped,
+        disabled=_DISABLED_COMMANDS,
     )
+
+
+def _help_command_line(command: str, description: str) -> str:
+    """Render one help command entry, striking disabled thinking commands."""
+    if command in _DISABLED_COMMANDS:
+        return (
+            f"  [strike]{command}[/strike] — "
+            f"{description} (disabled: the API endpoint does not support this)"
+        )
+    return f"  [info]{command}[/info] — {description}"
 
 
 def format_help(grouped: bool = True) -> str:
@@ -204,7 +218,7 @@ def format_help(grouped: bool = True) -> str:
     if not grouped:
         for command in list(SLASH_COMMANDS) + list(SESSION_COMMANDS):
             description = SLASH_COMMANDS.get(command) or SESSION_COMMANDS.get(command)
-            lines.append(f"  [info]{command}[/info] — {description}")
+            lines.append(_help_command_line(command, description))
         lines.extend(_help_footer(include_notes=False))
         return "\n".join(lines)
     printed = set()
@@ -215,7 +229,7 @@ def format_help(grouped: bool = True) -> str:
             if description is None or command in printed:
                 continue
             printed.add(command)
-            group_lines.append(f"  [info]{command}[/info] — {description}")
+            group_lines.append(_help_command_line(command, description))
         if group_lines:
             lines.append(f"[bold]{group_name}[/bold]")
             lines.extend(group_lines)
@@ -229,7 +243,7 @@ def format_help(grouped: bool = True) -> str:
         lines.append("[bold]Other[/bold]")
         for command in leftover:
             description = SLASH_COMMANDS.get(command) or SESSION_COMMANDS.get(command)
-            lines.append(f"  [info]{command}[/info] — {description}")
+            lines.append(_help_command_line(command, description))
     lines.extend(_help_footer())
     return "\n".join(lines)
 
@@ -697,18 +711,36 @@ def arrow_select(
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         return None
     try:
-        from ui.console import console
-        from ui.menu import select_menu
-
-        return select_menu(
-            title.rstrip(":"),
-            choices,
-            console=console,
-            default=default,
-            allow_cancel=True,
-        )
+        from prompt_toolkit.application import Application
+        from prompt_toolkit.key_binding import KeyBindings as KB
+        from prompt_toolkit.layout import Layout
+        from prompt_toolkit.layout.containers import HSplit, Window
+        from prompt_toolkit.layout.controls import FormattedTextControl
+        from prompt_toolkit.widgets import RadioList
     except Exception:  # noqa: BLE001 - optional UI
         return None
+
+    radio = RadioList(choices)
+    if default is not None:
+        for _i, (value, _label) in enumerate(choices):
+            if value == default:
+                radio.current_value = value
+                break
+
+    kb = KB()
+
+    @kb.add("enter")
+    def _accept(event) -> None:  # type: ignore[no-untyped-def]
+        event.app.exit(result=radio.current_value)
+
+    @kb.add("escape")
+    @kb.add("c-c")
+    def _cancel(event) -> None:  # type: ignore[no-untyped-def]
+        event.app.exit(result=None)
+
+    body = HSplit([Window(FormattedTextControl(title), height=1), radio])
+    app = Application(layout=Layout(body), key_bindings=kb, full_screen=False)
+    return _run_arrow_app(app)
 
 
 def _run_arrow_app(app: Any) -> str | None:
