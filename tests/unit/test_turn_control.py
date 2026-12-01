@@ -386,3 +386,20 @@ def test_finish_turn_joins_several_steering_lines_in_order():
     controller.queue_message("second note")
 
     assert controller.finish_turn() == "first note\nsecond note"
+
+
+def test_stop_typed_on_the_reader_thread_wakes_the_model_wait():
+    """A stop from the steering thread must interrupt a running model call."""
+    import asyncio
+    import threading
+
+    async def scenario():
+        controller = TurnController()
+        controller.begin_turn()
+        waiter = threading.Thread(target=controller.request_stop)
+        waiter.start()
+        waiter.join()
+        await asyncio.wait_for(controller.cancel_event.wait(), timeout=1.0)
+        return controller.stop_requested
+
+    assert asyncio.run(scenario()) is True
