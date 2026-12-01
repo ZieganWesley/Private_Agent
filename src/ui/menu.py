@@ -45,7 +45,9 @@ def menu_panel(
     """Render ``options`` as a full-width, numbered Rich table inside a Panel."""
     entries = _entries(options)
     table = Table(show_header=False, box=None, padding=(0, 2), expand=True)
-    table.add_column("Key", style=resolve_style("key"), width=5, justify="right", no_wrap=True)
+    table.add_column(
+        "Key", style=resolve_style("key"), width=5, justify="right", no_wrap=True
+    )
     table.add_column("Option", style=resolve_style("value"))
     table.add_column("Details", style=resolve_style("muted"))
 
@@ -103,7 +105,7 @@ def select_menu(
         message += f" (Default: {escape(str(default_display))})"
     try:
         answer = str(choose(f"[info]{message}: [/info]")).strip()
-    except (EOFError, KeyboardInterrupt):
+    except EOFError, KeyboardInterrupt:
         return None
     if not answer:
         return default

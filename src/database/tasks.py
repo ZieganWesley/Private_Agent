@@ -48,7 +48,7 @@ class TaskMixin:
             return None
         try:
             plan = json.loads(plan_json)
-        except (json.JSONDecodeError, TypeError, UnicodeDecodeError):
+        except json.JSONDecodeError, TypeError, UnicodeDecodeError:
             _LOGGER.warning(
                 "Skipping malformed structured episode plan id=%s", episode_id
             )

@@ -181,7 +181,9 @@ def picker_panel(
     table = Table(show_header=False, box=None, padding=(0, 2), expand=True)
     table.add_column("Key", style=resolve_style("key"), width=5, no_wrap=True)
     table.add_column("Entry", style=resolve_style("value"), ratio=1)
-    table.add_column("Access", style=resolve_style("border.success"), justify="right", no_wrap=True)
+    table.add_column(
+        "Access", style=resolve_style("border.success"), justify="right", no_wrap=True
+    )
     if not entries:
         table.add_row("", Text("No visible subdirectories."), "")
     for index, entry in enumerate(entries, 1):
@@ -190,12 +192,17 @@ def picker_panel(
         key_text = ptr if tty_keys else f"{ptr}{index}"
         label_style = "bold" if selected else resolve_style("value")
         table.add_row(
-            Text(key_text, style=resolve_style("accent") if selected else resolve_style("key")),
+            Text(
+                key_text,
+                style=resolve_style("accent") if selected else resolve_style("key"),
+            ),
             Text(entry.label, style=label_style),
             Text(entry.badge),
         )
     report = inspect_folder(current)
-    status_style = resolve_style("border.success" if report.accessible else "border.error")
+    status_style = resolve_style(
+        "border.success" if report.accessible else "border.error"
+    )
     status_label = (
         "rwx ok"
         if report.accessible
@@ -236,15 +243,19 @@ def picker_panel(
 
 def _ask_yes(ask: Any, question: str, *, default: bool = False) -> bool:
     try:
-        answer = str(ask(f"{question} [{'Y/n' if default else 'y/N'}]: ")).strip().lower()
-    except (EOFError, KeyboardInterrupt):
+        answer = (
+            str(ask(f"{question} [{'Y/n' if default else 'y/N'}]: ")).strip().lower()
+        )
+    except EOFError, KeyboardInterrupt:
         return default
     if not answer:
         return default
     return answer in {"y", "yes"}
 
 
-def _ensure_target(console: Any, target: Path, ask: Any, label: str = "Folder") -> Path | None:
+def _ensure_target(
+    console: Any, target: Path, ask: Any, label: str = "Folder"
+) -> Path | None:
     """Validate one target, offering creation when it does not exist."""
     report = inspect_folder(target)
     if report.accessible:
@@ -354,7 +365,9 @@ def _pick_directory_live(
 
     with contextlib.suppress(AttributeError, OSError, ValueError):
         console.clear()
-    with Live(_render(), console=console, refresh_per_second=12, transient=True) as live:
+    with Live(
+        _render(), console=console, refresh_per_second=12, transient=True
+    ) as live:
         while True:
             entries = picker_entries(current, limit=_limit())
             cursor = max(0, min(cursor, max(0, len(entries) - 1)))
@@ -450,7 +463,7 @@ def pick_directory(
                     + (", or 's' to skip: " if allow_skip else ": ")
                 )
             ).strip()
-        except (EOFError, KeyboardInterrupt):
+        except EOFError, KeyboardInterrupt:
             return None
         lowered = answer.lower()
         if allow_skip and lowered in {"s", "skip"}:
@@ -472,7 +485,7 @@ def pick_directory(
         if lowered in {"t", "type"}:
             try:
                 typed = str(ask("Enter directory path: ")).strip()
-            except (EOFError, KeyboardInterrupt):
+            except EOFError, KeyboardInterrupt:
                 return None
             if not typed:
                 continue

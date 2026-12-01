@@ -5812,13 +5812,10 @@ async def test_prod_ui_main_surface_tracks_tty_turn(scripted_local_cli, monkeypa
     prompt_user_input.assert_not_awaited()
 
 
-
-
-
-
-
 @pytest.mark.asyncio
-async def test_reconfigure_gate_tears_down_startup_and_reruns_setup(monkeypatch, tmp_path):
+async def test_reconfigure_gate_tears_down_startup_and_reruns_setup(
+    monkeypatch, tmp_path
+):
     """Reconfigure must discard the first startup and run setup again."""
     from types import SimpleNamespace
     from unittest.mock import AsyncMock, MagicMock
@@ -5875,6 +5872,7 @@ async def test_reconfigure_gate_tears_down_startup_and_reruns_setup(monkeypatch,
         )
 
     real_discard = agent._discard_session_startup
+
     async def tracked_discard(*a, **k):
         discard_calls["n"] += 1
         return await real_discard(*a, **k)
@@ -5911,7 +5909,9 @@ async def test_reconfigure_gate_tears_down_startup_and_reruns_setup(monkeypatch,
     monkeypatch.setattr(agent, "_finalize_selected_rag", fake_finalize)
     monkeypatch.setattr(agent, "_start_chat_surface", fake_start)
     monkeypatch.setattr(agent, "load_custom_slash_commands", lambda root: {})
-    monkeypatch.setattr(agent, "SandboxManager", MagicMock(get_root=lambda: str(tmp_path)))
+    monkeypatch.setattr(
+        agent, "SandboxManager", MagicMock(get_root=lambda: str(tmp_path))
+    )
     monkeypatch.setattr(agent, "_discard_session_startup", tracked_discard)
 
     await agent.run_agent_cli_async()

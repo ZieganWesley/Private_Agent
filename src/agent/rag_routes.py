@@ -57,7 +57,7 @@ def choose_route(
     if chosen is not None:
         try:
             return routes[int(chosen)]
-        except (IndexError, TypeError, ValueError):
+        except IndexError, TypeError, ValueError:
             return routes[default]
 
     from ui.menu import select_menu
@@ -75,7 +75,7 @@ def choose_route(
     )
     try:
         return routes[int(answer) - 1]
-    except (IndexError, TypeError, ValueError):
+    except IndexError, TypeError, ValueError:
         return routes[default]
 
 

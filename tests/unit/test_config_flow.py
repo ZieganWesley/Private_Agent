@@ -99,14 +99,14 @@ def test_configuration_summary_and_gate_return_enter_or_reconfigure():
         session_id="session_example",
     )
     answers = iter(["invalid", "r"])
-    assert confirm_enter_chat(console, summary, input_fn=lambda _prompt: next(answers)) == "reconfigure"
+    assert (
+        confirm_enter_chat(console, summary, input_fn=lambda _prompt: next(answers))
+        == "reconfigure"
+    )
     assert "Configuration Complete" in stream.getvalue()
     assert "invalid" not in stream.getvalue()
 
-    assert (
-        confirm_enter_chat(console, summary, input_fn=lambda _prompt: "y")
-        == "enter"
-    )
+    assert confirm_enter_chat(console, summary, input_fn=lambda _prompt: "y") == "enter"
 
 
 def test_permission_report_and_table_show_rwx_and_posix_mode(tmp_path):
@@ -208,7 +208,9 @@ def test_select_recent_session_accepts_latest_number_or_new(tmp_path):
         select_recent_session(console, sessions, input_fn=lambda _prompt: "2")
         == "session_old"
     )
-    assert select_recent_session(console, sessions, input_fn=lambda _prompt: "n") is None
+    assert (
+        select_recent_session(console, sessions, input_fn=lambda _prompt: "n") is None
+    )
     memory.close()
 
 

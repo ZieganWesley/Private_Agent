@@ -187,9 +187,7 @@ def test_launch_screen_is_the_presentation_ready_header(monkeypatch, tmp_path):
     """The banner the runtime hands to the chat surface is the ready header."""
     from agent import session_orchestration
 
-    monkeypatch.setattr(
-        SandboxManager, "get_root", classmethod(lambda cls: tmp_path)
-    )
+    monkeypatch.setattr(SandboxManager, "get_root", classmethod(lambda cls: tmp_path))
     captured: dict[str, object] = {}
 
     def fake_start_session_surface(**kwargs):
