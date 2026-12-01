@@ -376,3 +376,12 @@ read from the environment; keys are never written to logs.
   failing the session.
 - URLs must be `http(s)` with a host and no embedded credentials, query or
   fragment. Remote hosts require HTTPS; loopback hosts may use HTTP.
+
+## Thinking commands
+
+- `models.thinking_override` (boolean, default `false`) mirrors
+  `models.online_permission_override`. When `true`, thinking slash commands that
+  an online provider does not advertise support for are still enabled. When
+  `false` (default), those commands render struck-through and disabled in help,
+  autocomplete and menus, with the reason "disabled: the API endpoint does not
+  support this"; invoking one returns a clear disabled reason.
