@@ -213,6 +213,7 @@ class ChatScreenUI:
         self._last_max_offset = 0
         self._height_cache: dict[tuple[int, int], int] = {}
         self._line_cache: dict[tuple[int, int], list[list[Segment]]] = {}
+        self._ribbon_height_cache: dict[int, int] = {}
         self._cached_width = 0
         self._live: Live | None = None
         self._started = False
@@ -437,10 +438,13 @@ class ChatScreenUI:
 
     def _pane_height(self) -> int:
         width, height = self._sync_console_size()
-        ribbon_height = self._rendered_height(
-            self._render_ribbon(self._ribbon_lines(width)), width
-        )
-        return max(height - self._input_height() - ribbon_height, 6)
+        cached = self._ribbon_height_cache.get(width)
+        if cached is None:
+            cached = self._rendered_height(
+                self._render_ribbon(self._ribbon_lines(width)), width
+            )
+            self._ribbon_height_cache[width] = cached
+        return max(height - self._input_height() - cached, 6)
 
     def _estimate_lines(self, item: RenderableType, effective_width: int) -> int:
         key = (id(item), effective_width)
@@ -507,6 +511,7 @@ class ChatScreenUI:
         if effective_width != self._cached_width:
             self._height_cache.clear()
             self._line_cache.clear()
+            self._ribbon_height_cache.clear()
             self._cached_width = effective_width
 
         available_lines = max(4, pane_h - 2)
