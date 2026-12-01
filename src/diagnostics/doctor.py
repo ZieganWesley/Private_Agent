@@ -198,7 +198,8 @@ def check_config_file(path: Path | None = None) -> list[ConfigProblem]:
 
 
 def _read_proc_meminfo_total_gb() -> float | None:
-    """Read total physical memory from /proc/meminfo (Linux fallback)."""
+    """Read total physical memory, trying Linux /proc/meminfo then POSIX sysconf."""
+    # Linux /proc/meminfo
     try:
         with open("/proc/meminfo", encoding="utf-8") as handle:
             for line in handle:
@@ -209,6 +210,24 @@ def _read_proc_meminfo_total_gb() -> float | None:
                     kilobytes = int(parts[1])
                     return round(kilobytes * 1024 / (1024**3), 2)
     except OSError, ValueError, IndexError:
+        pass
+    # POSIX fallback (macOS and other Unix-like systems)
+    try:
+        pages = os.sysconf("SC_PHYS_PAGES")
+        page_size = os.sysconf("SC_PAGE_SIZE")
+        if pages > 0 and page_size > 0:
+            return round(pages * page_size / (1024**3), 2)
+    except OSError, ValueError, AttributeError:
+        pass
+    # macOS sysctl fallback
+    try:
+        import subprocess
+
+        out = subprocess.check_output(
+            ["sysctl", "-n", "hw.memsize"], text=True, stderr=subprocess.DEVNULL
+        ).strip()
+        return round(int(out) / (1024**3), 2)
+    except Exception:  # noqa: BLE001
         return None
     return None
 

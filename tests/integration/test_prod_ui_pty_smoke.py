@@ -34,7 +34,9 @@ def test_prod_ui_pty_smoke_captures_ready_header_user_prompt_and_input_pane(
     snapshot = tmp_path / "prompt.raw"
     raw, _ = run_cli_in_pty(tmp_path, width=width, snapshot_path=snapshot)
     plain = plain_text(raw)
-    screen = _latest_frame(ansi_screen(snapshot.read_text(encoding="utf-8", errors="replace")))
+    screen = _latest_frame(
+        ansi_screen(snapshot.read_text(encoding="utf-8", errors="replace"))
+    )
 
     assert "READY · Local-first AI assistant" in plain, plain
     assert "Model & Runtime Info" in plain, plain
@@ -56,7 +58,9 @@ def _resize_run(tmp_path, size: tuple[int, int]) -> str:
         emulate_cpr=True,
         snapshot_path=snapshot,
     )
-    return _latest_frame(ansi_screen(snapshot.read_text(encoding="utf-8", errors="replace")))
+    return _latest_frame(
+        ansi_screen(snapshot.read_text(encoding="utf-8", errors="replace"))
+    )
 
 
 def test_prod_ui_pty_refreshes_the_chat_layout_after_a_width_resize(tmp_path):
@@ -144,7 +148,9 @@ def test_prod_ui_pty_resize_keeps_the_full_transcript_after_tool_output(tmp_path
         snapshot_path=snapshot,
     )
     plain = plain_text(raw)
-    screen = _latest_frame(ansi_screen(snapshot.read_text(encoding="utf-8", errors="replace")))
+    screen = _latest_frame(
+        ansi_screen(snapshot.read_text(encoding="utf-8", errors="replace"))
+    )
     folded = _unwrapped(screen)
 
     assert "run the transcript probe" in plain, plain
