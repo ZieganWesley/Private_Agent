@@ -246,7 +246,7 @@ def _ask_yes(ask: Any, question: str, *, default: bool = False) -> bool:
         answer = (
             str(ask(f"{question} [{'Y/n' if default else 'y/N'}]: ")).strip().lower()
         )
-    except EOFError, KeyboardInterrupt:
+    except EOFError:
         return default
     if not answer:
         return default
@@ -463,7 +463,7 @@ def pick_directory(
                     + (", or 's' to skip: " if allow_skip else ": ")
                 )
             ).strip()
-        except EOFError, KeyboardInterrupt:
+        except EOFError:
             return None
         lowered = answer.lower()
         if allow_skip and lowered in {"s", "skip"}:
@@ -485,7 +485,7 @@ def pick_directory(
         if lowered in {"t", "type"}:
             try:
                 typed = str(ask("Enter directory path: ")).strip()
-            except EOFError, KeyboardInterrupt:
+            except EOFError:
                 return None
             if not typed:
                 continue

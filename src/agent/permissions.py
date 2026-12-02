@@ -93,45 +93,26 @@ def select_coding_access_level(
     if not is_interactive():
         return "isolated_governed"
     choices = tuple(CODING_ACCESS_LEVELS.items())
+    from ui.menu import select_menu
+
+    selection = select_menu(
+        "Coding Workspace Access",
+        [
+            (str(index), description)
+            for index, (_, description) in enumerate(choices, 1)
+        ],
+        console=console,
+        default="4",
+        prompt="Choose workspace access",
+    )
     try:
-        from .interactive import arrow_select as _arrow_select
-
-        _chosen = _arrow_select(
-            "Coding workspace access:",
-            [(str(i), desc) for i, (_, desc) in enumerate(choices, 1)],
-            default="4",
-        )
-    except Exception:  # noqa: BLE001 - fall back to typed prompt
-        _chosen = None
-    if _chosen is not None and _chosen.isdigit():
-        choice = int(_chosen)
-        if not 1 <= choice <= len(choices):
-            choice = 4
-    else:
-        from ui.menu import select_menu
-
-        selection = select_menu(
-            "Coding Workspace Access",
-            [
-                (str(index), description)
-                for index, (_, description) in enumerate(choices, 1)
-            ],
-            console=console,
-            default="4",
-            prompt="Choose workspace access",
-        )
-        try:
-            choice = int(selection) if selection else 4
-        except ValueError:
-            console.print(
-                "[warning]Invalid choice; using isolated workspace.[/warning]"
-            )
-            choice = 4
-        if not 1 <= choice <= len(choices):
-            console.print(
-                "[warning]Invalid choice; using isolated workspace.[/warning]"
-            )
-            choice = 4
+        choice = int(selection) if selection else 4
+    except ValueError:
+        console.print("[warning]Invalid choice; using isolated workspace.[/warning]")
+        choice = 4
+    if not 1 <= choice <= len(choices):
+        console.print("[warning]Invalid choice; using isolated workspace.[/warning]")
+        choice = 4
     return choices[choice - 1][0]
 
 
@@ -365,18 +346,6 @@ def select_permission_mode(
     }
     if not is_interactive():
         return configured
-    try:
-        from .interactive import arrow_select
-
-        chosen = arrow_select(
-            "Permission mode:",
-            [(m, labels[m]) for m in ("manual", "auto", "full")],
-            default=configured,
-        )
-        if chosen is not None:
-            return chosen
-    except Exception:  # noqa: BLE001 - fall back to typed prompt
-        pass
     from ui.menu import select_menu
 
     chosen = select_menu(

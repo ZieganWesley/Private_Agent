@@ -5375,13 +5375,13 @@ async def test_turn_context_is_reset_when_the_model_fails_before_the_tool_loop(
 
 
 @pytest.mark.asyncio
-async def test_startup_menus_prefer_arrow_selection(scripted_local_cli, monkeypatch):
+async def test_startup_menus_use_the_rich_menu_only(scripted_local_cli, monkeypatch):
     agent, model, inputs, _workspace, _database_path = scripted_local_cli
-    from agent import interactive
+    import ui.menu as ui_menu
 
     arrow_calls: list[tuple[str, list[str]]] = []
 
-    def fake_arrow(title, choices, *, default=None):
+    def fake_menu(title, choices, **_kwargs):
         arrow_calls.append((title, [value for value, _label in choices]))
         lowered = title.lower()
         if "provider" in lowered:
@@ -5392,8 +5392,8 @@ async def test_startup_menus_prefer_arrow_selection(scripted_local_cli, monkeypa
             return "2"
         return None
 
-    monkeypatch.setattr(interactive, "arrow_select", fake_arrow)
-    model.responses = [AIMessage(content="Arrow-selected startup works.")]
+    monkeypatch.setattr(ui_menu, "select_menu", fake_menu)
+    model.responses = [AIMessage(content="Menu-selected startup works.")]
     monkeypatch.setattr(
         agent,
         "prompt_user_input",
@@ -5410,8 +5410,11 @@ async def test_startup_menus_prefer_arrow_selection(scripted_local_cli, monkeypa
     await run_agent_cli_async()
 
     titles = [title for title, _values in arrow_calls]
-    assert any("provider" in title.lower() for title in titles)
-    assert any("model" in title.lower() for title in titles)
+    # Exactly one menu per prompt: the retired arrow-key flow used to render a
+    # second copy after the first was dismissed.
+    assert sum("provider" in title.lower() for title in titles) == 1
+    assert sum("model" in title.lower() for title in titles) == 1
+    assert sum("permission" in title.lower() for title in titles) == 1
     provider_values = next(
         values for title, values in arrow_calls if "provider" in title.lower()
     )
@@ -5425,9 +5428,9 @@ async def test_startup_menus_prefer_arrow_selection(scripted_local_cli, monkeypa
 
 
 @pytest.mark.asyncio
-async def test_tasks_menu_uses_arrow_selection(scripted_local_cli, monkeypatch):
+async def test_tasks_menu_uses_the_rich_menu_only(scripted_local_cli, monkeypatch):
     agent, model, inputs, _workspace, database_path = scripted_local_cli
-    from agent import interactive
+    import ui.menu as ui_menu
 
     _install_approved_task(
         agent,
@@ -5439,7 +5442,7 @@ async def test_tasks_menu_uses_arrow_selection(scripted_local_cli, monkeypatch):
     )
     arrow_calls: list[str] = []
 
-    def fake_arrow(title, choices, *, default=None):
+    def fake_menu(title, choices, **_kwargs):
         arrow_calls.append(title)
         if title.startswith("Task action"):
             return "list" if len(arrow_calls) == 1 else "done"
@@ -5451,7 +5454,7 @@ async def test_tasks_menu_uses_arrow_selection(scripted_local_cli, monkeypatch):
             return "1"
         return None
 
-    monkeypatch.setattr(interactive, "arrow_select", fake_arrow)
+    monkeypatch.setattr(ui_menu, "select_menu", fake_menu)
     model.responses = [AIMessage(content="Task reviewed."), AIMessage(content="Done.")]
     monkeypatch.setattr(
         agent,
@@ -5462,7 +5465,7 @@ async def test_tasks_menu_uses_arrow_selection(scripted_local_cli, monkeypatch):
 
     await run_agent_cli_async()
 
-    assert "Task action:" in arrow_calls
+    assert "Task action" in arrow_calls
 
 
 @pytest.mark.asyncio
@@ -5470,7 +5473,7 @@ async def test_provider_and_model_flags_skip_startup_menus_and_are_remembered(
     scripted_local_cli, monkeypatch, tmp_path
 ):
     agent, model, inputs, _workspace, _database_path = scripted_local_cli
-    from agent import interactive
+    import ui.menu as ui_menu
     from providers.selection import load_last_provider
 
     state_file = tmp_path / "last_provider.json"
@@ -5479,13 +5482,13 @@ async def test_provider_and_model_flags_skip_startup_menus_and_are_remembered(
     monkeypatch.setenv("PRIVATE_AGENT_MODEL", "local-model")
     arrow_titles: list[str] = []
 
-    def fake_arrow(title, choices, *, default=None):
+    def fake_menu(title, choices, **_kwargs):
         arrow_titles.append(title)
         if "permission" in title.lower():
             return "2"
         return "1"
 
-    monkeypatch.setattr(interactive, "arrow_select", fake_arrow)
+    monkeypatch.setattr(ui_menu, "select_menu", fake_menu)
     model.responses = [
         AIMessage(content="Flag-selected model answered."),
         AIMessage(content="Session summary."),
@@ -5514,7 +5517,7 @@ async def test_unknown_provider_flag_falls_back_to_the_menu(
     scripted_local_cli, monkeypatch, tmp_path
 ):
     agent, model, inputs, _workspace, _database_path = scripted_local_cli
-    from agent import interactive
+    import ui.menu as ui_menu
 
     monkeypatch.setenv(
         "PRIVATE_AGENT_PROVIDER_STATE", str(tmp_path / "last_provider.json")
@@ -5522,13 +5525,13 @@ async def test_unknown_provider_flag_falls_back_to_the_menu(
     monkeypatch.setenv("PRIVATE_AGENT_PROVIDER", "vLLM-not-running")
     arrow_titles: list[str] = []
 
-    def fake_arrow(title, choices, *, default=None):
+    def fake_menu(title, choices, **_kwargs):
         arrow_titles.append(title)
         if "permission" in title.lower():
             return "2"
         return "1"
 
-    monkeypatch.setattr(interactive, "arrow_select", fake_arrow)
+    monkeypatch.setattr(ui_menu, "select_menu", fake_menu)
     model.responses = [AIMessage(content="Fallback provider answered.")]
     monkeypatch.setattr(
         agent,
@@ -5574,15 +5577,15 @@ async def test_resumed_session_reuses_the_recorded_provider_without_prompts(
     )
     memory.close()
 
-    from agent import interactive
+    import ui.menu as ui_menu
 
     arrow_titles: list[str] = []
 
-    def fake_arrow(title, choices, *, default=None):
+    def fake_menu(title, choices, **_kwargs):
         arrow_titles.append(title)
         return "2" if "permission" in title.lower() else "1"
 
-    monkeypatch.setattr(interactive, "arrow_select", fake_arrow)
+    monkeypatch.setattr(ui_menu, "select_menu", fake_menu)
     model.responses = [
         AIMessage(content="Resumed answer."),
         AIMessage(content="Session summary."),
@@ -5635,15 +5638,15 @@ async def test_resume_with_a_stopped_provider_falls_back_to_the_menu(
     )
     memory.close()
 
-    from agent import interactive
+    import ui.menu as ui_menu
 
     arrow_titles: list[str] = []
 
-    def fake_arrow(title, choices, *, default=None):
+    def fake_menu(title, choices, **_kwargs):
         arrow_titles.append(title)
         return "2" if "permission" in title.lower() else "1"
 
-    monkeypatch.setattr(interactive, "arrow_select", fake_arrow)
+    monkeypatch.setattr(ui_menu, "select_menu", fake_menu)
     model.responses = [
         AIMessage(content="Fallback answer."),
         AIMessage(content="Session summary."),

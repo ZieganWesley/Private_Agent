@@ -1794,30 +1794,19 @@ async def _choose_provider(
             f"[success][Local runtime][/success] Using {local_runtimes[0].name} (only reachable local provider)."
         )
     else:
-        try:
-            from .interactive import arrow_select as _arrow_select
+        from ui.menu import select_menu
 
-            _chosen = _arrow_select(
-                "Choose provider:", _arrow_choices, default=default_choice
+        provider_choice = (
+            select_menu(
+                "Choose provider",
+                [(value, label) for value, label in _arrow_choices],
+                console=console,
+                input_fn=_input,
+                default=default_choice,
+                prompt="Choose provider",
             )
-        except Exception:  # noqa: BLE001 - fall back to typed prompt
-            _chosen = None
-        if _chosen is not None:
-            provider_choice = _chosen
-        else:
-            from ui.menu import select_menu
-
-            provider_choice = (
-                select_menu(
-                    "Choose provider",
-                    [(value, label) for value, label in _arrow_choices],
-                    console=console,
-                    input_fn=_input,
-                    default=default_choice,
-                    prompt="Choose provider",
-                )
-                or default_choice
-            )
+            or default_choice
+        )
     if provider_choice == "0":
         preference.exit_requested = True
         return None
@@ -1915,29 +1904,9 @@ async def _choose_provider(
         )
         if requested_exact is not None:
             preselected_model = requested_exact
-        try:
-            from .interactive import arrow_select as _arrow_select
-
-            _model_choice = (
-                None
-                if preselected_model is not None
-                else _arrow_select(
-                    "Select model:",
-                    [(str(i), m) for i, m in enumerate(available_models, 1)],
-                    default="1",
-                )
-            )
-        except Exception:  # noqa: BLE001 - arrow UI unavailable; fall back to typed prompt
-            _model_choice = None
         if preselected_model is not None:
             selected_model = preselected_model
             console.print(f"[success][Model][/success] Using {preselected_model}.")
-        elif _model_choice is not None and _model_choice.isdigit():
-            _mc = int(_model_choice) - 1
-            if 0 <= _mc < len(available_models):
-                selected_model = available_models[_mc]
-            else:
-                selected_model = available_models[0]
         else:
             from ui.menu import select_menu
 
@@ -4260,6 +4229,13 @@ async def run_agent_cli_async(
 ):
     """Own runtime resources and restore dynamically registered global tools."""
     global _ACTIVE_MEMORY, _TASK_LEASE_HEARTBEAT
+    import signal as _signal
+
+    def _sync_sigint_handler(_signum, _frame):
+        raise KeyboardInterrupt
+
+    with contextlib.suppress(ValueError, OSError):
+        _signal.signal(_signal.SIGINT, _sync_sigint_handler)
     original_mcp_tools = set(MCP_TOOL_NAMES)
     original_workspace_root = SandboxManager.get_root_or_none()
     try:

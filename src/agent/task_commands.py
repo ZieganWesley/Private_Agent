@@ -438,41 +438,23 @@ def _run_task_management(
         "delete",
     }
     while True:
-        command = ""
-        try:
-            from .interactive import arrow_select as _arrow_select
+        from ui.menu import select_menu
 
-            _chosen_action = _arrow_select(
-                "Task action:",
-                [(a, a) for a in _task_actions],
-                default=None,
+        command = (
+            select_menu(
+                "Task action",
+                [(action, action) for action in _task_actions],
+                console=console,
+                default="done",
+                prompt="Tasks",
+                allow_custom=True,
             )
-        except Exception:  # noqa: BLE001 - arrow UI unavailable; fall back to typed prompt
-            _chosen_action = None
-        if _chosen_action is not None:
-            command = _chosen_action.strip()
-            if command.lower() in needs_task_id:
-                _tid = console.input("[info]Task id: [/info]").strip()
-                if _tid:
-                    command = f"{command} {_tid}"
-        if not command:
-            from ui.menu import select_menu
-
-            command = (
-                select_menu(
-                    "Task action",
-                    [(action, action) for action in _task_actions],
-                    console=console,
-                    default="done",
-                    prompt="Tasks",
-                    allow_custom=True,
-                )
-                or ""
-            )
-            if command.lower() in needs_task_id:
-                _tid = console.input("[info]Task id: [/info]").strip()
-                if _tid:
-                    command = f"{command} {_tid}"
+            or ""
+        )
+        if command.lower() in needs_task_id:
+            _tid = console.input("[info]Task id: [/info]").strip()
+            if _tid:
+                command = f"{command} {_tid}"
         if command.lower() in {"done", "exit", "back", "q"}:
             break
         if command.lower() == "list":

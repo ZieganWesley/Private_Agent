@@ -140,7 +140,7 @@ def run_provider_readiness_gate(
             .strip()
             .lower()
         )
-    except EOFError, KeyboardInterrupt:
+    except EOFError:
         answer = "n"
     if answer in {"n", "no"}:
         with _suppress_terminal_errors():
@@ -277,7 +277,7 @@ def confirm_enter_chat(
                 .strip()
                 .lower()
             )
-        except EOFError, KeyboardInterrupt:
+        except EOFError:
             return "enter"
         if answer in {"", "y", "yes", "enter"}:
             return "enter"

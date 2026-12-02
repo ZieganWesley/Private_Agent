@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import subprocess
@@ -25,6 +26,7 @@ import asyncio
 import fcntl
 import os
 import sys
+from pathlib import Path
 import termios
 
 # Make the PTY the controlling terminal so TIOCSWINSZ delivers SIGWINCH to
@@ -189,13 +191,13 @@ if os.environ.get("PA_REAL_PROMPT"):
 
 
 if os.environ.get("PA_PTY_REAL_SETUP"):
-    import agent.interactive as interactive
+    import ui.menu as ui_menu
 
-    def _arrow_default(_title, choices, default=None):
-        values = {value for value, _label in choices}
-        return default if default in values else choices[0][0]
+    def _menu_default(_title, options, *, default=None, **_kwargs):
+        values = [value for value, _label in options]
+        return default if default in values else values[0]
 
-    interactive.arrow_select = _arrow_default
+    ui_menu.select_menu = _menu_default
     runtime._discover_available_local_runtimes = lambda: [
         SimpleNamespace(
             name="pty-local",
@@ -203,6 +205,44 @@ if os.environ.get("PA_PTY_REAL_SETUP"):
             base_url="http://127.0.0.1:1",
             kind="openai",
         )
+    ]
+    runtime._make_selected_local_chat_model = lambda *_args, **_kwargs: _FakeLLM()
+    runtime.inspect_openai_compatible_model_capabilities = lambda *_args, **_kwargs: {
+        "tools": False,
+        "function_calls": False,
+        "structured_output": False,
+        "thinking": False,
+        "vision": False,
+        "audio": False,
+        "context_window": 4096,
+    }
+elif os.environ.get("PA_PTY_REAL_MENUS"):
+    import ui.config_flow as config_flow
+    import ui.directory_picker as directory_picker
+    from database import PersistentMemory
+
+    _seeded = PersistentMemory()
+    _seeded.save_message("pty-session", "human", "hello")
+    _seeded.close()
+
+    directory_picker.pick_directory = lambda *args, **kwargs: Path(
+        os.environ["PA_WORKSPACE"]
+    )
+    config_flow.resolve_rag_path = lambda *args, **kwargs: ""
+
+    runtime._discover_available_local_runtimes = lambda: [
+        SimpleNamespace(
+            name="pty-alpha",
+            models=["alpha-1", "alpha-2"],
+            base_url="http://127.0.0.1:1",
+            kind="openai",
+        ),
+        SimpleNamespace(
+            name="pty-beta",
+            models=["beta-1"],
+            base_url="http://127.0.0.1:2",
+            kind="openai",
+        ),
     ]
     runtime._make_selected_local_chat_model = lambda *_args, **_kwargs: _FakeLLM()
     runtime.inspect_openai_compatible_model_capabilities = lambda *_args, **_kwargs: {
@@ -411,6 +451,11 @@ def run_cli_in_pty(
         termios.TIOCSWINSZ,
         struct.pack("HHHH", 30, width, 0, 0),
     )
+
+    def _preexec() -> None:
+        os.setsid()
+        fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+
     process = subprocess.Popen(
         [sys.executable, "-u", str(harness)],
         stdin=slave,
@@ -418,9 +463,12 @@ def run_cli_in_pty(
         stderr=slave,
         cwd=Path(cwd) if cwd is not None else repository,
         env=environment,
-        start_new_session=True,
+        preexec_fn=_preexec,
     )
     os.close(slave)
+
+    with contextlib.suppress(Exception):
+        os.tcsetpgrp(master, process.pid)
     output = bytearray()
     pending = deque(replies)
     cursor = 0

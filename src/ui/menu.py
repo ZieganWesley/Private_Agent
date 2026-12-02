@@ -102,7 +102,9 @@ def select_menu(
         message += f" (Default: {escape(str(default_display))})"
     try:
         answer = str(choose(f"[info]{message}: [/info]")).strip()
-    except EOFError, KeyboardInterrupt:
+    except EOFError:
+        # Ctrl+C is a request to stop configuring, so it is not turned into a
+        # default answer here; it propagates to the CLI's interrupt handler.
         return None
     if not answer:
         return default

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 
+import pytest
 from rich.console import Console
 
 from ui.menu import MenuOption, menu_panel, select_menu
@@ -85,6 +86,22 @@ def test_select_menu_returns_a_custom_model_id_when_allowed():
     )
 
     assert picked == "my-custom-model"
+
+
+def test_select_menu_propagates_ctrl_c_instead_of_choosing_the_default():
+    console, _buffer = _console()
+
+    def interrupted(_prompt: str) -> str:
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        select_menu(
+            "Models",
+            [("one", "One")],
+            console=console,
+            input_fn=interrupted,
+            default="one",
+        )
 
 
 def test_select_menu_invalid_answer_falls_back_to_the_default():

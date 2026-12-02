@@ -138,7 +138,7 @@ def select_recent_session(
                 .strip()
                 .lower()
             )
-        except EOFError, KeyboardInterrupt:
+        except EOFError:
             return None
         if answer in {"y", "yes"}:
             return sessions[0].session_id

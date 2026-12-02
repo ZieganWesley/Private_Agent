@@ -43,23 +43,6 @@ def choose_route(
         return routes[default]
 
     title = f"{role.capitalize()} model"
-    choices = [
-        (str(index), f"{route.label} · {route.model}")
-        for index, route in enumerate(routes)
-    ]
-    chosen = None
-    try:
-        from agent.interactive import arrow_select
-
-        chosen = arrow_select(title, choices, default=str(default))
-    except Exception:  # noqa: BLE001 - fall back to the numbered prompt
-        chosen = None
-    if chosen is not None:
-        try:
-            return routes[int(chosen)]
-        except IndexError, TypeError, ValueError:
-            return routes[default]
-
     from ui.menu import select_menu
 
     answer = select_menu(
