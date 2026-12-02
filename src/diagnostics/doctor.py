@@ -227,7 +227,7 @@ def _read_proc_meminfo_total_gb() -> float | None:
             ["sysctl", "-n", "hw.memsize"], text=True, stderr=subprocess.DEVNULL
         ).strip()
         return round(int(out) / (1024**3), 2)
-    except Exception:  # noqa: BLE001
+    except Exception:  # noqa: BLE001 - sysctl is optional and may be missing
         return None
     return None
 
