@@ -13,6 +13,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
 
+from rich.color import Color, ColorType
 from rich.console import Console
 
 from ui.chat_ui import ChatTranscript
@@ -21,7 +22,15 @@ from ui.ribbon import ribbon_text, status_ribbon
 from ui.session_ui import SessionUI
 from ui.spinner import StatusIndicator
 from ui.state import StatusState, context_bar, context_state_line
-from ui.theme import ACCESSIBLE_ENV, NO_COLOR_ENV, build_theme
+from ui.theme import (
+    ACCESSIBLE_ENV,
+    DARK_STYLES,
+    LIGHT_MESSAGE_LEVELS,
+    LIGHT_STYLES,
+    MESSAGE_LEVELS,
+    NO_COLOR_ENV,
+    build_theme,
+)
 
 
 @contextmanager
@@ -55,6 +64,164 @@ def _render(renderable: Any, width: int) -> str:
         force_terminal=False,
     ).print(renderable)
     return buffer.getvalue()
+
+
+# Contrast audit -------------------------------------------------------
+# WCAG AA floor: 4.5:1 for text and 3:1 for borders and gauges. A style is
+# measured against the terminal background it is drawn on (black for the dark
+# palette, white for the light one) or, for a ribbon segment, against the
+# panel that hosts the line.
+
+_AA_TEXT = 4.5
+_AA_NON_TEXT = 3.0
+_NON_TEXT_PREFIXES = ("border", "context.bar")
+_RIBBON_PANEL_TEXT = ("ribbon.val", "ribbon.accent", "ribbon.group")
+_MARKUP_WORDS = frozenset({"bold", "dim", "italic", "reverse", "underline", "strike"})
+_DEPTHS = ("16-colour", "truecolor")
+
+
+def _rgb(value: str, *, standard: bool) -> tuple[float, float, float]:
+    """Return a colour as 0-1 sRGB, as a 16-colour terminal would show it.
+
+    With ``standard`` a 256-colour or hex value is downgraded to the nearest
+    ANSI colour first, so the audit sees what the terminal actually emits
+    rather than what the theme asked for. An assumed terminal background is
+    not a theme colour and is measured as given.
+    """
+    colour = Color.parse(value)
+    if standard and colour.type != ColorType.STANDARD:
+        colour = colour.downgrade(ColorType.STANDARD)
+    triple = colour.get_truecolor()
+    return triple.red / 255, triple.green / 255, triple.blue / 255
+
+
+def _luminance(value: tuple[float, float, float]) -> float:
+    """Return the WCAG relative luminance of an sRGB colour."""
+
+    def channel(component: float) -> float:
+        if component <= 0.03928:
+            return component / 12.92
+        return ((component + 0.055) / 1.055) ** 2.4
+
+    red, green, blue = (channel(component) for component in value)
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+
+def _contrast(
+    foreground: tuple[float, float, float], background: tuple[float, float, float]
+) -> float:
+    """Return the WCAG contrast ratio of two sRGB colours."""
+    lighter = max(_luminance(foreground), _luminance(background))
+    darker = min(_luminance(foreground), _luminance(background))
+    return (lighter + 0.05) / (darker + 0.05)
+
+
+def _style_parts(style: str) -> tuple[str | None, str | None, bool]:
+    """Split a rich style into ``(foreground, background, dim)`` names."""
+    foreground: str | None = None
+    background: str | None = None
+    dim = False
+    words = style.split()
+    index = 0
+    while index < len(words):
+        word = words[index]
+        if word == "dim":
+            dim = True
+            index += 1
+            continue
+        if word == "on" and index + 1 < len(words):
+            background = words[index + 1]
+            index += 2
+            continue
+        if word not in _MARKUP_WORDS:
+            foreground = word
+        index += 1
+    return foreground, background, dim
+
+
+def _audit_palette(
+    styles: dict[str, str],
+    levels: dict[str, str],
+    default_background: str,
+    label: str,
+) -> tuple[list[str], dict[str, list[float]]]:
+    """Audit one palette at both depths and return failures and minimums.
+
+    ``minimums`` holds the lowest text and non-text ratio for each depth.
+    """
+    panels = {
+        state: styles[f"ribbon.bg.{state}"].split("on ", 1)[1]
+        for state in ("busy", "ready")
+    }
+    failures: list[str] = []
+    minimums: dict[str, list[float]] = {
+        "text": [float("inf")] * 2,
+        "ui": [float("inf")] * 2,
+    }
+    for name, style in sorted({**styles, **levels}.items()):
+        foreground, background, dim = _style_parts(style)
+        if foreground is None or foreground == "default":
+            # A panel fill, or the terminal's own foreground, which the
+            # theme does not choose and cannot measure.
+            continue
+        if name.startswith(_RIBBON_PANEL_TEXT):
+            background = panels[name.rsplit(".", 1)[-1]]
+        required = _AA_NON_TEXT if name.startswith(_NON_TEXT_PREFIXES) else _AA_TEXT
+        kind = "ui" if required == _AA_NON_TEXT else "text"
+        for index, standard in enumerate((True, False)):
+            foreground_rgb = _rgb(foreground, standard=standard)
+            if background:
+                background_rgb = _rgb(background, standard=standard)
+            else:
+                background_rgb = _rgb(default_background, standard=False)
+            if dim:
+                # Most terminals dim by about half, so audit the blended glyph.
+                foreground_rgb = tuple(
+                    channel * 0.5 + base * 0.5
+                    for channel, base in zip(
+                        foreground_rgb, background_rgb, strict=True
+                    )
+                )
+            ratio = _contrast(foreground_rgb, background_rgb)
+            minimums[kind][index] = min(minimums[kind][index], ratio)
+            if ratio < required:
+                failures.append(
+                    f"{label} {name} at {_DEPTHS[index]}: "
+                    f"{ratio:.2f}:1 below {required:.1f}:1"
+                )
+    return failures, minimums
+
+
+def theme_contrast(console: Any = None) -> None:
+    """Report and assert the WCAG AA floor at both colour depths.
+
+    A 16-colour terminal approximates each 256-colour or hex token, so a
+    palette that only clears the floor in truecolor is not accessible there.
+    """
+    levels = {
+        "dark": {name: colour for name, (colour, _symbol) in MESSAGE_LEVELS.items()},
+        "light": dict(LIGHT_MESSAGE_LEVELS),
+    }
+    failures: list[str] = []
+    reports: list[str] = []
+    for styles, background, label in (
+        (DARK_STYLES, "#000000", "dark"),
+        (LIGHT_STYLES, "#ffffff", "light"),
+    ):
+        palette_failures, minimums = _audit_palette(
+            styles, levels[label], background, label
+        )
+        failures += palette_failures
+        reports.append(
+            f"{label} palette: text {minimums['text'][0]:.2f}:1 "
+            f"({_DEPTHS[0]}) / {minimums['text'][1]:.2f}:1 ({_DEPTHS[1]}); "
+            f"borders {minimums['ui'][0]:.2f}:1 / {minimums['ui'][1]:.2f}:1"
+        )
+    if console is not None:
+        console.print("[dim]Contrast minima (16-colour / truecolor):[/dim]")
+        for report in reports:
+            console.print(f"  {report}")
+    assert not failures, "low-contrast theme tokens: " + "; ".join(failures)
 
 
 def run_ui_check(console: Any = None) -> int:
@@ -358,6 +525,7 @@ def run_ui_check(console: Any = None) -> int:
         ("transcript", transcript),
         ("turn", turn),
         ("status_bar", status_bar),
+        ("theme_contrast", lambda: theme_contrast(target)),
     ):
         record(name, fn)
 
