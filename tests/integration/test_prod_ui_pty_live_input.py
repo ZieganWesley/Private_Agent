@@ -65,7 +65,7 @@ def _requests(tmp_path: Path) -> list[str]:
 
 
 def _frame(tmp_path: Path, name: str) -> str:
-    return ansi_screen((tmp_path / name).read_text(encoding="utf-8"))
+    return ansi_screen((tmp_path / name).read_text(encoding="utf-8", errors="replace"))
 
 
 def test_pty_live_input_accepts_typing_completion_and_steering(tmp_path):

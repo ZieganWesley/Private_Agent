@@ -29,7 +29,7 @@ from ui.session_picker import (
 
 def _console() -> tuple[Console, io.StringIO]:
     stream = io.StringIO()
-    return Console(file=stream, width=100, no_color=True), stream
+    return Console(file=stream, width=200, no_color=True), stream
 
 
 def _render(renderable) -> str:
