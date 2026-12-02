@@ -49,6 +49,9 @@ jobs:
         continue-on-error: true
         run: mypy --ignore-missing-imports src
 
+      - name: MyPy (blocking scopes)
+        run: mypy --ignore-missing-imports src/ui src/config
+
   smoke:
     name: Core Smoke Test
     strategy:
@@ -77,6 +80,10 @@ jobs:
           # RLIMIT_AS does not exist on macOS, so only cap Linux runs.
           if [ "$RUNNER_OS" = "Linux" ]; then ulimit -v 2400000; fi
           python -c "import cli, agent.runtime, config; print('core import ok')"
+
+      - name: Import Time Budget
+        run: |
+          python scripts/check_import_budget.py
 
   test:
     name: Pytest

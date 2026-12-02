@@ -34,3 +34,11 @@
 - Registered aliases include `download_media`, `search_and_download_media`, and related names.
 - Supports direct URLs and search-result URL extraction; returns concise status and saved file path.
 - Tests: `tests/unit/test_media_download.py`.
+
+## Thinking override
+- `THINKING_OVERRIDE` (config `models.thinking_override`, or the `THINKING_OVERRIDE` global in `agent.runtime`) forces thinking slash commands (`/thinking`, `/think`, `/effort`, `/think-status`) to be available even when the active provider reports no thinking capability. When disabled for a provider, those commands are blocked and shown as disabled (strikethrough) in completion.
+- See `agent/thinking_availability.py`.
+
+## Disabled commands UX
+- Commands in the disabled set are excluded from slash suggestions and rendered with strikethrough in help/completion; Tab skips disabled entries. `THINKING_OVERRIDE` can re-enable thinking commands.
+- See `ui/completion.py`.

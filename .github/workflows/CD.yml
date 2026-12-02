@@ -72,6 +72,11 @@ jobs:
           ulimit -v 2400000
           private-agent --help
 
+      - name: Generate changelog
+        run: |
+          python scripts/generate_changelog.py
+          cat CHANGELOG.md dist/RELEASE_ASSETS.md > dist/RELEASE_NOTES.md
+
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -83,4 +88,4 @@ jobs:
           gh release create "$RELEASE_TAG" \
             dist/* \
             --title "Build $RELEASE_BRANCH" \
-            --notes-file dist/RELEASE_ASSETS.md
+            --notes-file dist/RELEASE_NOTES.md
