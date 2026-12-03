@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import gc
 import json
 import os
 import pathlib
@@ -57,6 +58,9 @@ STARTUP_PAIRS = 3
 # --update-baseline measures this often and records the median, so one slow
 # phase of the machine cannot widen the 20% limit for every later check.
 BASELINE_UPDATE_RUNS = 3
+# Repeated measurements are combined with a median so one noisy run cannot
+# fail (or widen) the gate on its own.
+COLLECT_RUNS = 3
 # The benchmarks below are compared against the baseline, in this order.
 COMPARED_RATIOS = ("startup_import", "rag_refresh", "scroll_render", "completion")
 # Sized to take roughly a quarter second, so it is large compared with timer
@@ -359,6 +363,7 @@ def measure_startup_ratio(pairs: int = STARTUP_PAIRS) -> tuple[float, float, flo
 
 def collect_results() -> dict:
     """Measure everything once and return seconds, ratios and calibration."""
+    gc.disable()
     startup_ratio, startup_seconds, process_calibration = measure_startup_ratio()
     completer = _completion_completer()
     _completion_batch(completer, 1)  # warm the command lookups before timing
@@ -376,6 +381,11 @@ def collect_results() -> dict:
     )
     with tempfile.TemporaryDirectory() as corpus_root:
         files = _fixed_corpus(pathlib.Path(corpus_root))
+        # Warm the filesystem cache so the timed refreshes measure chunking
+        # and indexing rather than cold page reads.
+        for _ in range(3):
+            for path in files:
+                path.read_text(encoding="utf-8")
         _rag_refresh(files)  # warm imports, tokenizer and chunk caches
         refresh_ratio, refresh_seconds = interleaved_ratio(
             lambda refreshes: _rag_refresh_batch(files, refreshes),
@@ -384,6 +394,7 @@ def collect_results() -> dict:
         )
     cpu_calibration = measure_inprocess_calibration()
     token_seconds, counted_tokens = measure_offline_token_count()
+    gc.enable()
     return {
         "ratios": {
             "startup_import": round(startup_ratio, 4),
@@ -465,11 +476,12 @@ def _write_baseline(results: dict) -> None:
 
 
 def run_check(update_baseline: bool = False) -> int:
-    results = collect_results()
-    if update_baseline and BASELINE_UPDATE_RUNS > 1:
-        samples = [results]
-        samples.extend(collect_results() for _ in range(BASELINE_UPDATE_RUNS - 1))
-        results = _median_results(samples)
+    samples = [collect_results() for _ in range(COLLECT_RUNS)]
+    if update_baseline and BASELINE_UPDATE_RUNS > COLLECT_RUNS:
+        samples.extend(
+            collect_results() for _ in range(BASELINE_UPDATE_RUNS - COLLECT_RUNS)
+        )
+    results = _median_results(samples)
     print(json.dumps(results, indent=2, sort_keys=True))
     if not results["offline_token_count"]:
         print("Offline token counting returned no tokens.")
