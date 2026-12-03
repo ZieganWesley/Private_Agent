@@ -81,13 +81,13 @@ def _calculator_metrics() -> dict[str, int]:
         expressions.append(f"round(sin({index}) + cos({index}), 4)")
         expressions.append(f"abs({index - 500}) + ceil(log({index + 2}))")
 
-    results = [calculate.invoke({"expression": expression}) for expression in expressions]
+    results = [
+        calculate.invoke({"expression": expression}) for expression in expressions
+    ]
     texts = [str(result) for result in results]
     return {
         "evaluations": len(results),
-        "failures": sum(
-            1 for text in texts if text.startswith("Calculation error")
-        ),
+        "failures": sum(1 for text in texts if text.startswith("Calculation error")),
         "total_result_chars": sum(len(text) for text in texts),
     }
 
@@ -168,9 +168,7 @@ def write_baseline(path: Path | str = BASELINE_PATH) -> Path:
     """Write the regenerated baseline to *path* and return the path."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps(build_baseline(), indent=2) + "\n", encoding="utf-8"
-    )
+    path.write_text(json.dumps(build_baseline(), indent=2) + "\n", encoding="utf-8")
     return path
 
 
@@ -189,9 +187,7 @@ def check_baseline(path: Path | str = BASELINE_PATH) -> int:
         print(f"No usable baseline at {path} ({exc}).")
         return 1
     if recorded.get("format") != BASELINE_FORMAT:
-        print(
-            f"Baseline format {recorded.get('format')!r} is not {BASELINE_FORMAT}."
-        )
+        print(f"Baseline format {recorded.get('format')!r} is not {BASELINE_FORMAT}.")
         return 1
     current = collect_metrics()
     if recorded.get("metrics") != current:

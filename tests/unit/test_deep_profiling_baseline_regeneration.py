@@ -59,9 +59,10 @@ def test_cli_regenerate_writes_file(tmp_path):
     )
     assert result.returncode == 0, result.stderr
     assert destination.exists()
-    assert json.loads(destination.read_text(encoding="utf-8"))["metrics"] == json.loads(
-        regen.BASELINE_PATH.read_text(encoding="utf-8")
-    )["metrics"]
+    assert (
+        json.loads(destination.read_text(encoding="utf-8"))["metrics"]
+        == json.loads(regen.BASELINE_PATH.read_text(encoding="utf-8"))["metrics"]
+    )
 
 
 def test_cli_check_mode_does_not_write(tmp_path):
