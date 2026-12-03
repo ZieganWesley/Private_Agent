@@ -1,0 +1,300 @@
+# Changelog
+
+## v0.2.0 - 2026-12-03
+
+## Features
+
+- **ui:** strike through unavailable thinking slash commands
+- **agent:** steer, pause and stop a run from the chat pane
+- **ui:** complete commands and @files in the chat pane
+- **ui:** share one completion catalogue across both inputs
+- **ui:** complete PROD_UI migration phases 0-6
+- **rag:** discover and select embedding and rerank models generically
+- **rag:** remember the embedding and reranker routes
+- **status:** show full-mode internet consent state
+- **permissions:** require one-time network consent in full mode
+- **sandbox:** let config tighten risky-program, system-path and RAG lists (K10/14.11)
+- **tools:** make location endpoints, weather limits and tokenizer configurable (K6/14.8)
+- **rag:** make indexed file types and SQLite chunking configurable (K5/14.7)
+- **config:** make display, search, citation and compaction caps configurable (K4/14.6)
+- **config:** move code-task sandbox limits into settings (K2/14.4)
+- **doctor:** show the context budget plan
+- **ui:** take the input prompt from the theme
+- **ui:** give a truncated tool result a footer naming /expand (R9)
+- **ui:** draw context budgets as bars with an overflow marker (R8)
+- **ui:** one status panel for /status and --doctor (R7)
+- **ui:** frame startup output as rules and key/value columns (R6)
+- **ui:** turn model failures into an actionable panel
+- **ui:** show tool arguments as a panel grid instead of one flat line
+- **ui:** render /help as a rich tree instead of joined markup
+- **ui:** colour each status-ribbon segment by meaning
+- **ui:** theme every renderable and honour --light
+- **cli:** page long /help output instead of flooding the screen
+- **ui:** make file paths in tool results clickable
+- **ui:** use human labels in the status ribbon
+- **ui:** show the active provider kind in the status ribbon
+- **ui:** honour a reduced-motion setting for status indicators
+- describe online endpoints as a configurable list
+- expose the planned rerank configuration surface
+- validate config.json and configured endpoints in --doctor
+- call native llama.cpp completion with a whitelisted payload
+- round-trip Responses tool calls and stream deltas
+- add opt-in raw completions for session summaries
+- gate prefix caching and bound rerank candidates
+- trim history before deciding to compact
+- record endpoint telemetry on real provider requests
+- report requested, allocated, and used context tokens
+- wire the RAG cutoff into retrieval and citations
+- cut RAG results by score, budget, and dedupe
+- resolve embedding provider, model, and endpoint from the catalog
+- build the turn prompt from the engine allocation
+- allocate context from real source shares and constraints
+- derive local request limits from the model catalog
+- classify local and online models through the catalog
+- add a provenance-aware model catalog with TTL lookups
+- wire context telemetry and cache policy into turns
+- select completions or responses provider API mode
+- run missions across automatic iterations
+- cancel in-flight model streams on stop
+
+## Bug Fixes
+
+- **filesystem:** resolve root before relative-path check
+- **tests:** make PTY smoke tests robust to truncated snapshots
+- **agent:** keep the pane live through the first model call
+- **ui:** announce the in-pane reader and clear the frame on resize
+- boot on Python 3, close the session once, and pin the ready screen
+- **runtime:** route shutdown through session startup cleanup
+- **chat:** make the transcript the only streaming owner
+- **chat:** preserve final output across stream handoff
+- **research:** avoid duplicate connectivity probes
+- **cli:** keep approval prompts visible during a turn
+- **cli:** stop the status footer before Goodbye
+- **agent:** declare facade aliases only once
+- **agent:** send strict chat templates a single leading system message
+- **doctor:** detect memory via /proc/meminfo without psutil
+- **doctor:** print through the shared console and suspend the footer
+- **ui:** print the status ribbon once per turn, from the footer
+- **ui:** colour the context gauge with the ribbon's context tokens
+- **tools:** reap the whole background process group on stop
+- **agent:** record one model call per turn across empty-response retries
+- **agent:** contain tool-call exceptions instead of aborting the turn
+- **ui:** strip terminal control sequences from untrusted output
+- **code_tasks:** stop sandboxed git from reading the host configuration
+- **code_tasks:** let the Seatbelt profile reach the Apple toolchain
+- **sandbox:** run sandboxed children from inside the workspace
+- **code-tasks:** let the seatbelt profile resolve the workspace path
+- **ci:** apply the memory cap only on Linux (G0-9)
+- **code-tasks:** clamp sandbox limits to inherited hard limits (G0-8)
+- **packaging:** ship plan_limits so the installed wheel can import (G0-7)
+- **permissions:** require confirmation for full mode and gate mutating packs
+- **code_tasks:** default-deny macOS sandbox and scrub child secrets
+- **network:** cancellation-safe async permits via asyncio.Semaphore
+- **ui:** restore the accessible flag after the UI self-check
+- **config:** make documented settings take effect
+- **code-tasks:** keep sandboxed interpreter on its own libpython
+- **cli:** page the merged /help tree on a terminal
+- **ui:** escape untrusted text before it reaches the markup parser (R11)
+- make the lint and security CI jobs pass
+- package endpoint_legacy module so installed CLI can import config
+- honor runtime token ceilings when resolving turn limits
+- restore logger levels when debug logging stops
+- keep legacy prompt helpers importable from the agent facade
+- install BeautifulSoup for core web tools and gate rag-only tests
+- make steering reader stoppable and fd-based
+- make steering reader stoppable and fd-based
+- give started missions plan, work, and verify steps
+- give started missions plan, work, and verify steps
+
+## Performance
+
+- **ui:** cache ribbon height to reduce chat scroll jank
+- keep SQLite turn writes and task reads off the event loop
+
+## Refactors
+
+- **runtime:** remove provider-gate wrapper indirection
+- **ui:** move subagent-runner setup out of SessionUI surface
+- **session:** restore the 1900-line runtime guard
+- **chat:** let transcript own streaming writes
+- **ui:** move the developer self-check out of the shipped package
+- **config:** keep defaults in one module and read them from settings (K9/14.3)
+- **plans:** give plan validation one source of limits (K8/14.9)
+- **cli:** move the UI self-check out of the flag surface
+- **python:** adopt 3.14 idioms flagged by ruff at target py314
+- **runtime:** build the /status panel in its own command module
+- **ui:** render task plans through the shared Markdown view
+- **ui:** one Markdown renderer for streamed and complete replies (R10)
+- **ui:** move the last hardcoded panel borders onto theme tokens
+- keep the session loop under its size guard
+- drop provider presets and install probing
+- remove installed-application provider probing
+
+## Documentation
+
+- document models.thinking_override and disabled thinking commands
+- **audit:** cite the modules that implement the live status bar
+- retire the plans folder now that it has been imported
+- point the developer checks at the module entry point
+- document every configuration key and its accepted values
+- explain why KV cache hints stay inspection-only
+
+## Tests
+
+- **pty:** prove live input, completion and controls in a real terminal
+- **ui:** prove the pane receives the real command catalogue
+- **runtime:** account for shutdown session cleanup
+- **runtime:** prove reconfigure tears down and reruns setup
+- **pty:** exercise real configuration and reconfigure
+- **pty:** keep the full transcript after resize
+- **commands:** verify footer commands reach session dispatch
+- **cli:** cover the PTY shutdown screen after Goodbye
+- **tools:** expect the platform's sandbox workspace path in shell scripts
+- keep platform-specific assertions tied to the platform under test
+- **agent:** confirm full mode in the sandboxed code-task CLI tests
+- **agent:** confirm full mode in the MCP timeout and redaction CLI tests (G0-6)
+- **code_tasks:** update sandbox AS cap to 4 GiB
+- **runtime:** accept the literal input prompt in the resumed-session fake
+- **runtime:** accept the literal input prompt in the resumed-session fake
+- **runtime:** accept the literal input prompt in the resumed-session fake
+- **runtime:** accept the literal input prompt in the resumed-session fake
+- **ui:** exercise every colour depth in the UI check
+- derive the sandbox loader expectation from the remap rule
+- skip the image normalization test without numpy
+- assert the RAG path in rendered startup output
+- **ui:** make --ui-check verify the renderables it exercises
+- isolate RAG retrieval from the follow-up query cache
+- prove the M3 provider paths over stubbed HTTP
+- drive Responses tool calls and streaming over a stub
+- cover raw completions gating and summary fallback
+- cover KV gating, prefix stability, and candidate caps
+- cover trim-first compaction decisions
+- prove a stopped mission ends prompting and frees its lease
+- prove a stopped mission ends prompting and frees its lease
+
+## Build & Maintenance
+
+- **mission:** finalize release automation, profiling, and test updates
+- format with the repository's pinned ruff
+- use short pytest tracebacks so failed-test summaries stay visible
+- allow bwrap namespaces on AppArmor-restricted Linux runners
+- **rag:** apply ruff format to src/rag/indexing.py (N1)
+- install Bubblewrap only on Linux and stop deleting run history
+- track the event-loop benchmark and ignore local artifacts
+- add OS matrix to smoke and test jobs; document platform setup
+- delete every previous workflow run, not just the newest 100
+- delete previous workflow runs before the pipeline starts
+- run CI on ubuntu only
+- allow manual CI runs via workflow_dispatch
+- install bubblewrap only on Linux and profile a live process
+- run CI and CD on Python 3.14
+- **python:** target Python 3.14 in packaging and tooling
+- run the workflows on Python 3.12 and stop failing on pre-existing mypy errors
+- make the lint, audit and release workflows pass
+- justify the streaming cancellation exception boundary
+
+## Other Changes
+
+- Implement CD release automation with versioning and changelog commits
+- Make performance check deterministic and refresh baseline
+- Apply ruff formatting
+- Implement mission changes: release automation, profiling, runtime split, CI gates, docs, tests
+- Split runtime helpers into focused modules
+- Add release automation, import budget, and documentation
+- Remove duplicate arrow menu flow and prove PTY startup/config UX
+- Raise terminal UI palette contrast and audit it at both colour depths
+- Fix source-hygiene CI failure in doctor memory fallback
+- Fix CI failures: cross-platform memory fallback and ruff formatting
+- UI Updates
+- Refresh the chat layout when only the terminal height changes.
+- Refresh the full-screen chat layout when the terminal is resized.
+- Run the PTY smoke test at 80, 100 and 160 columns.
+- Keep the chat ribbon and runtime panel readable at narrow widths.
+- Remove platform plumbing the reference header never showed.
+- Bind real runtime facts to the production chat ribbon.
+- Cover the production UI ready surface with a PTY smoke test.
+- Match the production UI reference banner, panes and ribbon.
+- Add PROD_UI reference as a read-only test fixture
+- Add focused end-to-end check for production UI session surface
+- Print the command footer once in the ready header
+- Remove raw terminal input handling from ChatScreenUI
+- Use the combined production ready header and full-screen chat surface
+- Adopt the production runtime info panel.
+- Cover interactive RAG route selection at startup.
+- Prove mid-turn network consent in the PTY harness.
+- Reuse the PTY harness for broader D29 coverage.
+- Wire live mission controls into the running turn.
+- Group session statistics by topic on exit.
+- Render numbered menus through one Rich menu helper.
+- Render the startup banner with pyfiglet.
+- Include the selected online endpoint in RAG discovery.
+- Update CI.yml
+- Update CI.yml
+- Update CI.yml
+- Update CI.yml
+- Wire /mission into the session loop
+- Stop probing installed applications in the runtime path
+- Add RAG cutoff and compaction policy helpers
+- Add optional /v1/completions and /v1/responses transports
+- Add optional llama.cpp native endpoint support
+- Add durable missions, a guarded controller, and /mission commands
+- Add mid-turn steering state, input channel, and safe-point queueing
+- Add optional /v1/rerank with a local cosine fallback
+- Add an OpenAI-compatible endpoint registry with roles and limits
+- Align config path tests with the merged remote default
+- Add context engine budgeting, profiles, sources, and telemetry
+- Update .gitignore
+
+## Merged Pull Requests
+
+- #52
+- #53
+- #54
+- #55
+- #56
+- #57
+- #58
+- #59
+- #60
+- #61
+- #62
+- #63
+- #64
+- #65
+- #66
+- #67
+- #68
+- #69
+- #70
+- #71
+- #72
+- #73
+- #74
+- #75
+- #76
+- #77
+- #78
+- #79
+- #80
+- #81
+- #82
+- #84
+- #85
+- #86
+- #87
+- #88
+- #89
+- #90
+- #91
+- #92
+- #93
+- #94
+- #95
+- #96
+- #97
+- #98
+- #99
+- #101
+- #102
+- #103
+- #104
