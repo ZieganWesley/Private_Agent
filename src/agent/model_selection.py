@@ -374,6 +374,7 @@ def _discover_available_local_runtimes() -> list[LocalRuntime]:
                     base_url=runtime.base_url,
                     models=configured_models,
                     embedding_models=runtime.embedding_models,
+                    reranker_models=runtime.reranker_models,
                     records=runtime.records,
                 )
             )
@@ -385,6 +386,7 @@ def _discover_available_local_runtimes() -> list[LocalRuntime]:
                     base_url=runtime.base_url,
                     models=runtime.models,
                     embedding_models=runtime.embedding_models,
+                    reranker_models=runtime.reranker_models,
                     records=runtime.records,
                 )
             )

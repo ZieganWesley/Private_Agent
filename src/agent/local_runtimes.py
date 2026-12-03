@@ -17,6 +17,7 @@ from utils.run_logging import RUN_LOGGER, log_event
 from .model_catalog import (
     DEFAULT_CATALOG_TTL_SECONDS,
     ROLE_EMBEDDING,
+    ROLE_RERANKER,
     ModelRecord,
     iter_model_entries,
     record_from_listing_entry,
@@ -35,6 +36,7 @@ class LocalRuntime:
     base_url: str
     models: tuple[str, ...]
     embedding_models: tuple[str, ...] = ()
+    reranker_models: tuple[str, ...] = ()
     records: tuple[ModelRecord, ...] = ()
 
 
@@ -136,8 +138,13 @@ def _probe_endpoint(
             embedding_models = tuple(
                 record.model_id for record in records if record.role == ROLE_EMBEDDING
             )
+            reranker_models = tuple(
+                record.model_id for record in records if record.role == ROLE_RERANKER
+            )
             models = tuple(
-                record.model_id for record in records if record.role != ROLE_EMBEDDING
+                record.model_id
+                for record in records
+                if record.role not in (ROLE_EMBEDDING, ROLE_RERANKER)
             )
             return LocalRuntime(
                 name,
@@ -145,6 +152,7 @@ def _probe_endpoint(
                 base_url.rstrip("/"),
                 models,
                 embedding_models,
+                reranker_models,
                 records,
             )
     except (httpx.HTTPError, ValueError, ConnectionError, OSError) as exc:
