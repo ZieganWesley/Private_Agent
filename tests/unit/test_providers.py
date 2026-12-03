@@ -388,6 +388,47 @@ def test_embedding_models_are_filtered_out_for_openai_compatible_servers():
     assert [runtime.models for runtime in runtimes] == [("qwen3-8b",), ()]
 
 
+def test_reranker_only_models_are_excluded_from_chat_but_kept_for_reranking(
+    monkeypatch,
+):
+    from agent import model_selection
+    from agent.local_runtimes import discover_local_runtimes
+    from rag.embedding_resolver import rerank_routes
+
+    responses = {
+        "http://127.0.0.1:11434/api/tags": {"models": []},
+        "http://127.0.0.1:1234/v1/models": {
+            "data": [
+                {"id": "qwen3-8b"},
+                {"id": "bge-reranker-v2-m3", "type": "reranker"},
+            ]
+        },
+    }
+
+    runtimes = discover_local_runtimes(
+        "http://127.0.0.1:11434",
+        [{"name": "LM Studio", "base_url": "http://127.0.0.1:1234/v1"}],
+        client_factory=_fake_runtime_client(responses),
+    )
+
+    assert [runtime.models for runtime in runtimes] == [("qwen3-8b",), ()]
+    assert [runtime.reranker_models for runtime in runtimes] == [
+        ("bge-reranker-v2-m3",),
+        (),
+    ]
+    assert [(route.label, route.model) for route in rerank_routes(runtimes)] == [
+        ("LM Studio", "bge-reranker-v2-m3")
+    ]
+
+    # The chat model list built from the same discovery excludes the reranker.
+    monkeypatch.setattr(
+        model_selection,
+        "_discover_available_local_runtimes",
+        lambda: runtimes,
+    )
+    assert model_selection.fetch_local_chat_models() == ["qwen3-8b"]
+
+
 def test_non_loopback_endpoint_is_used_only_when_remote_hosts_are_allowed():
     from agent.local_runtimes import discover_local_runtimes
 

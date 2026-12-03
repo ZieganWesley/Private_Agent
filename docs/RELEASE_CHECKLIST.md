@@ -8,7 +8,10 @@ failure-recovery procedures.
 - [ ] `ruff check .` and `ruff format --check .` clean.
 - [ ] `mypy` blocking scopes (`src/ui`, `src/config`) pass.
 - [ ] Import budget passes (`python scripts/check_import_budget.py`).
-- [ ] PTY smoke tests pass (`tests/integration/test_prod_ui_pty_smoke.py`, `test_prod_ui_pty_menus.py`).
+- [ ] PTY smoke tests pass (`tests/integration/test_prod_ui_pty_smoke.py`, `test_prod_ui_pty_menus.py`, `test_prod_ui_pty_live_input.py`).
+- [ ] Performance gate passes (`python scripts/perf_check.py --check`), and the weekly `.github/workflows/perf.yml` run is green.
+- [ ] Deep profiling baseline is current (`python scripts/regenerate_deep_profiling_baseline.py --check`).
+- [ ] Docs are current: release notes/checklist, `docs/TESTING.md`, and `docs/AUDIT.md` counts.
 - [ ] `python scripts/release_plan.py --dry-run` shows the expected version, bump and grouped notes.
 - [ ] CD builds and verifies the built CLI, then publishes the `vX.Y.Z` GitHub Release with notes and checksums.
 - [ ] CD commits `pyproject.toml` and `CHANGELOG.md` back to `main` with `[skip ci]`.

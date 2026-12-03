@@ -74,6 +74,30 @@ def test_baseline_covers_every_profiled_workload():
             assert isinstance(value, int) and value >= 0, f"{section}.{name}"
 
 
+def test_baseline_check_really_compares_every_profiled_workload(capsys):
+    """``--check`` must run and report every RAG, tool and sandbox workload."""
+    from scripts import deep_profiling_baseline as baseline
+
+    assert baseline.check_baseline() == 0
+    output = capsys.readouterr().out
+    assert f"{len(PROFILED_WORKLOADS)} workloads" in output
+    for section in PROFILED_WORKLOADS:
+        assert section in output
+
+
+def test_baseline_check_fails_when_a_workload_is_skipped(monkeypatch, capsys):
+    from scripts import deep_profiling_baseline as baseline
+
+    partial = json.loads(BASELINE_PATH.read_text(encoding="utf-8"))["metrics"]
+    partial.pop("tools_hot_paths")
+    monkeypatch.setattr(baseline, "collect_metrics", lambda: partial)
+
+    assert baseline.check_baseline() == 1
+    output = capsys.readouterr().out
+    assert "skipped" in output
+    assert "missing: ['tools_hot_paths']" in output
+
+
 def test_profile_rag_chunking_hot_path():
     """Profile real markdown chunking over a sizeable document corpus."""
     from rag.indexing import _split_into_chunks, knowledge_base_signature

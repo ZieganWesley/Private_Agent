@@ -25,7 +25,9 @@ should import from `ui`.
 ## SessionUI contract
 
 `SessionUI(console=..., status_bar=..., verbose_timings=...)` is constructed once
-per session in `agent/runtime.py` and bound before the main loop:
+per session by `ui/session_ui.start_session_surface`, which
+`agent/session/session_orchestration.start_chat_surface` calls while the turn
+executor starts the session, and is bound before the main loop:
 
 ```python
 session_ui = SessionUI(
@@ -47,7 +49,9 @@ Methods the runtime uses:
 | `ribbon_text(width=)` | Full ribbon for the prompt's `bottom_toolbar`. |
 | `print(*args, **kwargs)` / `print_markup(text)` | Passthrough chrome output. |
 
-`footer_text()` (compact `model · permission`) was removed; use `ribbon_text()`.
+`SessionUI.footer_text()` (compact `model · permission`) was removed; use
+`ribbon_text()`. (`ui/startup.py` has an unrelated banner `footer_text`
+local for the title subtitle.)
 
 ## Footer modes (StatusBar)
 
@@ -64,9 +68,9 @@ Call sites never branch on the mode; the mode is an internal detail of
 ## Ownership rule
 
 1. **One owner.** All terminal chrome goes through `SessionUI` (or, for leaf
-   rendering, through the `ui/` helpers). `agent/runtime.py` must not call
-   `console.print` for chrome. Passthroughs are `SessionUI.print` /
-   `SessionUI.print_markup`.
+   rendering, through the `ui/` helpers). `agent/runtime.py` and
+   `agent/turn_executor.py` must not call `console.print` for chrome.
+   Passthroughs are `SessionUI.print` / `SessionUI.print_markup`.
 2. **One gauge.** `context_bar`, `GAUGE_FILLED`/`GAUGE_EMPTY`, `▰`/`▱` may
    appear only under `src/ui/` (enforced by
    `tests/unit/test_ui_boundaries.py`).
@@ -88,7 +92,7 @@ Call sites never branch on the mode; the mode is an internal detail of
 | Turn summary wording | `ui/turn.py` (`TurnReport.summary_line`) |
 | Spinner phases / messages | `ui/spinner.py` |
 | Facade API / state holders | `ui/session_ui.py` |
-| Chrome call sites in the agent | `agent/runtime.py` via `session_ui.*` |
+| Chrome call sites in the agent | `agent/turn_executor.py` via `session_ui.*` |
 | Backward-compat re-exports | `agent/status.py` (shim) |
 
 ## Guard tests

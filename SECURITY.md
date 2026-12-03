@@ -180,9 +180,24 @@ Recommended environments:
 
 ---
 
+## Release Integrity
+
+Releases are published by the CD workflow from a commit CI validated. Each
+GitHub Release includes the built wheel and source distribution, a
+`RELEASE_ASSETS.md` manifest and `SHA256SUMS.txt`. Regenerate and compare the
+checksums before installing an artifact from an untrusted mirror:
+
+```bash
+sha256sum -c SHA256SUMS.txt
+```
+
+Do not install a release whose checksums do not match, and treat a release
+without published checksums as unverified.
+
 ## Dependency Security
 
-Dependency security can be evaluated using tools such as:
+CI runs `bandit -r src -ll` and `pip-audit` on every change. Dependency
+security can also be evaluated locally using tools such as:
 
 ```bash
 pip-audit

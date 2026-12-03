@@ -48,6 +48,18 @@ version or changelog at all. A git history error (for example missing tags
 from a shallow checkout) fails the run instead of being read as "no
 changes".
 
+## Local release tooling
+
+| Script | Purpose |
+|---|---|
+| `scripts/release_plan.py` | Derive the next version, bump level and grouped notes; `--write` also updates `pyproject.toml` and `CHANGELOG.md`; `--dry-run` prints without writing. |
+| `scripts/generate_changelog.py` | Regenerate the next `CHANGELOG.md` section from history (writes the file in place; run it on a scratch copy to preview). |
+| `scripts/bump_version.py` | Bump the `pyproject.toml` version directly (`--part patch\|minor\|major`, `--dry-run`). |
+
+The weekly (scheduled) and on-demand performance gate lives in
+`.github/workflows/perf.yml` and runs `scripts/perf_check.py`; the release
+workflow itself only runs the checks recorded in the release checklist.
+
 ## Manual or hotfix release
 
 Use this when the automated workflow must be retried or a release must be made
@@ -130,8 +142,12 @@ Run these before merging release automation changes:
 ```bash
 python -m pytest -q tests/unit/test_release_plan.py
 python scripts/release_plan.py --dry-run
+python scripts/bump_version.py --part patch --dry-run
 actionlint .github/workflows/CD.yml
 ```
+
+`generate_changelog.py` writes `CHANGELOG.md`, so preview it on a scratch
+copy rather than in a working tree you plan to keep clean.
 
 The planner's `--dry-run` prints the next version, bump level and grouped notes
 without writing files. Use `--from-ref` and `--to-ref` to test a fixed commit

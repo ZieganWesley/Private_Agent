@@ -213,12 +213,21 @@ def check_baseline(path: Path | str = BASELINE_PATH) -> int:
         print(f"Baseline format {recorded.get('format')!r} is not {BASELINE_FORMAT}.")
         return 1
     current = collect_metrics()
+    missing = [name for name in PROFILED_WORKLOADS if not current.get(name)]
+    if set(current) != set(PROFILED_WORKLOADS) or missing:
+        print("Deep profiling workloads were skipped or returned no metrics.")
+        print(f"missing: {sorted(set(PROFILED_WORKLOADS) - set(current))}")
+        print(f"empty:   {missing}")
+        return 1
     if recorded.get("metrics") != current:
         print("Deep profiling baseline is out of date.")
         print(f"recorded: {recorded.get('metrics')}")
         print(f"current:  {current}")
         return 1
-    print("Deep profiling baseline is up to date.")
+    print(
+        "Deep profiling baseline is up to date "
+        f"({len(current)} workloads: {', '.join(sorted(current))})."
+    )
     return 0
 
 

@@ -8,6 +8,8 @@
   for the light one), at both truecolor and 16-colour fidelity.
   `python scripts/ui_check.py` re-audits every token and reports the minima.
 - UI-only check: `python scripts/ui_check.py` (development script, not shipped).
+- PTY smoke coverage: `tests/integration/test_prod_ui_pty_smoke.py`,
+  `test_prod_ui_pty_menus.py`, and `test_prod_ui_pty_live_input.py`.
 - See [docs/UI-ARCHITECTURE.md](UI-ARCHITECTURE.md) for module ownership and surfaces.
 - See [docs/ui-consistency.md](ui-consistency.md).
 

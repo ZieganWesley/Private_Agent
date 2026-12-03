@@ -14,16 +14,26 @@ local RAG, skills, and persistent memory.
 - Diagnose: `private-agent --doctor`
 
 ## Documentation
+- [Installation](docs/INSTALLATION.md)
 - [Features](docs/FEATURES.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Configuration](docs/CONFIGURATION.md)
 - [Testing](docs/TESTING.md)
 - [Performance](docs/PERFORMANCE.md)
 - [UI & Accessibility](docs/UI.md)
+- [UI Architecture](docs/UI-ARCHITECTURE.md)
 - [Release Checklist](docs/RELEASE_CHECKLIST.md)
+- [Releasing](docs/RELEASING.md)
 - [Audit](docs/AUDIT.md)
 - [Profiling Notes](docs/profiling.md)
 - [UI Consistency](docs/ui-consistency.md)
+- [Debug Logging](docs/debug-logging.md)
+
+## CI and Releases
+CI runs lint, blocking MyPy scopes, the import budget, tests, security scans
+and the performance benchmark gate. CD derives the next version from
+Conventional Commits and publishes the `vX.Y.Z` release with notes and
+checksums. See [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Agent Context
 See [AGENTS.md](AGENTS.md).
