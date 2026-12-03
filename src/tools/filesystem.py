@@ -153,7 +153,7 @@ def _workspace_files(root: Path, directory: Path):
             if filename.startswith(".") or path.is_symlink() or not path.is_file():
                 continue
             resolved = path.resolve()
-            if resolved.is_relative_to(root):
+            if resolved.is_relative_to(root.resolve()):
                 yield path
 
 
