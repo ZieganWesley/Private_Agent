@@ -12,7 +12,7 @@ import os
 import platform
 import shutil
 import sys
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -34,7 +34,7 @@ class PlatformInfo:
 
 def _read_text(path: object) -> str:
     try:
-        return Path(path).read_text(encoding="utf-8", errors="replace")
+        return Path(str(path)).read_text(encoding="utf-8", errors="replace")
     except OSError, TypeError, ValueError:
         return ""
 
@@ -42,7 +42,7 @@ def _read_text(path: object) -> str:
 def is_wsl(
     *,
     proc_version_path: object | None = None,
-    environ: dict[str, str] | None = None,
+    environ: Mapping[str, str] | None = None,
 ) -> bool:
     """Return whether this process is running inside WSL."""
     if environ is None:
@@ -58,7 +58,7 @@ def is_wsl(
 
 def is_termux(
     *,
-    environ: dict[str, str] | None = None,
+    environ: Mapping[str, str] | None = None,
     path_exists: Callable[[str], bool] | None = None,
 ) -> bool:
     """Return whether this process is running inside Termux."""
@@ -83,7 +83,7 @@ def is_termux(
 def detect_platform(
     *,
     proc_version_path: object | None = None,
-    environ: dict[str, str] | None = None,
+    environ: Mapping[str, str] | None = None,
 ) -> PlatformInfo:
     """Detect the current platform and the features it can provide."""
     if environ is None:
@@ -112,6 +112,7 @@ def detect_platform(
     else:
         name = system or "Unknown"
 
+    features: tuple[str, ...]
     if is_macos:
         features = ("command-isolation", "seatbelt")
     elif running_termux:
@@ -183,7 +184,7 @@ def _parse_os_release(text: str) -> dict[str, str]:
 def _read_os_release(path: object | None) -> str:
     candidates: list[Path] = []
     if path is not None:
-        candidates.append(Path(path))
+        candidates.append(Path(str(path)))
     else:
         candidates.extend((Path("/etc/os-release"), Path("/usr/lib/os-release")))
     for candidate in candidates:
@@ -198,7 +199,7 @@ def _package_manager_for(
     distro_id: str,
     id_like: str,
     *,
-    environ: dict[str, str] | None = None,
+    environ: Mapping[str, str] | None = None,
 ) -> str:
     if environ is None:
         environ = os.environ
@@ -229,7 +230,7 @@ def _package_manager_for(
 def detect_distribution(
     *,
     os_release_path: object | None = None,
-    environ: dict[str, str] | None = None,
+    environ: Mapping[str, str] | None = None,
 ) -> DistributionInfo:
     """Detect the host distribution and its package manager."""
     if environ is None:

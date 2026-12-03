@@ -20,6 +20,7 @@ from agent import (
     execute_tool_call,
     memory_context,
     model_selection,
+    provider_selection,
     run_agent_cli_async,
     streaming,
     tool_display,
@@ -5908,6 +5909,7 @@ async def test_reconfigure_gate_tears_down_startup_and_reruns_setup(
 
     monkeypatch.setattr(agent, "_prepare_session", fake_prepare)
     monkeypatch.setattr(agent, "_choose_provider", fake_choose)
+    monkeypatch.setattr(provider_selection, "_choose_provider", fake_choose)
     monkeypatch.setattr(agent, "_confirm_provider_selection", fake_confirm)
     monkeypatch.setattr(agent, "_finalize_selected_rag", fake_finalize)
     monkeypatch.setattr(agent, "_start_chat_surface", fake_start)

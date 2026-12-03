@@ -71,7 +71,10 @@ def test_asyncio_run_is_confined_to_the_sync_cli_boundary():
         f"{path}:{line} ({function})"
         for path, name, function, _is_async, line in _blocking_calls()
         if name == "asyncio.run"
-        and not (str(path) == "agent/runtime.py" and function == "run_agent_cli")
+        and not (
+            str(path) in {"agent/runtime.py", "agent/turn_executor.py"}
+            and function == "run_agent_cli"
+        )
     ]
     assert offenders == []
 

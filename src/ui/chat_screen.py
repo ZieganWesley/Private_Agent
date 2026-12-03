@@ -117,6 +117,10 @@ def _console_arg_to_renderable(value: Any, kwargs: Mapping[str, Any]) -> Any:
     if not isinstance(value, str):
         return value
     style = kwargs.get("style")
+    from rich.style import Style
+
+    if not isinstance(style, (str, Style)):
+        style = ""
     safe_value = sanitize_terminal_text(value)
     if kwargs.get("markup", True):
         try:
@@ -564,7 +568,7 @@ class ChatScreenUI:
         items: list[RenderableType] = list(self.history)
         streaming = self.streaming_renderable
         has_streaming = streaming is not None and self.scroll_offset == 0
-        if has_streaming:
+        if streaming is not None and has_streaming:
             items.append(streaming)
 
         visible, start_index, end_index = self._compute_visible_items(

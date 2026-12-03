@@ -101,13 +101,13 @@ class StatusBar:
                 )
                 return f"{self._busy_message} | {ribbon}"
             spinner, style = phase_spinner(self._busy_phase)
-            ribbon = ribbon_text(
+            ribbon_renderable = ribbon_text(
                 self._current_state(),
                 accessible=bool(os.environ.get(ACCESSIBLE_ENV)),
             )
             return Spinner(
                 spinner,
-                text=f"{self._busy_message} | {ribbon.plain}",
+                text=f"{self._busy_message} | {ribbon_renderable.plain}",
                 style=style,
                 speed=1.0,
             )

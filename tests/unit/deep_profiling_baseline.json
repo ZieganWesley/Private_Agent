@@ -1,0 +1,26 @@
+{
+  "description": "Deterministic work metrics recorded by the deep profiling tests. Each test profiles the real RAG, tool and sandbox code paths and compares these counts and sizes, so a behaviour or workload change is reviewed instead of silently drifting.",
+  "format": 1,
+  "metrics": {
+    "rag_chunking": {
+      "chunk_count": 61,
+      "max_chunk_chars": 1198,
+      "min_chunk_chars": 514,
+      "total_chars": 71995
+    },
+    "calculator": {
+      "evaluations": 3000,
+      "failures": 0,
+      "total_result_chars": 26248
+    },
+    "sandbox_paths": {
+      "allowed": 1000,
+      "denied": 250
+    },
+    "shell_risk": {
+      "commands": 1200,
+      "risky": 600,
+      "shell": 600
+    }
+  }
+}

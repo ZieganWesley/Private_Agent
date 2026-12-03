@@ -55,7 +55,7 @@ def budget_bar(
 
 
 def _cell(value: Any, style: str | None = None) -> Text:
-    return Text(str(value), style=resolve_style(style) if style else None)
+    return Text(str(value), style=resolve_style(style) if style else "")
 
 
 def context_report_panel(

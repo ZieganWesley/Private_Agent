@@ -1,27 +1,76 @@
-"""Fail if core import time exceeds the configured budget."""
+"""Fail if core import time exceeds the configured budget.
+
+The old 2.0 s limit was tuned on one runner: the core import measured roughly
+0.8-1.2 s there, so a near-doubling regression still passed.
+
+A budget relative to a bare interpreter start was measured first, but paired
+samples ranged from 19x to 69x, far too noisy to gate on without flakes. The
+limit is therefore absolute at 1.5 s: at least 25% headroom over the slowest
+observed import (~1.2 s, including the macOS and ARM runners) while a
+near-doubling regression now fails. The median of several runs is used so one
+slow scheduler slice cannot flake the gate or mask it.
+"""
 
 from __future__ import annotations
 
 import re
+import statistics
 import subprocess
 import sys
 
+IMPORT_CODE = "import cli, agent.runtime, config"
+BUDGET_SECONDS = 1.5
+ATTEMPTS = 5
+
+IMPORT_LINE_RE = re.compile(r"import time:\s+\d+\s*\|\s*([0-9.]+)")
+
+
+def measured_import_seconds(output: str) -> float | None:
+    """Return the slowest cumulative import in ``-X importtime`` output.
+
+    ``None`` means the output contained no timing at all, so a budget cannot
+    be checked and the caller must fail instead of reading it as zero.
+    """
+    seconds = [
+        float(match.group(1)) / 1_000_000.0
+        for line in output.splitlines()
+        if (match := IMPORT_LINE_RE.search(line))
+    ]
+    return max(seconds) if seconds else None
+
+
+def median_seconds(samples: list[float]) -> float:
+    """Return the median of *samples* so one slow run cannot skew a budget."""
+    return statistics.median(samples)
+
+
+def measure_import_seconds(attempts: int = ATTEMPTS) -> float:
+    """Return the median slowest cumulative import time for the core import."""
+    samples: list[float] = []
+    for _ in range(attempts):
+        result = subprocess.run(
+            [sys.executable, "-X", "importtime", "-c", IMPORT_CODE],
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode != 0:
+            raise RuntimeError(result.stderr.strip() or "core import failed")
+        seconds = measured_import_seconds(result.stderr)
+        if seconds is None:
+            raise RuntimeError("no import timing was produced")
+        samples.append(seconds)
+    return median_seconds(samples)
+
 
 def main() -> int:
-    budget = 2.0
-    result = subprocess.run(
-        [sys.executable, "-X", "importtime", "-c", "import cli, agent.runtime, config"],
-        capture_output=True,
-        text=True,
-    )
-    output = result.stderr
-    total = 0.0
-    for line in output.splitlines():
-        match = re.search(r"import time:\s+\d+\s*\|\s*([0-9.]+)", line)
-        if match:
-            total = max(total, float(match.group(1)) / 1_000_000.0)
-    print(f"import time {total:.3f}s (budget {budget:.1f}s)")
-    if total > budget:
+    try:
+        imported = measure_import_seconds()
+    except RuntimeError as exc:
+        print("Core import failed; the import budget cannot be checked.")
+        print(exc)
+        return 1
+    print(f"import time {imported:.3f}s (budget {BUDGET_SECONDS:.2f}s)")
+    if imported > BUDGET_SECONDS:
         return 1
     return 0
 

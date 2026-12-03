@@ -50,7 +50,7 @@ def recent_sessions(memory: Any, *, limit: int = 8) -> list[RecentSession]:
             model = "—"
             with contextlib.suppress(Exception):
                 record = memory.get_session_provider(session_id)
-                if record is not None and getattr(record, "model", ""):
+                if record is not None and getattr(record, "model", None):
                     model = str(record.model)
             sessions.append(
                 RecentSession(

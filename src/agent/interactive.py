@@ -19,6 +19,15 @@ from config import MAX_READ_FILE_BYTES
 from sandbox import SandboxManager
 from ui.prompt import prompt_text
 
+# Re-exported from command_dispatch for backwards compatibility.
+from .command_dispatch import (  # noqa: F401
+    dispatch_scroll_command,
+    dispatch_session_command,
+    export_conversation,
+    handle_scroll_command,
+    handle_session_command,
+)
+
 _DISABLED_COMMANDS: set[str] = set()
 
 
@@ -448,28 +457,6 @@ async def prompt_user_input(
     )
 
 
-def handle_scroll_command(command: str, *, chat_screen: Any, session_ui: Any) -> bool:
-    """Handle /up, /down, /top and /bottom when a live screen exists."""
-    name = command.strip().lower()
-    if name not in {"/up", "/down", "/top", "/bottom"}:
-        return False
-    if chat_screen is None:
-        session_ui.print(
-            "[info][Scroll][/info] The live conversation is "
-            "available only in the full-screen chat."
-        )
-        return True
-    if name == "/top":
-        chat_screen.scroll_to_top()
-    elif name == "/bottom":
-        chat_screen.scroll_to_bottom()
-    elif name == "/up":
-        chat_screen.scroll_by(1)
-    else:
-        chat_screen.scroll_by(-1)
-    return True
-
-
 def include_file_context(
     user_input: str,
     *,
@@ -653,43 +640,3 @@ def format_conversation_export(chat_history) -> str:
         lines.append(str(content))
         lines.append("")
     return "\n".join(lines)
-
-
-def export_conversation(path, chat_history) -> str:
-    """Write the conversation to ``path`` and return the path string."""
-    destination = pathlib.Path(path)
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    destination.write_text(format_conversation_export(chat_history), encoding="utf-8")
-    return str(destination)
-
-
-def handle_session_command(
-    user_input, chat_history, context_summary, last_user_request, sandbox_root, console
-):
-    command = (user_input or "").lower()
-    if command == "/new":
-        console.print("[info][Command][/info] Started a new conversation.")
-        return True, True, user_input, [], "", last_user_request
-    if command == "/retry":
-        if last_user_request:
-            console.print("[info][Command][/info] Retrying previous request.")
-            return (
-                True,
-                False,
-                last_user_request,
-                chat_history,
-                context_summary,
-                last_user_request,
-            )
-        console.print("[info][Command][/info] No previous request to retry.")
-        return True, True, user_input, chat_history, context_summary, last_user_request
-    if command.startswith("/export"):
-        try:
-            saved = export_conversation(
-                os.path.join(str(sandbox_root), "conversation_export.md"), chat_history
-            )
-            console.print(f"[info][Command][/info] Exported conversation to {saved}")
-        except (OSError, ValueError) as exc:
-            console.print(f"[error][Command][/error] Export failed: {exc}")
-        return True, True, user_input, chat_history, context_summary, last_user_request
-    return False, False, user_input, chat_history, context_summary, last_user_request

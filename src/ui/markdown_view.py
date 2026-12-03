@@ -95,8 +95,9 @@ class MarkdownStream:
         elif self._text:
             self._live.update(markdown_renderable(self._text))
             self.renders += 1
-        with contextlib.suppress(Exception):  # noqa: BLE001 - best effort
-            self._live.stop()
+        if self._live is not None:
+            with contextlib.suppress(Exception):  # noqa: BLE001 - best effort
+                self._live.stop()
         self._live = None
 
     def __enter__(self) -> MarkdownStream:

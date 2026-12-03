@@ -10,6 +10,7 @@ from agent import (
     learning,
     memory_context,
     model_selection,
+    provider_selection,
     runtime,
     streaming,
     task_commands,
@@ -101,10 +102,11 @@ def test_session_startup_and_provider_selection_are_separate_functions():
         runtime._prepare_session,
         runtime._build_session_setup,
         runtime._discard_session_startup,
-        runtime._choose_provider,
     ):
         assert inspect.iscoroutinefunction(helper)
         assert inspect.getmodule(helper) is runtime
+    assert inspect.iscoroutinefunction(provider_selection._choose_provider)
+    assert inspect.getmodule(provider_selection._choose_provider) is provider_selection
 
     for container in (
         session_types.SessionSetup,
@@ -152,3 +154,48 @@ def test_startup_owns_its_cleanup_when_setup_fails():
     assert "heartbeat.cancel()" in cleanup_source
     assert "_TASK_LEASE_HEARTBEAT" in cleanup_source
     assert "if memory is not None:" in cleanup_source
+
+
+def test_turn_executor_resolves_choose_provider_from_either_patch_target(
+    monkeypatch,
+):
+    from agent import provider_selection, runtime, turn_executor
+
+    original = provider_selection._choose_provider
+    runtime_patch = object()
+    monkeypatch.setattr(runtime, "_choose_provider", runtime_patch)
+    assert turn_executor._resolve_choose_provider() is runtime_patch
+
+    monkeypatch.setattr(runtime, "_choose_provider", original)
+    selection_patch = object()
+    monkeypatch.setattr(provider_selection, "_choose_provider", selection_patch)
+    assert turn_executor._resolve_choose_provider() is selection_patch
+
+
+def test_command_dispatch_owns_command_entry_points():
+    import inspect
+    import pathlib
+
+    from agent import command_dispatch, runtime, turn_executor
+
+    for name in (
+        "handle_session_command",
+        "handle_scroll_command",
+        "dispatch_session_command",
+        "dispatch_scroll_command",
+        "_run_doctor_command",
+    ):
+        func = getattr(command_dispatch, name)
+        assert inspect.getmodule(func) is command_dispatch, name
+
+    runtime_source = pathlib.Path(inspect.getfile(runtime)).read_text()
+    for name in ("handle_session_command", "handle_scroll_command"):
+        assert f"def {name}" not in runtime_source
+    assert "handle_session_command" not in runtime._LAZY_INTERACTIVE_NAMES
+    assert "handle_session_command" in runtime._LAZY_COMMAND_DISPATCH_NAMES
+
+    # turn_executor routes dispatch through command_dispatch, not interactive.
+    turn_source = pathlib.Path(inspect.getfile(turn_executor)).read_text()
+    assert "command_dispatch" in turn_source
+    assert "handle_session_command" in turn_source
+    assert "handle_scroll_command" in turn_source

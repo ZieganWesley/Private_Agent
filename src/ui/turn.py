@@ -52,7 +52,7 @@ class TurnReport:
         tokens = gen.output_tokens if gen is not None and gen.output_tokens else 0
         model = self.model if self.model is not None else "unknown"
         speed = ""
-        if gen is not None and getattr(gen, "tokens_per_second", 0.0):
+        if gen is not None and getattr(gen, "tokens_per_second", 0.0):  # type: ignore[arg-type]
             speed = f" | {gen.tokens_per_second:.1f} tok/s"
         return f"{TURN_LABEL} {model} | {tokens} tokens | {elapsed:.2f}s{speed}"
 

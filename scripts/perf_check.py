@@ -1,12 +1,16 @@
-"""Measure startup, RAG refresh and offline token counting (J13.10).
+"""Measure startup, RAG refresh, chat rendering, completion and token counting.
 
 Wall-clock seconds differ between machines, so the check does not compare
 seconds. Each measurement is reported relative to a calibration workload run
 by the same interpreter on the same machine: a fixed pure-Python task for the
-RAG refresh, and the same task in a fresh child process (which also pays
-interpreter startup) for the startup import. Those ratios are hardware
-independent, and the check fails when either grows by more than 20% against
-``scripts/perf_baseline.json``.
+RAG refresh, scroll render and completion, and the same task in a fresh child
+process (which also pays interpreter startup) for the startup import. The
+in-process benchmarks are measured in interleaved pairs: every pair times
+the calibration workload and then an equally sized chunk of benchmark work,
+and the sums of both are compared. A slow phase of the machine scales both
+sums instead of landing on one independently measured sample, so the ratios
+are stable and hardware independent. The check fails when any ratio grows by
+more than 20% against ``scripts/perf_baseline.json``.
 
 The baseline stores the ratios it compares plus one ``reference_seconds``
 block that is informational only, measured on the machine named in
@@ -30,13 +34,31 @@ import subprocess
 import sys
 import tempfile
 import time
+from typing import Any
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 BASELINE_PATH = pathlib.Path(__file__).with_name("perf_baseline.json")
 GROWTH_LIMIT = 0.20
-BASELINE_FORMAT = 2
+# Bumped when the measurement methodology changes, so ratios recorded by an
+# older method are rejected instead of being read as a regression.
+BASELINE_FORMAT = 3
 CORPUS_FILES = 300
 CORPUS_SECTIONS = 8
+# Interleaved pairs per in-process benchmark: each pair times the calibration
+# workload and then an equally sized chunk of work, and the totals are summed.
+# A slow phase of the machine scales both totals and cancels in the ratio.
+RATIO_PAIRS = 5
+RAG_REFRESHES_PER_PAIR = 12
+SCROLL_FRAMES_PER_PAIR = 100
+COMPLETION_LINES_PER_PAIR = 180
+# Child-process startup is timed once per pair instead of interleaving, so a
+# few pairs are combined with a median to absorb one-off startup costs.
+STARTUP_PAIRS = 3
+# --update-baseline measures this often and records the median, so one slow
+# phase of the machine cannot widen the 20% limit for every later check.
+BASELINE_UPDATE_RUNS = 3
+# The benchmarks below are compared against the baseline, in this order.
+COMPARED_RATIOS = ("startup_import", "rag_refresh", "scroll_render", "completion")
 # Sized to take roughly a quarter second, so it is large compared with timer
 # and interpreter noise but small compared with the startup import it scales.
 CALIBRATION_ITERATIONS = 2_400_000
@@ -163,32 +185,30 @@ def _fixed_corpus(root: pathlib.Path) -> list[pathlib.Path]:
     return files
 
 
-def measure_rag_refresh(runs: int = 3) -> float:
-    """Return the median seconds to read, chunk and index a fixed corpus."""
+def _rag_refresh(files: list[pathlib.Path]) -> None:
+    """Read, chunk and index the fixed corpus once with a cold chunk cache."""
     from langchain_core.documents import Document
 
     from rag import indexing
     from rag.retrieval import HybridRAGRetriever
 
-    timings = []
-    with tempfile.TemporaryDirectory() as corpus_root:
-        files = _fixed_corpus(pathlib.Path(corpus_root))
-        for _ in range(runs):
-            indexing.clear_chunk_cache()
-            started = time.perf_counter()
-            documents = []
-            for path in files:
-                content = path.read_text(encoding="utf-8")
-                for chunk in indexing._split_into_chunks(content, extension=".md"):
-                    documents.append(
-                        Document(
-                            page_content=chunk,
-                            metadata={"source": str(path), "chunk": len(documents)},
-                        )
-                    )
-            HybridRAGRetriever(None, documents)
-            timings.append(time.perf_counter() - started)
-    return statistics.median(timings)
+    indexing.clear_chunk_cache()
+    documents = []
+    for path in files:
+        content = path.read_text(encoding="utf-8")
+        for chunk in indexing._split_into_chunks(content, extension=".md"):
+            documents.append(
+                Document(
+                    page_content=chunk,
+                    metadata={"source": str(path), "chunk": len(documents)},
+                )
+            )
+    HybridRAGRetriever(None, documents)
+
+
+def _rag_refresh_batch(files: list[pathlib.Path], refreshes: int) -> None:
+    for _ in range(refreshes):
+        _rag_refresh(files)
 
 
 def measure_offline_token_count(runs: int = 2) -> tuple[float, int]:
@@ -222,7 +242,7 @@ def ratio(value: float, calibration: float) -> float:
 def compare(current: dict[str, float], baseline: dict[str, float]) -> list[str]:
     """Return human-readable regressions over ``GROWTH_LIMIT`` in ratio units."""
     problems = []
-    for key in ("startup_import", "rag_refresh"):
+    for key in COMPARED_RATIOS:
         previous = baseline.get(key)
         now = current.get(key)
         if not previous or now is None:
@@ -235,17 +255,141 @@ def compare(current: dict[str, float], baseline: dict[str, float]) -> list[str]:
     return problems
 
 
+def _scroll_screen() -> tuple[Any, Any, Any]:
+    """Build a populated chat screen and the options a live frame renders with."""
+    from rich.console import Console
+    from rich.text import Text
+
+    from ui.chat_screen import ChatScreenUI
+
+    console = Console(width=120, height=40)
+    screen = ChatScreenUI(console)
+    for index in range(200):
+        screen.append(Text(f"block {index} " + ("x " * 20)))
+    options = console.options.update(width=120, height=40)
+    return console, screen, options
+
+
+def _scroll_and_paint(console, screen, options, frames: int) -> None:
+    """Scroll one block per frame and force the render the live display does."""
+    for _ in range(frames):
+        if screen.scroll_offset >= len(screen.history) - 1:
+            screen.scroll_to_bottom()
+        screen.scroll_by(1)
+        # Force the same frame render the live display performs on every tick;
+        # building the renderable alone would only measure layout.
+        list(console.render(screen.render(), options))
+
+
+def _completion_completer():
+    """Build the slash-command completer over a large command catalogue."""
+    from pathlib import Path
+
+    from ui.completion import CommandCompleter
+
+    commands = {f"/th-{index:04d}": "description" for index in range(1000)}
+    commands.update(
+        {
+            "/thinking": "Toggle thinking.",
+            "/think": "Set thinking.",
+            "/through": "Search through.",
+            "/theta": "Theta command.",
+        }
+    )
+    return CommandCompleter(
+        Path.cwd(),
+        commands=commands,
+        disabled_commands=frozenset(("/thinking", "/think")),
+    )
+
+
+def _completion_batch(completer, lines: int) -> None:
+    for _ in range(lines):
+        completer.suggestions("/th")
+
+
+def interleaved_ratio(
+    workload, calibration, units_per_pair: int, *, pairs: int = RATIO_PAIRS
+) -> tuple[float, float]:
+    """Return ``(ratio, per-unit seconds)`` from interleaved work and calibration.
+
+    Every pair times the calibration workload and then a chunk of benchmark
+    work sized to take about as long, and the totals are summed.  A slow phase
+    of the machine therefore scales both totals and cancels in the ratio,
+    instead of landing on one independently measured sample.
+    """
+    workload_total = 0.0
+    calibration_total = 0.0
+    units = 0
+    pairs = max(1, pairs)
+    for _ in range(pairs):
+        started = time.perf_counter()
+        calibration()
+        calibration_total += time.perf_counter() - started
+        started = time.perf_counter()
+        workload(units_per_pair)
+        workload_total += time.perf_counter() - started
+        units += units_per_pair
+    per_unit = workload_total / units
+    return ratio(per_unit, calibration_total / pairs), per_unit
+
+
+def _calibration_sample() -> float:
+    """Time a single calibration workload: the unit every ratio is in."""
+    return measure_inprocess_calibration(runs=1)
+
+
+def measure_startup_ratio(pairs: int = STARTUP_PAIRS) -> tuple[float, float, float]:
+    """Return ``(ratio, import seconds, calibration seconds)`` per child pair."""
+    ratios = []
+    imports = []
+    calibrations = []
+    for _ in range(max(1, pairs)):
+        calibration_seconds = measure_process_calibration(runs=1)
+        import_seconds = measure_startup_import(runs=1)
+        ratios.append(ratio(import_seconds, calibration_seconds))
+        imports.append(import_seconds)
+        calibrations.append(calibration_seconds)
+    return (
+        statistics.median(ratios),
+        statistics.median(imports),
+        statistics.median(calibrations),
+    )
+
+
 def collect_results() -> dict:
     """Measure everything once and return seconds, ratios and calibration."""
-    startup_seconds = measure_startup_import()
-    process_calibration = measure_process_calibration()
-    refresh_seconds = measure_rag_refresh()
+    startup_ratio, startup_seconds, process_calibration = measure_startup_ratio()
+    completer = _completion_completer()
+    _completion_batch(completer, 1)  # warm the command lookups before timing
+    completion_ratio, completion_seconds = interleaved_ratio(
+        lambda lines: _completion_batch(completer, lines),
+        _calibration_sample,
+        COMPLETION_LINES_PER_PAIR,
+    )
+    console, screen, options = _scroll_screen()
+    _scroll_and_paint(console, screen, options, 1)  # warm the frame caches
+    scroll_ratio, scroll_seconds = interleaved_ratio(
+        lambda frames: _scroll_and_paint(console, screen, options, frames),
+        _calibration_sample,
+        SCROLL_FRAMES_PER_PAIR,
+    )
+    with tempfile.TemporaryDirectory() as corpus_root:
+        files = _fixed_corpus(pathlib.Path(corpus_root))
+        _rag_refresh(files)  # warm imports, tokenizer and chunk caches
+        refresh_ratio, refresh_seconds = interleaved_ratio(
+            lambda refreshes: _rag_refresh_batch(files, refreshes),
+            _calibration_sample,
+            RAG_REFRESHES_PER_PAIR,
+        )
     cpu_calibration = measure_inprocess_calibration()
     token_seconds, counted_tokens = measure_offline_token_count()
     return {
         "ratios": {
-            "startup_import": round(ratio(startup_seconds, process_calibration), 4),
-            "rag_refresh": round(ratio(refresh_seconds, cpu_calibration), 4),
+            "startup_import": round(startup_ratio, 4),
+            "rag_refresh": round(refresh_ratio, 4),
+            "scroll_render": round(scroll_ratio, 4),
+            "completion": round(completion_ratio, 4),
         },
         "calibration_seconds": {
             "child_process": round(process_calibration, 4),
@@ -254,9 +398,42 @@ def collect_results() -> dict:
         "reference_seconds": {
             "startup_import": round(startup_seconds, 3),
             "rag_refresh": round(refresh_seconds, 3),
+            "scroll_render": round(scroll_seconds, 3),
+            "completion": round(completion_seconds, 3),
             "offline_token_count": round(token_seconds, 3),
         },
         "offline_token_count": counted_tokens,
+    }
+
+
+def _median_results(samples: list[dict]) -> dict:
+    """Combine repeated measurements with a per-benchmark median."""
+    return {
+        "ratios": {
+            key: round(
+                statistics.median(sample["ratios"][key] for sample in samples), 4
+            )
+            for key in COMPARED_RATIOS
+        },
+        "calibration_seconds": {
+            key: round(
+                statistics.median(
+                    sample["calibration_seconds"][key] for sample in samples
+                ),
+                4,
+            )
+            for key in samples[0]["calibration_seconds"]
+        },
+        "reference_seconds": {
+            key: round(
+                statistics.median(
+                    sample["reference_seconds"][key] for sample in samples
+                ),
+                3,
+            )
+            for key in samples[0]["reference_seconds"]
+        },
+        "offline_token_count": samples[0]["offline_token_count"],
     }
 
 
@@ -265,7 +442,11 @@ def _write_baseline(results: dict) -> None:
         "format": BASELINE_FORMAT,
         "description": (
             "Ratios measured on the machine below, relative to a fixed "
-            "pure-Python calibration workload. Only 'ratios' is compared; "
+            "pure-Python calibration workload. Each in-process ratio comes "
+            "from interleaved pairs: the calibration workload and an equally "
+            "sized chunk of benchmark work are timed alternately and both "
+            "totals are summed, and the recorded value is the median of "
+            "repeated measurements. Only 'ratios' is compared; "
             "'reference_seconds' is a one-off wall-clock measurement kept for "
             "context and is never used by the check."
         ),
@@ -285,6 +466,10 @@ def _write_baseline(results: dict) -> None:
 
 def run_check(update_baseline: bool = False) -> int:
     results = collect_results()
+    if update_baseline and BASELINE_UPDATE_RUNS > 1:
+        samples = [results]
+        samples.extend(collect_results() for _ in range(BASELINE_UPDATE_RUNS - 1))
+        results = _median_results(samples)
     print(json.dumps(results, indent=2, sort_keys=True))
     if not results["offline_token_count"]:
         print("Offline token counting returned no tokens.")

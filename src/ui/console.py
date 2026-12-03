@@ -35,14 +35,14 @@ class ThemedConsole(Console):
 
         screen = active_chat_screen()
         footer = get_active_footer(self)
-        footer_started = footer is not None and getattr(footer, "started", False)
+        footer_started = footer is not None and bool(getattr(footer, "started", False))
         with screen.console_prompt() if screen is not None else nullcontext():
-            if footer_started:
+            if footer_started and footer is not None:
                 footer.stop()
             try:
                 answer = super().input(*args, **kwargs)
             finally:
-                if footer_started:
+                if footer_started and footer is not None:
                     footer.start()
         if screen is not None and args and isinstance(args[0], str):
             # The question was printed on the real terminal while the

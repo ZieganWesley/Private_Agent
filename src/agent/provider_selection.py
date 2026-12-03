@@ -1,12 +1,718 @@
-"""Provider selection helpers for the interactive runtime.
+# ruff: noqa: F821, I001
+import asyncio
+import importlib.util
+import logging
+import re
+from typing import Any
+from ui.startup import ready_header
 
-Re-exports the provider/model selection entry point from ``agent.runtime`` so
-callers can depend on this focused module without pulling in the whole
-runtime. The implementation still lives in ``agent.runtime`` for now; migration
-of the body is incremental.
-"""
-from __future__ import annotations
+from config import (
+    APP_CONFIG,
+    ENABLE_WEB_RESEARCH,
+    MAX_HISTORY_MESSAGES,
+    ONLINE_PERMISSION_OVERRIDE,
+    OVERRIDE_TOOL_LIST,
+    PREFERRED_MODEL,
+    RAG_DOCS_DEFAULT,
+    RAG_INDEX_PATH,
+    WEB_RESEARCH_CONSENT,
+)
+from utils.run_logging import RUN_LOGGER, log_event
+from sandbox import SandboxManager
+from .console import console
+from .lazy_imports import install_lazy_globals
+from .memory_context import (
+    _build_startup_memory_context,
+)
+from .providers.provider_fallback import (
+    _bind_tools,
+)
+from .providers.provider_resume import (
+    always_ask_provider,
+    auto_select_single_provider,
+    match_runtime_by_address,
+    persist_provider_choice,
+    provider_record_for_resume,
+)
+from .providers import (
+    has_saved_online_config as _has_saved_online_config,
+)
+from .session.session_state import SESSION_INFO as _SESSION_INFO
+from .session.session_types import ProviderPreference, ProviderSelection
 
-from .runtime import _choose_provider
+install_lazy_globals(globals())
 
-__all__ = ["_choose_provider"]
+OS_ISOLATED_TOOL_NAMES = frozenset(
+    {
+        "run_shell_command",
+        "run_project_unit_tests",
+        "checkpoint_code_task",
+        "finalize_code_task",
+    }
+)
+
+
+def _local_location_refusal(name: str, args: Any, local_session: bool) -> str | None:
+    """Explain why a location-revealing call must not run, or None if allowed."""
+    if local_session:
+        return None
+    if name in LOCAL_ONLY_NETWORK_TOOL_NAMES:
+        return "Error: Current-location lookup requires the Local provider."
+    if name == "get_weather" and not (
+        isinstance(args, dict) and str(args.get("location") or "").strip()
+    ):
+        return (
+            "Error: Weather for the current location requires the Local "
+            "provider; ask the user for a place name and pass it as 'location'."
+        )
+    return None
+
+
+def _device_tools_allowed(provider_type: str) -> bool:
+    """Local-only (location/media) tools: Local provider, or the explicit override."""
+    return provider_type == "local" or ONLINE_PERMISSION_OVERRIDE
+
+
+def _tool_unavailable_reason(
+    name: str,
+    *,
+    provider_type: str,
+    capabilities: dict,
+    isolation_warning: str | None,
+) -> str | None:
+    if name in OS_ISOLATED_TOOL_NAMES and isolation_warning:
+        return isolation_warning
+    if name in NETWORK_TOOL_NAMES and (
+        not ENABLE_WEB_RESEARCH or WEB_RESEARCH_CONSENT == "never"
+    ):
+        return "Online research is disabled by configuration."
+    if name in LOCAL_ONLY_NETWORK_TOOL_NAMES and not _device_tools_allowed(
+        provider_type
+    ):
+        return "Current-location lookup requires the Local provider."
+    if name in LOCAL_MEDIA_TOOL_NAMES:
+        if not _device_tools_allowed(provider_type):
+            return "Local media tools require the Local provider."
+        if (
+            name
+            in {
+                "capture_webcam_image",
+                "load_workspace_image",
+                "load_workspace_video",
+            }
+            and capabilities.get("vision") is not True
+        ):
+            return "The selected local model does not declare vision support."
+    return None
+
+
+def _tools_for_model(
+    *,
+    provider_type: str,
+    capabilities: dict,
+    isolation_warning: str | None,
+) -> list:
+    return [
+        tool_object
+        for name, tool_object in AVAILABLE_TOOLS.items()
+        if _tool_unavailable_reason(
+            name,
+            provider_type=provider_type,
+            capabilities=capabilities,
+            isolation_warning=isolation_warning,
+        )
+        is None
+        or name in OVERRIDE_TOOL_LIST
+    ]
+
+
+_ACTIVE_RAG_TASK = None
+
+
+async def _choose_provider(
+    *,
+    verbose_startup: bool,
+    preference: ProviderPreference,
+    memory,
+    local_runtimes,
+    isolation_warning,
+    thinking_enabled,
+    thinking_effort,
+    permission_mode,
+    loaded_skills,
+    mode_label,
+    is_rag_active,
+    vectorstore,
+    session_id,
+    skills_folder_input,
+    docs_input: str = "",
+    non_interactive: bool = False,
+    interactive: bool = True,
+    input_provider=None,
+    configuration=None,
+) -> ProviderSelection | None:
+    """Ask for a provider and model, initialise it and print the ready summary."""
+    global _ACTIVE_RAG_TASK
+    # Keep monkeypatched runtime attributes in sync (tests patch agent.*).
+    from . import runtime as _rt
+
+    for _name in (
+        "APP_CONFIG",
+        "PREFERRED_MODEL",
+        "console",
+        "sys",
+        "_discover_available_local_runtimes",
+        "select_online_model",
+        "prompt_user_input",
+        "_confirm_provider_selection",
+        "_finalize_selected_rag",
+        "_start_chat_surface",
+        "_discard_session_startup",
+        "_prepare_session",
+    ):
+        if hasattr(_rt, _name):
+            globals()[_name] = getattr(_rt, _name)
+    for _name in getattr(_rt, "_LAZY_MODEL_SELECTION_NAMES", ()):
+        if hasattr(_rt, _name):
+            globals()[_name] = getattr(_rt, _name)
+    if configuration is not None:
+        from ui.config_flow import ConfigStep
+
+        configuration.enter_step(
+            ConfigStep.PROVIDER_MODEL,
+            "Choose the runtime provider and target model.",
+        )
+    _input = input_provider if input_provider is not None else console.input
+    rag_state = None
+    available_models: list = []
+    console.print("\n[bold underline]Model Provider[/bold underline]")
+    from providers.selection import (
+        load_last_provider,
+        match_runtime,
+        optional_dependency_hint,
+        pick_default_model,
+        requested_model,
+        requested_provider,
+    )
+
+    last_used = load_last_provider() or {}
+    resumed_runtime = None
+    if resumed_record := provider_record_for_resume(memory, session_id):
+        resumed_runtime = match_runtime(
+            resumed_record.display_name, local_runtimes
+        ) or match_runtime_by_address(resumed_record.base_url, local_runtimes)
+    online_options: list[tuple[int, str, bool]] = []
+    next_choice = len(local_runtimes) + 1
+    if preference.online_preference is not None:
+        label = (
+            "Online — configured in config (session preference)"
+            if preference.online_preference
+            else "Online — manual details (session preference)"
+        )
+        online_options.append((next_choice, label, preference.online_preference))
+    elif _has_saved_online_config(APP_CONFIG):
+        online_options.extend(
+            [
+                (
+                    next_choice,
+                    "Online — configured in config",
+                    True,
+                ),
+                (
+                    next_choice + 1,
+                    "Online — enter details manually",
+                    False,
+                ),
+            ]
+        )
+    else:
+        online_options.append(
+            (
+                next_choice,
+                "Online — enter details manually",
+                False,
+            )
+        )
+    if preference.online_preference is not None or _has_saved_online_config(APP_CONFIG):
+        default_choice = str(online_options[0][0])
+    else:
+        default_choice = "1" if local_runtimes else str(online_options[0][0])
+    for _index, _runtime in enumerate(local_runtimes, 1):
+        if last_used.get("display_name") == _runtime.name:
+            default_choice = str(_index)
+            break
+    last_choice = online_options[-1][0]
+    _arrow_choices: list[tuple[str, str]] = (
+        [
+            (
+                str(_i),
+                f"Local ({_rt.name}) — {len(_rt.models)} model(s)"
+                + (" (last used)" if last_used.get("display_name") == _rt.name else ""),
+            )
+            for _i, _rt in enumerate(local_runtimes, 1)
+        ]
+        + [(str(_cn), _label) for _cn, _label, _ in online_options]
+        + [("0", "Exit")]
+    )
+    flagged_provider = requested_provider()
+    flagged_runtime = match_runtime(flagged_provider, local_runtimes)
+    if flagged_provider and flagged_runtime is None:
+        console.print(
+            f"[warning][Provider flag][/warning] '{flagged_provider}' is not "
+            "reachable; choose from the list below."
+        )
+    preselected_model: str | None = None
+    if flagged_runtime is not None:
+        provider_choice = str(local_runtimes.index(flagged_runtime) + 1)
+        console.print(
+            f"[success][Provider flag][/success] Using {flagged_runtime.name} "
+            "(from --provider)."
+        )
+    elif resumed_runtime is not None:
+        provider_choice = str(local_runtimes.index(resumed_runtime) + 1)
+        resumed_models = list(resumed_runtime.models)
+        if resumed_record.model in resumed_models:
+            preselected_model = resumed_record.model
+            console.print(
+                f"[success][Resume][/success] Continuing with {resumed_runtime.name} "
+                f"· {resumed_record.model} (recorded provider)."
+            )
+        elif resumed_models:
+            console.print(
+                f"[warning][Resume][/warning] {resumed_runtime.name} no longer has "
+                f"'{resumed_record.model}'; choosing the closest available model."
+            )
+        else:
+            console.print(
+                f"[warning][Resume][/warning] {resumed_runtime.name} is running but "
+                "advertises no chat models."
+            )
+    elif (
+        len(local_runtimes) == 1
+        and not always_ask_provider(APP_CONFIG)
+        and auto_select_single_provider(APP_CONFIG)
+    ):
+        provider_choice = "1"
+        console.print(
+            f"[success][Local runtime][/success] Using {local_runtimes[0].name} (only reachable local provider)."
+        )
+    else:
+        from ui.menu import select_menu
+
+        provider_choice = (
+            select_menu(
+                "Choose provider",
+                [(value, label) for value, label in _arrow_choices],
+                console=console,
+                input_fn=_input,
+                default=default_choice,
+                prompt="Choose provider",
+            )
+            or default_choice
+        )
+    if provider_choice == "0":
+        preference.exit_requested = True
+        return None
+    selected_online_option = next(
+        (option for option in online_options if provider_choice == str(option[0])),
+        None,
+    )
+    if selected_online_option is not None:
+        selected_local_runtime = None
+        selected_online_preference = selected_online_option[2]
+        if preference.online_selection is None:
+            preference.online_selection = select_online_model(
+                selected_online_preference
+            )
+        if preference.online_selection is None:
+            return None
+        preference.online_preference = selected_online_preference
+        provider_type = "online"
+        selected_model = preference.online_selection["model_name"]
+        capabilities = preference.online_selection["capabilities"]
+        llm = preference.online_selection["model"]
+        tools_list = (
+            _tools_for_model(
+                provider_type=provider_type,
+                capabilities=capabilities,
+                isolation_warning=isolation_warning,
+            )
+            if preference.online_selection["allow_tools"]
+            else []
+        )
+        if (
+            not preference.online_selection["share_context"]
+            and not ONLINE_PERMISSION_OVERRIDE
+        ):
+            tools_list = [
+                tool
+                for tool in tools_list
+                if tool.name
+                not in {
+                    "create_task_plan",
+                    "inspect_task_plan",
+                    "update_todo_step",
+                    "revise_task_plan",
+                }
+            ]
+        if preference.online_selection["allow_tools"]:
+            try:
+                llm_with_tools = _bind_tools(llm, tools_list)
+            except Exception as exc:  # noqa: BLE001 - bind_tools errors depend on the endpoint; continue without tools
+                console.print(
+                    f"[warning]The selected endpoint/model does not accept tool calls "
+                    f"({type(exc).__name__}); continuing without tools.[/warning]"
+                )
+                llm_with_tools = llm
+                capabilities["tools"] = False
+                preference.online_selection["allow_tools"] = False
+        else:
+            llm_with_tools = llm
+        if verbose_startup:
+            console.print(
+                f"[success][Online model][/success] {selected_model} at "
+                f"{preference.online_selection['base_url']}"
+            )
+    elif provider_choice.isdigit() and 1 <= int(provider_choice) <= len(local_runtimes):
+        local_runtime = local_runtimes[int(provider_choice) - 1]
+        selected_local_runtime = local_runtime
+        provider_type = "local"
+        available_models = list(local_runtime.models)
+        if PREFERRED_MODEL in available_models:
+            available_models.remove(PREFERRED_MODEL)
+            available_models.insert(0, PREFERRED_MODEL)
+        model_preference = requested_model() or preselected_model or ""
+        flagged_model = pick_default_model(available_models, model_preference)
+        if model_preference and flagged_model in available_models:
+            available_models.remove(flagged_model)
+            available_models.insert(0, flagged_model)
+        if not available_models:
+            console.print(
+                f"[warning]{local_runtime.name} is running, but it advertises "
+                "no chat models. Choose another runtime or online mode.[/warning]"
+            )
+            return None
+        if PREFERRED_MODEL and PREFERRED_MODEL not in available_models:
+            console.print(
+                f"[warning]Configured preferred model '{PREFERRED_MODEL}' is not "
+                f"installed in {local_runtime.name}.[/warning]"
+            )
+        requested_exact = next(
+            (
+                model_name
+                for model_name in available_models
+                if model_name.strip().lower() == requested_model().lower()
+            ),
+            None,
+        )
+        if requested_exact is not None:
+            preselected_model = requested_exact
+        if preselected_model is not None:
+            selected_model = preselected_model
+            console.print(f"[success][Model][/success] Using {preselected_model}.")
+        else:
+            from ui.menu import select_menu
+
+            _model_choice = select_menu(
+                f"Select model · {local_runtime.name}",
+                [
+                    (
+                        str(model_index),
+                        model_name
+                        + (
+                            " (configured, preferred)"
+                            if PREFERRED_MODEL and model_name == PREFERRED_MODEL
+                            else ""
+                        ),
+                    )
+                    for model_index, model_name in enumerate(available_models, 1)
+                ],
+                console=console,
+                input_fn=_input,
+                default="1",
+                prompt="Select model choice",
+            )
+            try:
+                selected_model = available_models[int(_model_choice) - 1]
+            except TypeError, ValueError, IndexError:
+                selected_model = available_models[0]
+        console.print(
+            f"[success][Info] Initializing local model client for: {selected_model}[/success]"
+        )
+        capabilities = inspect_openai_compatible_model_capabilities(
+            local_runtime, selected_model
+        )
+        if capabilities["tools"] is False:
+            tool_capable_model = next(
+                (
+                    candidate
+                    for candidate in available_models
+                    if candidate != selected_model
+                    and inspect_openai_compatible_model_capabilities(
+                        local_runtime, candidate
+                    )["tools"]
+                    is True
+                ),
+                None,
+            )
+            if tool_capable_model:
+                console.print(
+                    f"[warning][Capability routing] {selected_model} does not support tools; "
+                    f"using compatible local model {tool_capable_model} for agent tasks.[/warning]"
+                )
+                selected_model = tool_capable_model
+                capabilities = inspect_openai_compatible_model_capabilities(
+                    local_runtime, selected_model
+                )
+        try:
+            llm = _make_selected_local_chat_model(
+                local_runtime,
+                selected_model,
+                thinking_enabled=thinking_enabled,
+                thinking_effort=thinking_effort,
+                capabilities=capabilities,
+            )
+        except Exception as exc:  # noqa: BLE001 - provider constructors raise library-specific errors
+            log_event(
+                RUN_LOGGER,
+                "provider.local_model_initialization_failed",
+                level=logging.ERROR,
+                runtime=local_runtime.name,
+                model=selected_model,
+                error_type=type(exc).__name__,
+                exc_info=True,
+            )
+            hint = optional_dependency_hint(local_runtime.kind, exc)
+            console.print(
+                f"[error]Could not initialize {local_runtime.name} "
+                f"model '{selected_model}' ({type(exc).__name__}). "
+                "Choose another runtime or online mode.[/error]"
+            )
+            if hint:
+                console.print(f"[warning]{hint}[/warning]")
+            return None
+        tools_list = _tools_for_model(
+            provider_type=provider_type,
+            capabilities=capabilities,
+            isolation_warning=isolation_warning,
+        )
+        if capabilities["tools"] is False:
+            llm_with_tools = llm
+        else:
+            try:
+                llm_with_tools = _bind_tools(llm, tools_list)
+            except Exception as exc:  # noqa: BLE001 - bind_tools errors depend on the runtime; continue without tools
+                fallback_model = next(
+                    (
+                        candidate
+                        for candidate in available_models
+                        if candidate != selected_model
+                        and (
+                            inspect_openai_compatible_model_capabilities(
+                                local_runtime, candidate
+                            )
+                        )["tools"]
+                        is True
+                    ),
+                    None,
+                )
+                if fallback_model is None:
+                    console.print(
+                        f"[warning][Model limitation] Tool binding failed for {selected_model} "
+                        f"({type(exc).__name__}); continuing without tools.[/warning]"
+                    )
+                    llm_with_tools = llm
+                else:
+                    console.print(
+                        f"[warning][Model fallback] Switching to tool-capable model {fallback_model}.[/warning]"
+                    )
+                    selected_model = fallback_model
+                    capabilities = inspect_openai_compatible_model_capabilities(
+                        local_runtime, selected_model
+                    )
+                    llm = _make_selected_local_chat_model(
+                        local_runtime,
+                        selected_model,
+                        thinking_enabled=thinking_enabled,
+                        thinking_effort=thinking_effort,
+                        capabilities=capabilities,
+                    )
+                    llm_with_tools = _bind_tools(llm, tools_list)
+        log_event(
+            RUN_LOGGER,
+            "providers.local_runtime_selected",
+            runtime=local_runtime.name,
+            runtime_kind=local_runtime.kind,
+            model=selected_model,
+        )
+        persist_provider_choice(
+            console=console,
+            memory=memory,
+            session_id=session_id,
+            runtime=local_runtime,
+            model=selected_model,
+            capabilities=capabilities,
+            previous=resumed_record,
+        )
+    else:
+        console.print(
+            f"[error]Choose a provider number between 1 and {last_choice}.[/error]"
+        )
+        return None
+    if provider_type == "online" and docs_input:
+        from rag.rag_startup import finalize_online_rag
+
+        online_rag = await finalize_online_rag(
+            docs_input=docs_input,
+            local_runtimes=local_runtimes,
+            online_selection=preference.online_selection,
+            console=console,
+            interactive=interactive,
+            input_fn=_input,
+            loaded_skills=loaded_skills,
+            rag_index_path=RAG_INDEX_PATH,
+            app_config=APP_CONFIG,
+            initialize_knowledge_base_fn=initialize_knowledge_base,
+            knowledge_base_signature_fn=knowledge_base_signature,
+            previous_task=_ACTIVE_RAG_TASK,
+        )
+        if online_rag is not None:
+            rag_state, mode_label = online_rag
+            vectorstore, is_rag_active, rag_signature, rag_last_check, rag_task = (
+                rag_state
+            )
+            _ACTIVE_RAG_TASK = None
+    if provider_type == "local":
+        webcam_status = (
+            "webcam, workspace image, and sampled workspace video input enabled"
+            if capabilities["vision"] is True
+            else (
+                "webcam, workspace image, and workspace video input unavailable "
+                "(model lacks vision support)"
+            )
+        )
+        missing_media = [
+            package
+            for package, module in (
+                ("opencv-python-headless", "cv2"),
+                ("Pillow", "PIL"),
+                ("sounddevice", "sounddevice"),
+                ("faster-whisper", "faster_whisper"),
+            )
+            if importlib.util.find_spec(module) is None
+        ]
+        if missing_media:
+            console.print(
+                "[warning][Local media][/warning] "
+                f"{webcam_status}; optional media packages missing "
+                f"({', '.join(missing_media)}); install with "
+                '`pip install ".[media]"`. Workspace PCM WAV transcription '
+                "is local-only and requires per-use approval."
+            )
+        elif capabilities["vision"] is not True:
+            console.print(f"[warning][Local media][/warning] {webcam_status}.")
+    console.print(
+        "[info][Capabilities][/info] "
+        + ", ".join(
+            f"{name}={'yes' if value else 'no' if value is False else 'unknown'}"
+            for name, value in capabilities.items()
+            if name != "context_window"
+        )
+    )
+    include_private_context = (
+        provider_type == "local" or preference.online_selection["share_context"]
+    )
+    startup_memory_context = (
+        await asyncio.to_thread(
+            _build_startup_memory_context,
+            memory,
+            skills_folder_input or None,
+            exclude_session_id=session_id,
+        )
+        if include_private_context
+        else ""
+    )
+    chat_history = (
+        await asyncio.to_thread(
+            memory.load_history, session_id, limit=MAX_HISTORY_MESSAGES
+        )
+        if include_private_context
+        else []
+    )
+    context_summary = ""
+    session_summary_saved = await asyncio.to_thread(
+        memory.ends_with_summary, session_id
+    )
+    _SESSION_INFO.update(
+        {
+            "SQL session ID": session_id,
+            "Session mode": re.sub(r"\[/?[^\]]*\]", "", mode_label),
+            "Agent (permission) mode": permission_mode,
+            "Model provider": (
+                f"Local ({selected_local_runtime.name})"
+                if provider_type == "local" and selected_local_runtime
+                else "Online"
+            ),
+            "Model": selected_model,
+            "Thinking": (
+                f"{'on' if thinking_enabled else 'off'} (effort: {thinking_effort})"
+            ),
+            "Workspace": str(SandboxManager.get_root()),
+            "Local RAG": (
+                f"on ({docs_input})"
+                if is_rag_active and docs_input
+                else ("inactive" if docs_input else "off")
+            ),
+            "Skills loaded": len(loaded_skills),
+            "Resumed history messages": len(chat_history),
+        }
+    )
+    from ui.chat_screen import terminal_capable
+
+    if non_interactive or not terminal_capable():
+        console.print(
+            ready_header(
+                model=selected_model,
+                provider=(
+                    f"Local ({selected_local_runtime.name})"
+                    if provider_type == "local" and selected_local_runtime
+                    else "Online"
+                ),
+                permission=permission_mode.title(),
+                isolation=(
+                    f"Disabled — {isolation_warning}"
+                    if isolation_warning
+                    else "Available — bubblewrap + prlimit"
+                ),
+                workspace=SandboxManager.get_root(),
+                rag=docs_input or RAG_DOCS_DEFAULT or "disabled",
+                rag_active=is_rag_active,
+                skills=len(loaded_skills),
+                capabilities=capabilities,
+                width=console.size.width,
+            )
+        )
+        console.print(
+            "[dim]Version: dev "
+            f"· Workspace: {SandboxManager.get_root()} · Type /help for commands.[/dim]"
+        )
+    if configuration is not None:
+        from ui.config_flow import ConfigStep
+
+        configuration.complete_step(ConfigStep.PROVIDER_MODEL)
+    return ProviderSelection(
+        provider_type=provider_type,
+        selected_model=selected_model,
+        capabilities=capabilities,
+        llm=llm,
+        llm_with_tools=llm_with_tools,
+        tools_list=tools_list,
+        selected_local_runtime=selected_local_runtime,
+        include_private_context=include_private_context,
+        startup_memory_context=startup_memory_context,
+        chat_history=chat_history,
+        context_summary=context_summary,
+        session_summary_saved=session_summary_saved,
+        available_models=available_models,
+        rag_state=rag_state,
+    )

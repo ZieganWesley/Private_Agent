@@ -1,49 +1,103 @@
-"""The performance guard compares calibrated ratios (J13.10)."""
+"""Unit coverage for the comparison logic behind ``scripts/perf_check.py``."""
 
-import importlib.util
-import pathlib
+from __future__ import annotations
 
-_SCRIPT = pathlib.Path(__file__).resolve().parents[2] / "scripts" / "perf_check.py"
-_SPEC = importlib.util.spec_from_file_location("perf_check", _SCRIPT)
-assert _SPEC and _SPEC.loader
-perf_check = importlib.util.module_from_spec(_SPEC)
-_SPEC.loader.exec_module(perf_check)
+import json
 
+import pytest
 
-def test_growth_within_twenty_percent_passes():
-    baseline = {"startup_import": 7.0, "rag_refresh": 0.6}
-    current = {"startup_import": 8.3, "rag_refresh": 0.6}
-    assert perf_check.compare(current, baseline) == []
-
-
-def test_growth_beyond_twenty_percent_fails_for_each_budget():
-    baseline = {"startup_import": 7.0, "rag_refresh": 0.6}
-    current = {"startup_import": 8.5, "rag_refresh": 0.8}
-    problems = perf_check.compare(current, baseline)
-    assert len(problems) == 2
-    assert "startup_import" in problems[0]
-    assert "rag_refresh" in problems[1]
-
-
-def test_smaller_ratios_pass():
-    baseline = {"startup_import": 7.0, "rag_refresh": 0.6}
-    current = {"startup_import": 5.0, "rag_refresh": 0.1}
-    assert perf_check.compare(current, baseline) == []
-
-
-def test_slower_hardware_keeps_the_same_ratio():
-    # A machine twice as slow doubles both the measurement and the
-    # calibration workload, so the ratio (and the check) is unchanged.
-    value, calibration = 1.6, 0.25
-    assert perf_check.ratio(value, calibration) == perf_check.ratio(
-        value * 2, calibration * 2
-    )
+import scripts.perf_check as perf_check
 
 
 def test_ratio_rejects_a_zero_calibration():
-    try:
-        perf_check.ratio(1.0, 0)
-    except ValueError as error:
-        assert "calibration" in str(error)
-    else:
-        raise AssertionError("a zero calibration measurement must be rejected")
+    with pytest.raises(ValueError, match="positive"):
+        perf_check.ratio(1.0, 0.0)
+
+
+def test_ratio_expresses_seconds_in_calibration_units():
+    assert perf_check.ratio(0.5, 2.0) == pytest.approx(0.25)
+
+
+def test_interleaved_ratio_scales_out_a_slow_phase(monkeypatch):
+    # Each pair times the calibration workload (1.0 s) and then four units of
+    # benchmark work (0.1 s); the middle pair is twice as slow.  Both totals
+    # scale, so the reported ratio stays at the pair-1 ratio.
+    times = iter([0.0, 1.0, 1.0, 1.1, 1.1, 3.1, 3.1, 3.3, 3.3, 4.3, 4.3, 4.4])
+    monkeypatch.setattr(perf_check.time, "perf_counter", lambda: next(times))
+    workload_calls = []
+    calibration_calls = []
+
+    value, seconds = perf_check.interleaved_ratio(
+        lambda units: workload_calls.append(units),
+        lambda: calibration_calls.append(None),
+        units_per_pair=4,
+        pairs=3,
+    )
+
+    assert calibration_calls == [None, None, None]
+    assert workload_calls == [4, 4, 4]
+    assert value == pytest.approx(0.025)
+    assert seconds == pytest.approx(1 / 30)
+
+
+def _sample(rag_ratio, rag_seconds):
+    return {
+        "ratios": {
+            "startup_import": 4.0,
+            "rag_refresh": rag_ratio,
+            "scroll_render": 0.01,
+            "completion": 0.005,
+        },
+        "calibration_seconds": {"child_process": 0.2, "in_process": 0.1},
+        "reference_seconds": {
+            "startup_import": 1.0,
+            "rag_refresh": rag_seconds,
+            "scroll_render": 0.002,
+            "completion": 0.001,
+            "offline_token_count": 1.0,
+        },
+        "offline_token_count": 601,
+    }
+
+
+def test_median_results_records_the_median_of_repeated_measurements():
+    combined = perf_check._median_results(
+        [_sample(0.05, 0.010), _sample(0.09, 0.020), _sample(0.07, 0.012)]
+    )
+
+    assert combined["ratios"]["rag_refresh"] == pytest.approx(0.07)
+    assert combined["reference_seconds"]["rag_refresh"] == pytest.approx(0.012)
+    assert combined["offline_token_count"] == 601
+
+
+@pytest.mark.parametrize(
+    ("current", "expected"),
+    [
+        ({}, []),
+        ({"scroll_render": 0.1}, []),
+        ({"scroll_render": 0.121}, ["scroll_render"]),
+        ({"completion": 0.0121}, ["completion"]),
+        ({"startup_import": 12.1}, ["startup_import"]),
+    ],
+)
+def test_compare_flags_growth_over_the_limit_per_benchmark(current, expected):
+    baseline = {
+        "startup_import": 10.0,
+        "rag_refresh": 0.1,
+        "scroll_render": 0.1,
+        "completion": 0.01,
+    }
+
+    problems = perf_check.compare(current, baseline)
+
+    assert [problem.split(" grew")[0] for problem in problems] == expected
+
+
+def test_committed_baseline_covers_every_compared_benchmark():
+    baseline = json.loads(perf_check.BASELINE_PATH.read_text(encoding="utf-8"))
+
+    assert baseline["format"] == perf_check.BASELINE_FORMAT
+    assert set(baseline["ratios"]) == set(perf_check.COMPARED_RATIOS)
+    assert set(baseline["reference_seconds"]) >= set(perf_check.COMPARED_RATIOS)
+    for value in baseline["ratios"].values():
+        assert isinstance(value, (int, float)) and value > 0

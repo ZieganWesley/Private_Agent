@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import contextlib
 import os
-from typing import Any
+from typing import Any, Literal
 
 from .theme import ACCESSIBLE_ENV, REDUCED_MOTION_ENV
 
@@ -237,7 +237,7 @@ class StatusIndicator:
     def __enter__(self) -> StatusIndicator:
         return self.start()
 
-    def __exit__(self, *_exc_info: Any) -> bool:
+    def __exit__(self, *_exc_info: Any) -> Literal[False]:
         self.stop()
         return False
 

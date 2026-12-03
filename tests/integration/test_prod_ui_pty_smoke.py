@@ -187,3 +187,41 @@ def test_prod_ui_pty_refreshes_the_chat_layout_after_a_height_shrink(tmp_path):
         < screen.index("You ›")
         < screen.index("Live Status Ribbon")
     ), screen
+
+
+def test_prod_ui_pty_disabled_command_completion_is_struck_through_and_tab_skipped(
+    tmp_path,
+):
+    """Disabled thinking commands stay visible but struck through; Tab skips them."""
+
+    def drive(driver):
+        driver.pump(2.0)
+        driver.write(b"/th")
+        driver.pump(0.8)
+        driver.snapshot("disabled-command-completion.raw")
+        driver.write(b"\t")
+        driver.pump(0.8)
+        driver.snapshot("disabled-command-tab.raw")
+        driver.write(b"\x15exit\r")
+        driver.pump(1.0)
+
+    raw, _ = run_cli_in_pty(
+        tmp_path,
+        replies=((PROMPT_MARKER, drive),),
+        extra_env={"PA_REAL_PROMPT": "1"},
+        script_dir=tmp_path,
+    )
+    completed_raw = (tmp_path / "disabled-command-completion.raw").read_text(
+        encoding="utf-8", errors="replace"
+    )
+    tabbed = ansi_screen(
+        (tmp_path / "disabled-command-tab.raw").read_text(
+            encoding="utf-8", errors="replace"
+        )
+    )
+
+    assert "\x1b[1;2;9;" in completed_raw, completed_raw
+    assert "thinking" in completed_raw.lower(), completed_raw
+    tabbed_input = [line for line in tabbed.splitlines() if "You ›" in line]
+    assert tabbed_input and "/th" in tabbed_input[0], tabbed
+    assert "/thinking" not in tabbed_input[0], tabbed

@@ -12,5 +12,12 @@
 - See [docs/ui-consistency.md](ui-consistency.md).
 
 ## Disabled commands
-- Disabled slash commands are excluded from completion suggestions and rendered with strikethrough in help output; Tab skips over them.
+- Disabled commands never offer argument completions, and Tab never inserts them.
+- The thinking commands (`/thinking`, `/think`, `/effort`) stay visible in the
+  input pane's completion list when disabled, drawn struck through and dimmed so
+  the capability is discoverable but clearly unsupported. Tab skips over them
+  and leaves the typed text unchanged.
+- Every other disabled command is left out of the slash suggestions entirely.
+  Help renders every disabled command struck through with the reason
+  ("disabled: the API endpoint does not support this").
 - `THINKING_OVERRIDE` (config or `agent.runtime.THINKING_OVERRIDE`) re-enables thinking commands for providers without native thinking support.

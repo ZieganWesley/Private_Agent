@@ -1,19 +1,23 @@
 {
-  "description": "Ratios measured on the machine below, relative to a fixed pure-Python calibration workload. Only 'ratios' is compared; 'reference_seconds' is a one-off wall-clock measurement kept for context and is never used by the check.",
-  "format": 2,
+  "description": "Ratios measured on the machine below, relative to a fixed pure-Python calibration workload. Each in-process ratio comes from interleaved pairs: the calibration workload and an equally sized chunk of benchmark work are timed alternately and both totals are summed, and the recorded value is the median of repeated measurements. Only 'ratios' is compared; 'reference_seconds' is a one-off wall-clock measurement kept for context and is never used by the check.",
+  "format": 3,
   "ratios": {
-    "rag_refresh": 0.4704,
-    "startup_import": 5.0484
+    "completion": 0.0056,
+    "rag_refresh": 0.0627,
+    "scroll_render": 0.0093,
+    "startup_import": 4.172
   },
   "reference_hardware": {
     "cpu_count": 2,
-    "platform": "Linux-6.1.102-x86_64-with-glibc2.39",
-    "python": "3.12.3"
+    "platform": "Linux-4.19.0-gvisor-x86_64-with-glibc2.39",
+    "python": "3.14.10"
   },
-  "reference_measured_at": "2026-11-21",
+  "reference_measured_at": "2026-12-03",
   "reference_seconds": {
-    "offline_token_count": 2.049,
-    "rag_refresh": 0.126,
-    "startup_import": 1.61
+    "completion": 0.001,
+    "offline_token_count": 1.152,
+    "rag_refresh": 0.012,
+    "scroll_render": 0.002,
+    "startup_import": 1.023
   }
 }

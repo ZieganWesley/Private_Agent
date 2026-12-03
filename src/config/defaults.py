@@ -1,6 +1,7 @@
 """Shipped defaults for the typed settings model (single source)."""
 
 import pathlib
+from typing import Any
 
 DEFAULT_SYSTEM_PROMPT_PATH = (
     pathlib.Path(__file__).resolve().parent.parent
@@ -23,7 +24,7 @@ DEFAULT_PATHS: dict[str, str] = {
     "rag_index": "~/.config/private_agent/rag/index",
 }
 
-DEFAULT_CONFIG = {
+DEFAULT_CONFIG: dict[str, Any] = {
     "paths": dict(DEFAULT_PATHS),
     "permissions": {
         "allow": [],

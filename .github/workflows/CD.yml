@@ -5,23 +5,56 @@ on:
     workflows: ["CI"]
     types:
       - completed
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*.*.*"
 
 permissions:
   contents: write
 
+# Two completes for the same branch must not race the version bump, the
+# changelog or the metadata commit. Queue them instead of cancelling: a
+# half-published release is worse than a late one.
+concurrency:
+  group: cd-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   release:
-    # Only build a release for a successful CI run triggered by a push to main.
-    # Pull-request runs have no head branch and must never publish.
-    if: >
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_branch == 'main'
+    # A release is created by a successful CI run for a push to main, by an
+    # explicit dispatch from main, or by pushing a version tag. The bot commit
+    # that records the bump is skipped so it cannot release recursively.
+    if: >-
+      (
+        github.event_name == 'workflow_run' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        !startsWith(
+          github.event.workflow_run.head_commit.message || '',
+          'chore(release):'
+        )
+      ) ||
+      (
+        github.event_name == 'workflow_dispatch' &&
+        github.ref == 'refs/heads/main'
+      ) ||
+      (
+        github.event_name == 'push' &&
+        startsWith(github.ref, 'refs/tags/v')
+      )
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # A workflow_run starts from the default branch, which may have moved
+          # past the commit CI validated; release exactly that commit.
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.ref }}
+          fetch-depth: 0
+          fetch-tags: true
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -31,17 +64,41 @@ jobs:
       - name: Set up uv
         uses: astral-sh/setup-uv@v6
 
+      - name: Resolve release metadata
+        id: release
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          # Make origin/main available so a re-run after a recorded release is
+          # detected (and becomes a no-op) instead of re-recording it.
+          git fetch origin main 2>/dev/null || true
+          mkdir -p dist
+          if [ "$EVENT_NAME" = "push" ] && [[ "$REF_NAME" == v* ]]; then
+            python scripts/release_plan.py \
+              --release-version "${REF_NAME#v}" \
+              --write \
+              --notes-file dist/RELEASE_NOTES.md \
+              --github-output "$GITHUB_OUTPUT"
+          else
+            python scripts/release_plan.py \
+              --write \
+              --notes-file dist/RELEASE_NOTES.md \
+              --github-output "$GITHUB_OUTPUT"
+          fi
+
       - name: Build distributions
+        if: steps.release.outputs.has_changes == 'true'
         run: uv build
 
       - name: Verify distributions
+        if: steps.release.outputs.has_changes == 'true'
         run: ls -lah dist
 
-      - name: Generate checksums and asset manifest
+      - name: Generate asset manifest
+        if: steps.release.outputs.has_changes == 'true'
         run: |
           cd dist
-
-          sha256sum * > SHA256SUMS.txt
 
           {
             echo "# Release Assets"
@@ -49,8 +106,8 @@ jobs:
             echo "| File | Size | SHA256 |"
             echo "|------|------|--------|"
 
-            for file in *; do
-              if [ -f "$file" ] && [ "$file" != "SHA256SUMS.txt" ]; then
+            for file in *.whl *.tar.gz; do
+              if [ -f "$file" ]; then
                 SIZE=$(du -h "$file" | cut -f1)
                 HASH=$(sha256sum "$file" | awk '{print $1}')
 
@@ -59,33 +116,61 @@ jobs:
             done
           } > RELEASE_ASSETS.md
 
-      - name: Show generated manifest
+          # The manifest is part of the released notes, so append it before
+          # hashing the notes or the published hash would be stale.
+          cat RELEASE_ASSETS.md >> RELEASE_NOTES.md
+
+      - name: Generate checksums
+        if: steps.release.outputs.has_changes == 'true'
         run: |
-          cat dist/RELEASE_ASSETS.md
+          cd dist
+
+          # Hash the final published files; the list must not include itself.
+          sha256sum *.whl *.tar.gz RELEASE_NOTES.md RELEASE_ASSETS.md > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          cat RELEASE_NOTES.md
 
       - name: Install built package
+        if: steps.release.outputs.has_changes == 'true'
         run: |
           pip install dist/*.whl
 
       - name: Verify CLI
+        if: steps.release.outputs.has_changes == 'true'
         run: |
           ulimit -v 2400000
           private-agent --help
 
-      - name: Generate changelog
-        run: |
-          python scripts/generate_changelog.py
-          cat CHANGELOG.md dist/RELEASE_ASSETS.md > dist/RELEASE_NOTES.md
-
-      - name: Create GitHub Release
+      - name: Publish GitHub Release
+        if: steps.release.outputs.has_changes == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_BRANCH: ${{ github.event.workflow_run.head_branch }}
-          RELEASE_TAG: build-${{ github.event.workflow_run.head_sha }}-${{ github.run_id }}
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
         run: |
-          # One tag per run: re-running CI for the same commit must not fail on an
-          # existing release.
-          gh release create "$RELEASE_TAG" \
-            dist/* \
-            --title "Build $RELEASE_BRANCH" \
-            --notes-file dist/RELEASE_NOTES.md
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Release $RELEASE_TAG already exists; leaving it in place."
+          else
+            # Tag the commit that was actually built and released, not the
+            # default branch head at the moment the tag is created.
+            gh release create "$RELEASE_TAG" \
+              dist/* \
+              --target "$(git rev-parse HEAD)" \
+              --title "private-agent v$RELEASE_VERSION" \
+              --notes-file dist/RELEASE_NOTES.md
+          fi
+
+      - name: Commit release metadata
+        if: steps.release.outputs.has_changes == 'true'
+        env:
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add pyproject.toml CHANGELOG.md
+          if git diff --cached --quiet; then
+            echo "Version and changelog already committed."
+          else
+            git commit -m "chore(release): v$RELEASE_VERSION [skip ci]"
+            git push origin HEAD:main
+          fi

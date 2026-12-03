@@ -35,7 +35,9 @@ jobs:
       - name: Install Python Dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[dev]" mypy
+          # Pin the blocking checker so a new mypy release cannot turn the
+          # gate red on its own.
+          python -m pip install -e ".[dev]" "mypy==2.4.1"
 
       - name: Ruff Lint
         run: ruff check .
@@ -83,7 +85,16 @@ jobs:
 
       - name: Import Time Budget
         run: |
-          python scripts/check_import_budget.py
+          python scripts/check_import_budget.py > import_time.txt
+          cat import_time.txt
+          IMPORT_TIME=$(sed -n 's/^import time \([0-9.][0-9.]*\)s.*/\1/p' import_time.txt)
+          {
+            echo "## Core import time"
+            echo ""
+            echo "| OS | Import time (s) | Budget (s) |"
+            echo "|---|---:|---:|"
+            echo "| ${{ matrix.os }} | ${IMPORT_TIME:-n/a} | 1.50 |"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   test:
     name: Pytest
@@ -230,3 +241,7 @@ jobs:
             echo "|----------|----------|"
             echo "| Startup Time | ${STARTUP_TIME}s |"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Performance Benchmark Gate
+        run: |
+          python scripts/perf_check.py

@@ -5,6 +5,7 @@ import os
 import pathlib
 import tempfile
 import warnings
+from typing import Any
 
 # Compatibility shim for Python 3.14+: chromadb still calls the deprecated
 # asyncio.iscoroutinefunction. Route it to the recommended inspect helper before
@@ -12,7 +13,7 @@ import warnings
 try:
     import asyncio
 
-    asyncio.iscoroutinefunction = inspect.iscoroutinefunction
+    asyncio.iscoroutinefunction = inspect.iscoroutinefunction  # type: ignore[assignment]
 except Exception:  # noqa: BLE001 - defensive compatibility shim
     pass
 
@@ -50,9 +51,11 @@ def resolve_config_path(environ=None) -> pathlib.Path:
 CONFIG_FILE_PATH = resolve_config_path()
 
 
-def _merge_config(config: dict) -> dict:
+def _merge_config(config: dict[str, Any]) -> dict[str, Any]:
     """Merge categorized settings into a normalized configuration."""
-    merged = {section: values.copy() for section, values in DEFAULT_CONFIG.items()}
+    merged: dict[str, Any] = {
+        section: values.copy() for section, values in DEFAULT_CONFIG.items()
+    }
     for section, values in (config or {}).items():
         if section in merged and isinstance(values, dict):
             merged[section].update(values)
