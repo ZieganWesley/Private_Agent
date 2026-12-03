@@ -222,6 +222,113 @@ def _rag_label(path: str, active: bool) -> str:
     return "active" if active else "inactive"
 
 
+def _route_model(value: Any) -> str:
+    """Return a model label from a string, mapping, or route object."""
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, dict):
+        for key in ("model", "name", "label", "id"):
+            raw = value.get(key)
+            if raw not in (None, ""):
+                return str(raw).strip()
+        return ""
+    for attr in ("model", "name", "label", "id"):
+        raw = getattr(value, attr, None)
+        if raw not in (None, ""):
+            return str(raw).strip()
+    return str(value).strip()
+
+
+def _route_active(value: Any, rag_active: bool, model: str) -> bool:
+    """Infer whether an embedding/reranker route is active."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, dict):
+        for key in ("active", "enabled", "available", "status"):
+            if key in value:
+                raw = value.get(key)
+                if isinstance(raw, bool):
+                    return raw
+                text = str(raw or "").strip().lower()
+                if text in {"active", "enabled", "available", "yes", "true"}:
+                    return True
+                if text in {"inactive", "disabled", "unavailable", "no", "false", "none"}:
+                    return False
+    if isinstance(value, str):
+        text = value.strip().lower()
+        if text in {"active", "enabled", "available", "yes", "true"}:
+            return True
+        if text in {"inactive", "disabled", "unavailable", "no", "false", "none", ""}:
+            return False
+    disabled = {"", "disabled", "none", "inactive", "n/a"}
+    if model.strip().lower() in disabled:
+        return False
+    return bool(rag_active)
+
+
+def _normalize_capabilities(value: Any) -> dict[str, Any]:
+    if isinstance(value, dict):
+        return dict(value)
+    if value is None:
+        return {}
+    return {"value": value}
+
+
+def _context_limit_from(capabilities: dict[str, Any], explicit: Any) -> Any:
+    if explicit not in (None, ""):
+        return explicit
+    for key in (
+        "context_window",
+        "context_limit",
+        "max_context",
+        "max_context_tokens",
+        "max_context_length",
+        "loaded_context_length",
+        "context_length",
+    ):
+        value = capabilities.get(key)
+        if value not in (None, ""):
+            return value
+    return None
+
+
+def _capability_text(capabilities: dict[str, Any]) -> str:
+    """Render capability flags as compact icons plus a readable legend."""
+    try:
+        from .startup import CAPABILITY_ICONS, capability_icons
+    except Exception:  # noqa: BLE001 - optional presentation helper
+        return ""
+
+    normalized: dict[str, Any] = {}
+    # function_calls mirrors tools in the capability model; do not show an
+    # unknown capability when the API already reported tool support.
+    if capabilities.get("function_calls") is None:
+        capabilities = dict(capabilities)
+        capabilities["function_calls"] = capabilities.get("tools")
+    for key, *_ in CAPABILITY_ICONS:
+        raw = capabilities.get(key)
+        if isinstance(raw, bool):
+            normalized[key] = "yes" if raw else "no"
+        elif raw is None:
+            normalized[key] = "unknown"
+        else:
+            text = str(raw).strip().lower()
+            if text in {"yes", "true", "supported", "available", "1"}:
+                normalized[key] = "yes"
+            elif text in {"unknown", "none", ""}:
+                normalized[key] = "unknown"
+            else:
+                normalized[key] = "no"
+    icons = capability_icons(normalized)
+    legend = ", ".join(
+        f"{key}={'yes' if normalized.get(key) == 'yes' else normalized.get(key, 'unknown')}"
+        for key, *_ in CAPABILITY_ICONS
+    )
+    return f"{icons}  ({legend})"
+
+
 def build_configuration_summary(
     *,
     provider: str,
@@ -232,20 +339,150 @@ def build_configuration_summary(
     rag_active: bool = False,
     session_id: str = "",
     mode: str = "agentic",
+    capabilities: Any = None,
+    context_limit: Any = None,
+    context_window: Any = None,
+    max_context: Any = None,
+    max_context_tokens: Any = None,
+    embedding: Any = None,
+    embedding_model: Any = None,
+    embedding_route: Any = None,
+    embedding_active: Any = None,
+    embedding_enabled: Any = None,
+    embedding_status: Any = None,
+    reranker: Any = None,
+    reranker_model: Any = None,
+    rerank: Any = None,
+    rerank_model: Any = None,
+    reranker_route: Any = None,
+    reranker_active: Any = None,
+    reranker_enabled: Any = None,
+    rerank_active: Any = None,
+    reranker_status: Any = None,
+    grouped: bool = True,
+    **extra: Any,
 ) -> Panel:
-    """Return the pre-chat summary using the values the runtime actually chose."""
+    """Return the pre-chat summary using the values the runtime actually chose.
+
+    ``capabilities``, embedding/reranker routes and context limits are grouped
+    so API-reported state is visible instead of being scattered through the
+    flat summary.  Unknown values are reported as inactive/unknown rather than
+    omitted.
+    """
+    # Accept common aliases supplied by callers or tests.
+    for key, value in extra.items():
+        lowered = str(key).lower()
+        if lowered in {"capabilities", "caps", "capability"}:
+            capabilities = value
+        elif lowered in {
+            "context_limit",
+            "context_window",
+            "max_context",
+            "max_context_tokens",
+            "context",
+        }:
+            context_limit = value
+        elif lowered in {"embedding", "embedding_model", "embedding_route"}:
+            embedding = value
+        elif lowered in {"embedding_active", "embedding_enabled", "embedding_status"}:
+            embedding_active = value
+        elif lowered in {
+            "reranker",
+            "reranker_model",
+            "rerank",
+            "rerank_model",
+            "reranker_route",
+        }:
+            reranker = value
+        elif lowered in {
+            "reranker_active",
+            "reranker_enabled",
+            "rerank_active",
+            "rerank_enabled",
+            "reranker_status",
+        }:
+            reranker_active = value
+
+    capabilities = _normalize_capabilities(capabilities)
+    if context_limit in (None, ""):
+        context_limit = context_window
+    if context_limit in (None, ""):
+        context_limit = max_context
+    if context_limit in (None, ""):
+        context_limit = max_context_tokens
+    context_limit = _context_limit_from(capabilities, context_limit)
+
+    embedding_source = embedding
+    if embedding_source in (None, ""):
+        embedding_source = embedding_model
+    if embedding_source in (None, ""):
+        embedding_source = embedding_route
+    embedding_name = _route_model(embedding_source)
+    embedding_state = _route_active(
+        embedding_source if embedding_active is None else embedding_active,
+        rag_active,
+        embedding_name,
+    )
+    if embedding_active is not None:
+        embedding_state = _route_active(embedding_active, rag_active, embedding_name)
+
+    reranker_source = reranker
+    if reranker_source in (None, ""):
+        reranker_source = reranker_model
+    if reranker_source in (None, ""):
+        reranker_source = rerank
+    if reranker_source in (None, ""):
+        reranker_source = rerank_model
+    if reranker_source in (None, ""):
+        reranker_source = reranker_route
+    reranker_name = _route_model(reranker_source)
+    if reranker_active is not None:
+        reranker_state = _route_active(reranker_active, rag_active, reranker_name)
+    else:
+        reranker_state = _route_active(reranker_source, rag_active, reranker_name)
+
     rows = Table.grid(padding=(0, 2), expand=True)
     rows.add_column(style=resolve_style("key"), width=18, no_wrap=True)
     rows.add_column(style=resolve_style("value"), ratio=1, overflow="fold")
-    rows.add_row(Text("Provider / Model"), Text(f"{provider} · {model}"))
-    rows.add_row(Text("Permission Mode"), Text(str(permission)))
-    rows.add_row(Text("Workspace"), Text(str(workspace)))
-    rows.add_row(
-        Text("Local RAG"),
-        Text(f"{_rag_label(rag_path, rag_active)} · {rag_path or '—'}"),
+
+    def add(label: str, value: Any) -> None:
+        rows.add_row(Text(label), value if isinstance(value, Text) else Text(str(value)))
+
+    def section(title: str) -> None:
+        if not grouped:
+            return
+        rows.add_row(Text(""), Text(""))
+        rows.add_row(Text(title, style=resolve_style("accent")), Text(""))
+
+    section("Provider")
+    add("Provider / Model", f"{provider} · {model}")
+    if capabilities:
+        add("Capabilities", _capability_text(capabilities))
+    if context_limit not in (None, ""):
+        add("Context limit", f"{context_limit} tokens (context window)")
+    else:
+        add("Context limit", "unknown (context window)")
+
+    section("RAG & Retrieval")
+    add(
+        "Local RAG",
+        f"{_rag_label(rag_path, rag_active)} · {rag_path or '—'}",
     )
-    rows.add_row(Text("Session"), Text(session_id or "new session"))
-    rows.add_row(Text("Mode"), Text(str(mode)))
+    add(
+        "Embedding",
+        f"{'active' if embedding_state else 'inactive'} · {embedding_name or '—'}",
+    )
+    add(
+        "Reranker",
+        f"{'active' if reranker_state else 'inactive'} · {reranker_name or '—'}",
+    )
+
+    section("Session & Permissions")
+    add("Permission Mode", permission)
+    add("Workspace", workspace)
+    add("Session", session_id or "new session")
+    add("Mode", mode)
+
     return Panel(
         rows,
         title=Text("Configuration Complete — Ready for Chat", style="bold"),
@@ -257,7 +494,6 @@ def build_configuration_summary(
         padding=(0, 1),
         expand=True,
     )
-
 
 def confirm_enter_chat(
     console: Any,
@@ -458,7 +694,14 @@ def run_configuration_gate(
     rag_path: str,
     rag_active: bool,
     session_id: str,
+    capabilities: Any = None,
+    context_limit: Any = None,
+    embedding: Any = None,
+    embedding_active: Any = None,
+    reranker: Any = None,
+    reranker_active: Any = None,
     input_fn: Any = None,
+    **extra: Any,
 ) -> str:
     """Run the complete/reconfigure gate, or skip it outside a TTY."""
     if controller is None or not controller.enabled:
@@ -473,6 +716,13 @@ def run_configuration_gate(
             rag_path=rag_path,
             rag_active=rag_active,
             session_id=session_id,
+            capabilities=capabilities,
+            context_limit=context_limit,
+            embedding=embedding,
+            embedding_active=embedding_active,
+            reranker=reranker,
+            reranker_active=reranker_active,
+            **extra,
         ),
         input_fn=input_fn,
     )

@@ -164,6 +164,18 @@ async def confirm_provider_selection(
 
     from ..runtime import _discard_session_startup
 
+    try:
+        from rag.rag_routes import remembered_embedding_route, remembered_rerank_route
+
+        _embedding_route = remembered_embedding_route()
+        _reranker_route = remembered_rerank_route()
+    except Exception:  # noqa: BLE001 - optional RAG route inspection
+        _embedding_route = None
+        _reranker_route = None
+
+    capabilities = getattr(selection, "capabilities", {}) or {}
+    context_limit = capabilities.get("context_window") if isinstance(capabilities, dict) else None
+
     action = run_configuration_gate(
         console,
         configuration,
@@ -174,6 +186,12 @@ async def confirm_provider_selection(
         rag_path=rag_path,
         rag_active=rag_active,
         session_id=session_id,
+        capabilities=capabilities,
+        context_limit=context_limit,
+        embedding=_embedding_route,
+        embedding_active=rag_active,
+        reranker=_reranker_route,
+        reranker_active=rag_active,
         input_fn=input_provider,
     )
     if action == "reconfigure":

@@ -250,10 +250,6 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
-if __name__ == "__main__":
-    raise SystemExit(main())
-
-
 def _rag_chunking_strategies_metrics() -> dict[str, int]:
     from rag.chunking import ChunkingSettings, split_text
 
@@ -631,3 +627,7 @@ def _sandbox_advanced_metrics() -> dict[str, int]:
             "risky_simple": risky_simple,
             "shell_result_chars": len(shell_result),
         }
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -134,6 +134,7 @@ jobs:
           private-agent --help
 
       - name: Assemble release notes
+        if: steps.plan.outputs.has_changes == 'true'
         run: |
           cat "${RUNNER_TEMP}/release-notes.md" dist/RELEASE_ASSETS.md > dist/RELEASE_NOTES.md
 
