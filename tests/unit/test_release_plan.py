@@ -339,3 +339,138 @@ def test_branch_tip_recorded_version_makes_rerun_noop(tmp_path):
     assert second.has_changes is False
     update_changelog(second, changelog)
     assert changelog.read_text(encoding="utf-8").count("## v2.0.0 - ") == 1
+
+
+def test_write_invocation_emits_github_outputs_and_release_notes(tmp_path, monkeypatch):
+    root = _repo(tmp_path)
+    monkeypatch.chdir(root)
+    notes_file = root / "dist" / "release-notes.md"
+    github_output = root / "github-output.txt"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "release_plan.py",
+            "--write",
+            "--notes-file",
+            str(notes_file),
+            "--github-output",
+            str(github_output),
+        ],
+    )
+
+    assert plan_main() == 0
+
+    assert notes_file.is_file()
+    assert "private-agent v2.0.0" in notes_file.read_text(encoding="utf-8")
+    output = github_output.read_text(encoding="utf-8")
+    assert "version=2.0.0" in output
+    assert "tag=v2.0.0" in output
+    assert "bump=major" in output
+    assert "has_changes=true" in output
+    assert "previous_tag=v1.0.0" in output
+    assert f"notes_file={notes_file}" in output
+    assert read_version(root / "pyproject.toml") == "2.0.0"
+    assert (root / "CHANGELOG.md").is_file()
+
+
+def test_no_change_invocation_leaves_metadata_and_reports_noop(tmp_path, monkeypatch):
+    root = _repo(tmp_path)
+    _git(root, "reset", "--hard", "v1.0.0")
+    monkeypatch.chdir(root)
+    notes_file = root / "dist" / "release-notes.md"
+    github_output = root / "github-output.txt"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "release_plan.py",
+            "--write",
+            "--notes-file",
+            str(notes_file),
+            "--github-output",
+            str(github_output),
+        ],
+    )
+
+    assert plan_main() == 0
+
+    assert not (root / "CHANGELOG.md").exists()
+    assert read_version(root / "pyproject.toml") == "1.0.0"
+    assert notes_file.is_file()
+    assert "_No changes._" in notes_file.read_text(encoding="utf-8")
+    output = github_output.read_text(encoding="utf-8")
+    assert "version=1.0.0" in output
+    assert "bump=none" in output
+    assert "has_changes=false" in output
+
+
+def test_tag_push_invocation_records_forced_version(tmp_path, monkeypatch):
+    root = _repo(tmp_path)
+    monkeypatch.chdir(root)
+    notes_file = root / "dist" / "release-notes.md"
+    github_output = root / "github-output.txt"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "release_plan.py",
+            "--release-version",
+            "v2.0.0",
+            "--write",
+            "--notes-file",
+            str(notes_file),
+            "--github-output",
+            str(github_output),
+        ],
+    )
+
+    assert plan_main() == 0
+
+    assert read_version(root / "pyproject.toml") == "2.0.0"
+    assert (root / "CHANGELOG.md").is_file()
+    output = github_output.read_text(encoding="utf-8")
+    assert "version=2.0.0" in output
+    assert "tag=v2.0.0" in output
+    assert "bump=manual" in output
+    assert "has_changes=true" in output
+
+
+def test_rerun_after_recorded_metadata_is_noop(tmp_path, monkeypatch):
+    root = _repo(tmp_path)
+    _git(root, "tag", "v2.0.0")
+    _git(root, "checkout", "-b", "release-metadata")
+    (root / "pyproject.toml").write_text(
+        '[project]\nname = "fixture"\nversion = "2.0.0"\n', encoding="utf-8"
+    )
+    _commit(root, "chore(release): v2.0.0 [skip ci]")
+    _git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+    _git(root, "checkout", "v2.0.0")
+
+    changelog = root / "CHANGELOG.md"
+    update_changelog(build_plan(cwd=root), changelog)
+    assert changelog.read_text(encoding="utf-8").count("## v2.0.0 - ") == 1
+
+    monkeypatch.chdir(root)
+    for suffix in ("first", "second"):
+        notes_file = root / "dist" / f"release-notes-{suffix}.md"
+        github_output = root / f"github-output-{suffix}.txt"
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "release_plan.py",
+                "--write",
+                "--notes-file",
+                str(notes_file),
+                "--github-output",
+                str(github_output),
+            ],
+        )
+
+        assert plan_main() == 0
+        output = github_output.read_text(encoding="utf-8")
+        assert "version=2.0.0" in output
+        assert "bump=none" in output
+        assert "has_changes=false" in output
+        assert changelog.read_text(encoding="utf-8").count("## v2.0.0 - ") == 1

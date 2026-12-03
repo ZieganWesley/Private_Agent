@@ -81,6 +81,7 @@ build-backend = "setuptools.build_meta"
 pythonpath = ["src", "."]
 
 [tool.setuptools]
+include-package-data = false
 py-modules = [
     "cli",
     "__main__",
@@ -114,3 +115,4 @@ ignore = ["E501"]
 
 [tool.mypy]
 python_version = "3.14"
+files = ["src/ui", "src/config"]

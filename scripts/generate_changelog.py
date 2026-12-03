@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from release_plan import build_plan, render_changelog, update_changelog
+if __package__:
+    from .release_plan import build_plan, render_changelog, update_changelog
+else:
+    from release_plan import build_plan, render_changelog, update_changelog
 
 
 def main() -> int:

@@ -21,6 +21,60 @@
       "commands": 1200,
       "risky": 600,
       "shell": 600
+    },
+    "rag_chunking_strategies": {
+      "strategies": 8,
+      "chunks": 479,
+      "max_chunk_chars": 1714,
+      "total_chars": 91734
+    },
+    "rag_retrieval": {
+      "tokenized_tokens": 1680,
+      "unique_keys": 240,
+      "fused_count": 30,
+      "deduped_count": 100
+    },
+    "rag_rerank": {
+      "documents": 120,
+      "reranked": 120
+    },
+    "rag_citations": {
+      "documents": 150,
+      "citations": 150
+    },
+    "rag_indexing": {
+      "source_files": 60,
+      "signature_chars": 64,
+      "sqlite_pages": 4,
+      "rendered_cells": 4,
+      "fingerprint_fields": 2
+    },
+    "rag_route_resolution": {
+      "embedding_routes": 2,
+      "rerank_routes": 1,
+      "default_index": 0,
+      "online_runtime": 1
+    },
+    "rag_startup": {
+      "initializers": 1,
+      "result_items": 3
+    },
+    "tools_hot_paths": {
+      "tool_calls": 22,
+      "workspace_files": 1
+    },
+    "sandbox_advanced": {
+      "commands": 200,
+      "tokenized_tokens": 680,
+      "split_groups": 200,
+      "programs": 200,
+      "risky": 80,
+      "shell_interpreters": 80,
+      "snapshot_created": 1,
+      "parsed_args": 2,
+      "short_flags": 2,
+      "risky_simple": 1,
+      "shell_result_chars": 110
     }
   }
 }

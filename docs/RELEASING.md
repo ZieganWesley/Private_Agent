@@ -1,5 +1,8 @@
 # Releasing private-agent
 
+See [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) for the concise pre-release,
+release, and post-release checklist.
+
 Releases are automated from Conventional Commits. The project version in
 `pyproject.toml` is the source of truth; release tags are `vMAJOR.MINOR.PATCH`.
 Legacy `build-<sha>-<run>` tags are ignored by the planner.
