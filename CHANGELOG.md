@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.2.2 - 2026-12-03
+
+## Other Changes
+
+- Filter reranking models from local runtime chat lists
+
 ## v0.2.1 - 2026-12-03
 
 ## Other Changes
