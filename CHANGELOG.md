@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.2.1 - 2026-12-03
+
+## Other Changes
+
+- Apply ruff formatting to config summary changes
+- Complete mission updates: config summary, runtime split support, and profiling fixes
+
 ## v0.2.0 - 2026-12-03
 
 ## Features
