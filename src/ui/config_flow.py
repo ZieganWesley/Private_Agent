@@ -254,7 +254,14 @@ def _route_active(value: Any, rag_active: bool, model: str) -> bool:
                 text = str(raw or "").strip().lower()
                 if text in {"active", "enabled", "available", "yes", "true"}:
                     return True
-                if text in {"inactive", "disabled", "unavailable", "no", "false", "none"}:
+                if text in {
+                    "inactive",
+                    "disabled",
+                    "unavailable",
+                    "no",
+                    "false",
+                    "none",
+                }:
                     return False
     if isinstance(value, str):
         text = value.strip().lower()
@@ -446,7 +453,9 @@ def build_configuration_summary(
     rows.add_column(style=resolve_style("value"), ratio=1, overflow="fold")
 
     def add(label: str, value: Any) -> None:
-        rows.add_row(Text(label), value if isinstance(value, Text) else Text(str(value)))
+        rows.add_row(
+            Text(label), value if isinstance(value, Text) else Text(str(value))
+        )
 
     def section(title: str) -> None:
         if not grouped:
@@ -494,6 +503,7 @@ def build_configuration_summary(
         padding=(0, 1),
         expand=True,
     )
+
 
 def confirm_enter_chat(
     console: Any,

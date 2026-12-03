@@ -174,7 +174,9 @@ async def confirm_provider_selection(
         _reranker_route = None
 
     capabilities = getattr(selection, "capabilities", {}) or {}
-    context_limit = capabilities.get("context_window") if isinstance(capabilities, dict) else None
+    context_limit = (
+        capabilities.get("context_window") if isinstance(capabilities, dict) else None
+    )
 
     action = run_configuration_gate(
         console,
