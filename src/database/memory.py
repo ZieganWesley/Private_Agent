@@ -5,11 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from typing import Any
-    import sqlite3
-    import threading
-    from contextlib import AbstractContextManager
-    from collections.abc import Callable
+    pass
 
 from .connection import ConnectionMixin
 from .conversations import ConversationMixin

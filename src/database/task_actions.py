@@ -5,11 +5,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from typing import Any
     import sqlite3
     import threading
-    from contextlib import AbstractContextManager
     from collections.abc import Callable
+    from contextlib import AbstractContextManager
+    from typing import Any
 
 import hashlib
 import json
@@ -26,17 +26,18 @@ _LOGGER = logging.getLogger("private_agent.database.memory")
 
 class TaskActionMixin:
     """Task action journaling, leases and restart reconciliation."""
-    conn: "sqlite3.Connection"
-    _lock: "threading.Lock"
+
+    conn: sqlite3.Connection
+    _lock: threading.Lock
     _episode_fts_enabled: bool
     SCHEMA_TABLE_ALLOWLIST: Any
-    _decode_episode_plan: "Callable[..., Any]"  # type: ignore[no-redef, attr-defined]
-    _decode_resume_capsule: "Callable[..., Any]"  # type: ignore[no-redef, attr-defined]
-    _decode_task_plan: "Callable[..., Any]"  # type: ignore[no-redef, attr-defined]
-    _record_task_event: "Callable[..., Any]"  # type: ignore[no-redef, attr-defined]
-    _refresh_task_resume_capsule: "Callable[..., Any]"  # type: ignore[no-redef, attr-defined]
-    _sanitize_episode_text: "Callable[..., Any]"  # type: ignore[no-redef, attr-defined]
-    _write_transaction: "Callable[[], AbstractContextManager[None]]"
+    _decode_episode_plan: Callable[..., Any]  # type: ignore[no-redef, attr-defined]
+    _decode_resume_capsule: Callable[..., Any]  # type: ignore[no-redef, attr-defined]
+    _decode_task_plan: Callable[..., Any]  # type: ignore[no-redef, attr-defined]
+    _record_task_event: Callable[..., Any]  # type: ignore[no-redef, attr-defined]
+    _refresh_task_resume_capsule: Callable[..., Any]  # type: ignore[no-redef, attr-defined]
+    _sanitize_episode_text: Callable[..., Any]  # type: ignore[no-redef, attr-defined]
+    _write_transaction: Callable[[], AbstractContextManager[None]]
 
     def _record_task_event(  # type: ignore[no-redef]
         self,

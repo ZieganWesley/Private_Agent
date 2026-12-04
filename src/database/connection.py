@@ -7,9 +7,9 @@ import pathlib
 import re
 import sqlite3
 import threading
-from typing import Any
 from collections.abc import Callable
 from contextlib import AbstractContextManager, contextmanager
+from typing import Any
 
 from config import (
     DEFAULT_DB_PATH,
@@ -21,19 +21,20 @@ _SCHEMA_VERSION = 1
 
 class ConnectionMixin:
     """SQLite connection, schema creation and lifecycle."""
+
     db_path: str
-    conn: "sqlite3.Connection"
-    _lock: "threading.Lock"
+    conn: sqlite3.Connection
+    _lock: threading.Lock
     _closed: bool
     _episode_fts_enabled: bool
     SCHEMA_TABLE_ALLOWLIST: Any
-    _decode_episode_plan: "Callable[..., Any]"  # type: ignore[no-redef, attr-defined]
-    _decode_resume_capsule: "Callable[..., Any]"  # type: ignore[no-redef, attr-defined]
-    _decode_task_plan: "Callable[..., Any]"  # type: ignore[no-redef, attr-defined]
-    _record_task_event: "Callable[..., Any]"  # type: ignore[no-redef, attr-defined]
-    _refresh_task_resume_capsule: "Callable[..., Any]"  # type: ignore[no-redef, attr-defined]
-    _sanitize_episode_text: "Callable[..., Any]"  # type: ignore[no-redef, attr-defined]
-    _write_transaction: "Callable[[], AbstractContextManager[None]]"
+    _decode_episode_plan: Callable[..., Any]  # type: ignore[no-redef, attr-defined]
+    _decode_resume_capsule: Callable[..., Any]  # type: ignore[no-redef, attr-defined]
+    _decode_task_plan: Callable[..., Any]  # type: ignore[no-redef, attr-defined]
+    _record_task_event: Callable[..., Any]  # type: ignore[no-redef, attr-defined]
+    _refresh_task_resume_capsule: Callable[..., Any]  # type: ignore[no-redef, attr-defined]
+    _sanitize_episode_text: Callable[..., Any]  # type: ignore[no-redef, attr-defined]
+    _write_transaction: Callable[[], AbstractContextManager[None]]
 
     def __init__(self, db_path: str = DEFAULT_DB_PATH):
         self.db_path = (

@@ -5,11 +5,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from typing import Any
     import sqlite3
     import threading
-    from contextlib import AbstractContextManager
     from collections.abc import Callable
+    from contextlib import AbstractContextManager
+    from typing import Any
 
 from datetime import UTC, datetime, timedelta
 
@@ -29,17 +29,18 @@ from config import (
 
 class ConversationMixin:
     """Conversation history, summaries and retention."""
-    conn: "sqlite3.Connection"
-    _lock: "threading.Lock"
+
+    conn: sqlite3.Connection
+    _lock: threading.Lock
     _episode_fts_enabled: bool
     SCHEMA_TABLE_ALLOWLIST: Any
-    _decode_episode_plan: "Callable[..., Any]"  # type: ignore[no-redef, attr-defined]
-    _decode_resume_capsule: "Callable[..., Any]"  # type: ignore[no-redef, attr-defined]
-    _decode_task_plan: "Callable[..., Any]"  # type: ignore[no-redef, attr-defined]
-    _record_task_event: "Callable[..., Any]"  # type: ignore[no-redef, attr-defined]
-    _refresh_task_resume_capsule: "Callable[..., Any]"  # type: ignore[no-redef, attr-defined]
-    _sanitize_episode_text: "Callable[..., Any]"  # type: ignore[no-redef, attr-defined]
-    _write_transaction: "Callable[[], AbstractContextManager[None]]"
+    _decode_episode_plan: Callable[..., Any]  # type: ignore[no-redef, attr-defined]
+    _decode_resume_capsule: Callable[..., Any]  # type: ignore[no-redef, attr-defined]
+    _decode_task_plan: Callable[..., Any]  # type: ignore[no-redef, attr-defined]
+    _record_task_event: Callable[..., Any]  # type: ignore[no-redef, attr-defined]
+    _refresh_task_resume_capsule: Callable[..., Any]  # type: ignore[no-redef, attr-defined]
+    _sanitize_episode_text: Callable[..., Any]  # type: ignore[no-redef, attr-defined]
+    _write_transaction: Callable[[], AbstractContextManager[None]]
 
     def save_message(
         self,
