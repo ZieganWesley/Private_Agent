@@ -14,8 +14,29 @@ import sys
 import threading
 import time
 from collections.abc import Callable
+from typing import Protocol, runtime_checkable
 
 from .turn_control import TurnController
+
+
+@runtime_checkable
+class SteeringInput(Protocol):
+    """Minimal contract for a steering input surface (e.g. ChatScreenUI)."""
+
+    input_buffer: str
+
+    def read_live_line(
+        self,
+        *,
+        should_stop: Callable[[], bool] | None = None,
+        is_paused: Callable[[], bool] | None = None,
+    ) -> str | None: ...
+
+    def submit(self, text: str) -> None: ...
+
+    def pause(self) -> None: ...
+
+    def resume(self) -> None: ...
 
 
 class InputChannel:
@@ -29,11 +50,11 @@ class InputChannel:
         is_tty: bool | None = None,
         enabled: bool = True,
         session_ui: object | None = None,
-        screen: object | None = None,
+        screen: SteeringInput | None = None,
     ):
         self.controller = controller
         self._session_ui = session_ui
-        self._screen = screen
+        self._screen: SteeringInput | None = screen
         self._read_line = read_line
         self._is_tty = sys.stdin.isatty() if is_tty is None else bool(is_tty)
         self._fd = self._stdin_fd() if read_line is None and screen is None else None
@@ -100,7 +121,7 @@ class InputChannel:
             while not self._stop.is_set():
                 if self._paused.is_set():
                     self._paused_ack.set()
-                    time.sleep(0.02)
+                    self._paused_ack.wait(timeout=0.02)
                     continue
                 try:
                     line = screen.read_live_line(

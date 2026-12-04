@@ -901,6 +901,14 @@ class ChatScreenUI:
                 self._capture_console = self._capture_before_prompt
                 self.resume_live()
 
+    def pause(self) -> None:
+        """Alias for :meth:`pause_live` (steering input contract)."""
+        self.pause_live()
+
+    def resume(self) -> None:
+        """Alias for :meth:`resume_live` (steering input contract)."""
+        self.resume_live()
+
     def pause_live(self) -> None:
         """Leave the alternate screen while a blocking console prompt is shown."""
         if self._live is None:

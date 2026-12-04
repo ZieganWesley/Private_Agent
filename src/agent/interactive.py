@@ -1,5 +1,6 @@
 """Interactive CLI command/file completion and explicit file context."""
 
+import asyncio
 import os
 import pathlib
 import re
@@ -347,23 +348,17 @@ def _resize_refresh_hook(on_resize: Callable[[], None]) -> Callable[[], None]:
 
     def _pre_run() -> None:
         app = get_app()
-        original = app._on_resize
         last_size = app.output.get_size()
 
-        def _on_resize() -> None:
+        async def _watch_resize() -> None:
             nonlocal last_size
-            original()
-            size = app.output.get_size()
-            if size == last_size:
-                return
-            last_size = size
-
-            async def _refresh() -> None:
+            while True:
+                await asyncio.sleep(0.1)
+                size = app.output.get_size()
+                if size == last_size:
+                    continue
+                last_size = size
                 await run_in_terminal(on_resize)
-
-            app.create_background_task(_refresh())
-
-        app._on_resize = _on_resize
 
         # A resize can land between the initial paint and prompt_toolkit taking
         # over the terminal, before its WINCH handler is attached.
@@ -371,6 +366,7 @@ def _resize_refresh_hook(on_resize: Callable[[], None]) -> Callable[[], None]:
             await run_in_terminal(on_resize)
 
         app.create_background_task(_initial_refresh())
+        app.create_background_task(_watch_resize())
 
     return _pre_run
 
