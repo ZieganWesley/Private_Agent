@@ -13,10 +13,8 @@ import pathlib
 from typing import Any
 
 
-def export_conversation(path, chat_history) -> str:
-    """Write the conversation to ``path`` and return the path string."""
-    destination = pathlib.Path(path)
-    destination.parent.mkdir(parents=True, exist_ok=True)
+def format_conversation_export(chat_history) -> str:
+    """Render chat history as Markdown for export."""
     lines = ["# Conversation export", ""]
     for message in chat_history or []:
         role = getattr(message, "type", None) or getattr(message, "role", "message")
@@ -30,7 +28,14 @@ def export_conversation(path, chat_history) -> str:
         lines.append("")
         lines.append(str(content))
         lines.append("")
-    destination.write_text("\n".join(lines), encoding="utf-8")
+    return "\n".join(lines)
+
+
+def export_conversation(path, chat_history) -> str:
+    """Write the conversation to ``path`` and return the path string."""
+    destination = pathlib.Path(path)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(format_conversation_export(chat_history), encoding="utf-8")
     return str(destination)
 
 

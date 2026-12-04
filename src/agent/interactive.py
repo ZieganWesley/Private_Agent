@@ -24,6 +24,7 @@ from .command_dispatch import (  # noqa: F401
     dispatch_scroll_command,
     dispatch_session_command,
     export_conversation,
+    format_conversation_export,
     handle_scroll_command,
     handle_session_command,
 )
@@ -622,21 +623,3 @@ def include_folder_context(
         + "\n\n".join(blocks)
     )
     return context, tuple(included_files), total_bytes
-
-
-def format_conversation_export(chat_history) -> str:
-    """Render chat history as Markdown for export."""
-    lines = ["# Conversation export", ""]
-    for message in chat_history or []:
-        role = getattr(message, "type", None) or getattr(message, "role", "message")
-        content = getattr(message, "content", "")
-        if isinstance(content, list):
-            content = " ".join(
-                part.get("text", "") if isinstance(part, dict) else str(part)
-                for part in content
-            )
-        lines.append(f"## {str(role).title()}")
-        lines.append("")
-        lines.append(str(content))
-        lines.append("")
-    return "\n".join(lines)
