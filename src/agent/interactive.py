@@ -29,80 +29,25 @@ from .command_dispatch import (  # noqa: F401
     handle_session_command,
 )
 
-_DISABLED_COMMANDS: set[str] = set()
+# Command catalogue: single source of truth in agent.commands.registry.
+from .commands.registry import (  # noqa: F401
+    _DISABLED_COMMANDS,
+    COMMANDS,
+    FOOTER_COMMAND_ACTIONS,
+    SESSION_COMMANDS,
+    SLASH_COMMANDS,
+    get_disabled_commands,
+    resolve_footer_command,
+    set_disabled_commands,
+)
+from .commands.registry import (
+    help_groups as _registry_help_groups,
+)
 
 
-SLASH_COMMANDS = {
-    "/help": "Show available commands and file-context syntax.",
-    "/commands": "List all available slash commands.",
-    "/doctor": "Run dependency, environment and machine-resource diagnostics.",
-    "/expand": "Show the full output of the most recent tool call.",
-    "/last": "Show the full output of the most recent tool call (/last [N]).",
-    "/list_tools": "List available tools, descriptions, and permission boundaries.",
-    "/maintenance": (
-        "Review episodes, manage user-confirmed learning, and maintain SQLite/RAG."
-    ),
-    "/context": "Show or clear queued folder context before the next request.",
-    "/plan": "Plan the next task and save its todo checklist in SQLite for review.",
-    "/code": "Require an approved coding plan before the next request edits or runs commands.",
-    "/add": "Add a workspace folder's text files to the next request's context.",
-    "/skills": "List available skills or select one for your next request.",
-    "/status": "Show current provider, model, permissions, workspace, and context state.",
-    "/undo": "Restore the files the last agent turn changed and rewind that turn.",
-    "/tasks": "Inspect, approve, resume, pause, or cancel SQLite task plans.",
-    "/steer": "Send an instruction during a running turn or active mission.",
-    "/stop": "Stop the active mission or abort the current turn.",
-    "/pause": "Pause the active mission and stop its current turn.",
-    "/resume": "Resume a paused mission from its current step.",
-    "/mission": "Run an agentic loop until the mission is verified complete.",
-    "/thinking": "Enable or disable model thinking: /thinking on|off.",
-    "/think": "Alias for /thinking on|off.",
-    "/effort": "Set thinking effort: /effort low|medium|high.",
-    "/up": "Scroll the live conversation up one block.",
-    "/down": "Scroll the live conversation down one block.",
-    "/top": "Scroll the live conversation to its oldest block.",
-    "/bottom": "Return the live conversation to the newest block.",
-    "/think-status": "Show requested/effective thinking state.",
-    "/hardware-status": "Show hardware details exposed by the selected local runtime.",
-    "/summarize": "Summarize this session now and store it in SQLite memory.",
-    "/compact": "Compact the context window into a short working summary.",
-    "/new": "Start a new conversation, clearing chat history.",
-    "/retry": "Resend the previous user request.",
-    "/export": "Export the current conversation to a Markdown file.",
-}
-
-SESSION_COMMANDS = {
-    "exit": "End the session and save its summary.",
-    "switch": "Return to model selection.",
-}
-
-# Footer commands map to the concrete branch that handles them in the session
-# loop. Keeping this authoritative list here lets the regression test prove a
-# command is dispatched, not merely described in the help registry.
-FOOTER_COMMAND_ACTIONS: dict[str, str] = {
-    "/help": "help",
-    "/commands": "help",
-    "/status": "status",
-    "/thinking": "thinking",
-    "/think": "thinking",
-    "/effort": "effort",
-    "/think-effort": "effort",
-    "/top": "scroll",
-    "/bottom": "scroll",
-    "/up": "scroll",
-    "/down": "scroll",
-    "switch": "switch",
-    "exit": "exit",
-}
-
-
-def resolve_footer_command(text: str) -> str | None:
-    """Return the session-loop action for a footer command, if any."""
-    stripped = (text or "").strip()
-    if not stripped:
-        return None
-    name = stripped.split(None, 1)[0].lower()
-    return FOOTER_COMMAND_ACTIONS.get(name)
+def _help_groups() -> dict[str, list[str]]:
+    """Command groups shared by the string help and the rich tree help."""
+    return _registry_help_groups()
 
 
 _FILE_REFERENCE = re.compile(r"(?<!\S)@(?P<path>\"[^\"]+\"|'[^']+'|\S+)")

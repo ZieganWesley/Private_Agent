@@ -78,9 +78,9 @@ def start_chat_surface(
                 {"/thinking", "/think", "/effort", "/think-status"}
             )
     try:
-        from agent import interactive as _interactive
+        from agent.commands import registry as _registry
 
-        _interactive._DISABLED_COMMANDS = set(disabled_commands)
+        _registry.set_disabled_commands(disabled_commands)
     except Exception:  # noqa: BLE001 - best effort global disabled set
         import logging
 
