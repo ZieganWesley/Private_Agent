@@ -172,15 +172,13 @@ async def _store_turn_output(
     """Print, verify and persist the assistant output of one completed turn."""
     from . import runtime as _rt
 
-    for _k, _v in list(_rt.__dict__.items()):
-        globals()[_k] = _v
     content = response.content
     full_output_content = (
-        _visible_chunk_text(content)
+        _rt._visible_chunk_text(content)
         if isinstance(content, list)
         else str(content or "")
     )
-    if not isinstance(response, AIMessageChunk):
+    if not isinstance(response, _rt.AIMessageChunk):
         chat_transcript.add_message("assistant", full_output_content, echo=False)
     # One render of the whole reply: slicing it into 120-character chunks
     # rendered every slice as its own Markdown document, which broke tables
@@ -194,7 +192,7 @@ async def _store_turn_output(
                 finalize(full_output_content)
             elif not getattr(chat_screen, "streamed_assistant", False):
                 chat_screen.add_assistant(full_output_content)
-        elif not isinstance(response, AIMessageChunk):
+        elif not isinstance(response, _rt.AIMessageChunk):
             chat_transcript.stream_chunk("assistant", full_output_content)
             chat_transcript.stream_chunk("assistant", "\n", markdown=False)
     elif not full_output_content and not getattr(response, "tool_calls", None):
@@ -204,29 +202,29 @@ async def _store_turn_output(
     if retrieved_citations:
         session_ui.print_markup("[bold info][Retrieved Sources][/bold info]")
         for citation in retrieved_citations:
-            session_ui.print_markup(citation_line(citation))
+            session_ui.print_markup(_rt.citation_line(citation))
     if active_code_workspace is not None:
         verification = cleanup_code_task(finalize=True)
-        session_ui.print_markup(verification_line(verification))
+        session_ui.print_markup(_rt.verification_line(verification))
         full_output_content += f"\n\n[Code task verification]\n{verification}"
-    await asyncio.to_thread(
-        _save_turn_messages,
+    await _rt.asyncio.to_thread(
+        _rt._save_turn_messages,
         memory,
         session_id,
         user_input,
         full_output_content,
         turn_id,
     )
-    _tool_context = get_tool_context()
+    _tool_context = _rt.get_tool_context()
     _tool_context.turn_id = None
-    set_tool_context(_tool_context)
-    chat_history.append(HumanMessage(content=user_input))
+    _rt.set_tool_context(_tool_context)
+    chat_history.append(_rt.HumanMessage(content=user_input))
     stored_output = (
-        full_output_content[: MAX_CONTEXT_TOKENS * 4] + "\n[truncated for memory]"
-        if len(full_output_content) > MAX_CONTEXT_TOKENS * 4
+        full_output_content[: _rt.MAX_CONTEXT_TOKENS * 4] + "\n[truncated for memory]"
+        if len(full_output_content) > _rt.MAX_CONTEXT_TOKENS * 4
         else full_output_content
     )
-    chat_history.append(AIMessage(content=stored_output))
+    chat_history.append(_rt.AIMessage(content=stored_output))
     return full_output_content
 
 
@@ -248,12 +246,9 @@ async def _run_agent_cli_session(
     interactive: bool = True,
     input_provider=None,
 ):
-    global _ACTIVE_MEMORY, _TASK_LEASE_HEARTBEAT, _LAST_HEADLESS_RESPONSE
     from . import runtime as _rt
 
-    for _k, _v in list(_rt.__dict__.items()):
-        globals()[_k] = _v
-    setup = await _prepare_session(
+    setup = await _rt._prepare_session(
         verbose_startup=verbose_startup,
         resume_session=resume_session,
         continue_session=continue_session,
@@ -264,9 +259,9 @@ async def _run_agent_cli_session(
     )
     if setup is None:
         return
-    _tc = get_tool_context()
+    _tc = _rt.get_tool_context()
     _tc.interactive = interactive
-    set_tool_context(_tc)
+    _rt.set_tool_context(_tc)
     memory = setup.memory
     local_runtimes = setup.local_runtimes
     isolation_warning = setup.isolation_warning
@@ -278,14 +273,14 @@ async def _run_agent_cli_session(
     rag_task = setup.rag_task
     skills_folder_input = setup.skills_folder_input
     loaded_skills = setup.loaded_skills
-    custom_slash_commands = load_custom_slash_commands(SandboxManager.get_root())
+    custom_slash_commands = _rt.load_custom_slash_commands(_rt.SandboxManager.get_root())
     mode_label = setup.mode_label
     session_id = setup.session_id
     network_consent_state = setup.network_consent_state
     thinking_enabled = setup.thinking_enabled
     thinking_effort = setup.thinking_effort
     permission_mode = setup.permission_mode
-    provider_preference = ProviderPreference()
+    provider_preference = _rt.ProviderPreference()
     while True:
         choose_provider = _resolve_choose_provider()
         selection = await choose_provider(
@@ -313,7 +308,7 @@ async def _run_agent_cli_session(
             if provider_preference.exit_requested:
                 return
             if non_interactive:
-                get_event_bus().subscribe(Event, json_output.emit_event)
+                _rt.get_event_bus().subscribe(_rt.Event, _rt.json_output.emit_event)
                 return
             continue
         (
@@ -322,7 +317,7 @@ async def _run_agent_cli_session(
             rag_signature,
             rag_last_check,
             rag_task,
-        ) = await _finalize_selected_rag(
+        ) = await _rt._finalize_selected_rag(
             selection=selection,
             rag_task=rag_task,
             docs_input=docs_input,
@@ -331,7 +326,7 @@ async def _run_agent_cli_session(
             rag_signature=rag_signature,
             rag_last_check=rag_last_check,
         )
-        confirmed = await _confirm_provider_selection(
+        confirmed = await _rt._confirm_provider_selection(
             configuration=setup.configuration,
             selection=selection,
             permission_mode=permission_mode,
@@ -360,8 +355,8 @@ async def _run_agent_cli_session(
         available_models = selection.available_models
         online_selection = provider_preference.online_selection
         model_selection_failed = False
-        active_code_workspace: CodeTaskWorkspace | None = None
-        previous_workspace_root = SandboxManager.get_root()
+        active_code_workspace: _rt.CodeTaskWorkspace | None = None
+        previous_workspace_root = _rt.SandboxManager.get_root()
         base_tools_list = list(tools_list)
         planning_mode_persistent = False
         coding_mode_armed = False
@@ -369,7 +364,7 @@ async def _run_agent_cli_session(
         pending_folder_context = ""
         pending_folder_context_files: tuple[str, ...] = ()
         pending_folder_context_bytes = 0
-        cli_input_history = InMemoryHistory()
+        cli_input_history = _rt.InMemoryHistory()
         last_user_request = ""
 
         def clear_context_after_data_reset(scopes: frozenset[str]) -> None:
@@ -395,25 +390,25 @@ async def _run_agent_cli_session(
 
             record_code_task_validation(
                 memory=memory,
-                console=console,
+                console=_rt.console,
                 result=result,
             )
             tools_list, llm_with_tools = restore_code_task_environment(
                 memory=memory,
-                console=console,
+                console=_rt.console,
                 previous_workspace_root=previous_workspace_root,  # noqa: B023
                 base_tools_list=base_tools_list,  # noqa: B023
                 capabilities=capabilities,  # noqa: B023
                 llm=llm,  # noqa: B023
-                bind_tools=_bind_tools,
+                bind_tools=_rt._bind_tools,
             )
             active_code_workspace = None
             return result
 
-        session_ui, chat_screen = _start_chat_surface(
+        session_ui, chat_screen = _rt._start_chat_surface(
             setup=setup,
             selection=selection,
-            console=console,
+            console=_rt.console,
             model=selected_model,
             permission=permission_mode,
             provider=provider_label,
@@ -425,7 +420,7 @@ async def _run_agent_cli_session(
             input_history=cli_input_history,
             non_interactive=non_interactive,
             llm=llm,
-            show_welcome=SHOW_WELCOME_SCREEN,
+            show_welcome=_rt.SHOW_WELCOME_SCREEN,
         )
         _local_model_has_answered = False
         _pending_user_input = None
@@ -446,7 +441,7 @@ async def _run_agent_cli_session(
                         if _steering_channel is not None:
                             _steering_channel.stop()
                         session_ui._footer.stop()
-                        if SHOW_TURN_DIVIDER and chat_screen is None:
+                        if _rt.SHOW_TURN_DIVIDER and chat_screen is None:
                             session_ui.console.rule(style="dim")
                         if chat_screen is not None and hasattr(
                             chat_screen, "read_line"
@@ -456,9 +451,9 @@ async def _run_agent_cli_session(
                                 chat_screen.add_user(user_input)
                         else:
                             user_input = (
-                                await prompt_user_input(
-                                    console,
-                                    SandboxManager.get_root(),
+                                await _rt.prompt_user_input(
+                                    _rt.console,
+                                    _rt.SandboxManager.get_root(),
                                     prompt_message="User: ",
                                     skills=loaded_skills,
                                     history=cli_input_history,
@@ -472,8 +467,8 @@ async def _run_agent_cli_session(
                     if not non_interactive:
                         session_ui._footer.start()
                         session_ui._footer.update(session_ui._current_state())
-                except KeyboardInterrupt, EOFError, asyncio.CancelledError:
-                    _acknowledge_interrupt()
+                except KeyboardInterrupt, EOFError, _rt.asyncio.CancelledError:
+                    _rt._acknowledge_interrupt()
                     user_input = "exit"
                     if not non_interactive:
                         session_ui._footer.start()
@@ -495,7 +490,7 @@ async def _run_agent_cli_session(
                             + _custom_command_args
                         )
                     user_input = _custom_command_content
-                    console.print(
+                    _rt.console.print(
                         f"[info][Command][/info] Running {_custom_command_name}"
                     )
                 if user_input and not user_input.startswith("/"):
@@ -507,13 +502,13 @@ async def _run_agent_cli_session(
                     chat_history,
                     context_summary,
                     last_user_request,
-                ) = command_dispatch.handle_session_command(
+                ) = _rt.command_dispatch.handle_session_command(
                     user_input,
                     chat_history,
                     context_summary,
                     last_user_request,
-                    SandboxManager.get_root(),
-                    console,
+                    _rt.SandboxManager.get_root(),
+                    _rt.console,
                 )
                 if _handled and _cont:
                     if (
@@ -527,7 +522,7 @@ async def _run_agent_cli_session(
                 from .interactive import resolve_footer_command
 
                 _footer_action = resolve_footer_command(user_input)
-                if _footer_action == "scroll" and handle_scroll_command(
+                if _footer_action == "scroll" and _rt.handle_scroll_command(
                     user_input, chat_screen=chat_screen, session_ui=session_ui
                 ):
                     continue
@@ -536,19 +531,19 @@ async def _run_agent_cli_session(
 
                     print_help(
                         session_ui,
-                        grouped=GROUPED_HELP,
+                        grouped=_rt.GROUPED_HELP,
                         non_interactive=non_interactive,
-                        console=console,
+                        console=_rt.console,
                     )
                     continue
-                _mission_input = _mission_slash_command(
+                _mission_input = _rt._mission_slash_command(
                     user_input, memory, session_id, session_ui
                 )
                 if _mission_input is None:
                     continue
                 user_input = _mission_input
                 if user_input.lower() == "/doctor":
-                    _run_doctor_command(
+                    _rt._run_doctor_command(
                         session_ui=session_ui, non_interactive=non_interactive
                     )
                     continue
@@ -558,7 +553,7 @@ async def _run_agent_cli_session(
                             "[info][Context][/info] No folder context is queued."
                         )
                     else:
-                        table = Table(
+                        table = _rt.Table(
                             title="Queued request context (next prompt only)",
                             box=None,
                             show_header=False,
@@ -587,7 +582,7 @@ async def _run_agent_cli_session(
                     from .context.context_telemetry import print_context_usage
 
                     print_context_usage(
-                        _CONTEXT_REPORT_STATE.get("value", {}) or {},
+                        _rt._CONTEXT_REPORT_STATE.get("value", {}) or {},
                         session_ui.print,
                         console=session_ui.console,
                     )
@@ -623,7 +618,7 @@ async def _run_agent_cli_session(
                         ),
                         selected_model,
                         permission_mode,
-                        str(SandboxManager.get_root()),
+                        str(_rt.SandboxManager.get_root()),
                         (
                             f"active — {docs_input}"
                             if vectorstore and docs_input
@@ -632,25 +627,25 @@ async def _run_agent_cli_session(
                         bool(pending_folder_context),
                         len(pending_folder_context_files),
                         pending_folder_context_bytes,
-                        _CONTEXT_REPORT_STATE.get("value") or {},
+                        _rt._CONTEXT_REPORT_STATE.get("value") or {},
                         network_consent_state,
                     )
                     continue
                 if user_input.lower() == "/undo":
-                    undo_outcome = await asyncio.to_thread(
-                        undo_last_turn,
+                    undo_outcome = await _rt.asyncio.to_thread(
+                        _rt.undo_last_turn,
                         memory,
                         session_id,
-                        workspace_root=SandboxManager.get_root(),
+                        workspace_root=_rt.SandboxManager.get_root(),
                     )
                     if undo_outcome.history_changed:
-                        chat_history = await asyncio.to_thread(
+                        chat_history = await _rt.asyncio.to_thread(
                             memory.get_history,
                             session_id,
-                            MAX_HISTORY_MESSAGES,
+                            _rt.MAX_HISTORY_MESSAGES,
                         )
                         context_summary = ""
-                        session_summary_saved = await asyncio.to_thread(
+                        session_summary_saved = await _rt.asyncio.to_thread(
                             memory.ends_with_summary, session_id
                         )
                         if chat_screen is not None and hasattr(
@@ -704,7 +699,7 @@ async def _run_agent_cli_session(
                             pending_folder_context,
                             pending_folder_context_files,
                             folder_context_bytes,
-                        ) = include_folder_context(folder_argument)
+                        ) = _rt.include_folder_context(folder_argument)
                         pending_folder_context_bytes = folder_context_bytes
                     except (OSError, ValueError) as exc:
                         session_ui.print(f"[error][Folder context error] {exc}[/error]")
@@ -769,7 +764,7 @@ async def _run_agent_cli_session(
                         skills_folder_input=skills_folder_input,
                         loaded_skills=loaded_skills,
                         session_ui=session_ui,
-                        console=console,
+                        console=_rt.console,
                     )
                     approved_task_id, loaded_skills, new_user_input = result
                     if new_user_input:
@@ -777,7 +772,7 @@ async def _run_agent_cli_session(
                         continue
                     if approved_task_id is None:
                         continue
-                    approved_task = await _load_task(memory, approved_task_id)
+                    approved_task = await _rt._load_task(memory, approved_task_id)
                     if not (
                         approved_task
                         and approved_task["status"] == "active"
@@ -799,23 +794,23 @@ async def _run_agent_cli_session(
                     )
                     continue
                 if user_input.lower() == "/list_tools":
-                    catalog = describe_tool_catalog()
+                    catalog = _rt.describe_tool_catalog()
                     unavailable_names = {
                         entry["name"]
                         for entry in catalog
-                        if _tool_unavailable_reason(
+                        if _rt._tool_unavailable_reason(
                             entry["name"],
                             provider_type=provider_type,
                             capabilities=capabilities,
                             isolation_warning=isolation_warning,
                         )
                     }
-                    _print_tool_catalog(
+                    _rt._print_tool_catalog(
                         catalog,
                         unavailable_names=unavailable_names,
                     )
                     continue
-                if _is_thinking_command_blocked(user_input, capabilities):
+                if _rt._is_thinking_command_blocked(user_input, capabilities):
                     session_ui.print(
                         f"[warning]'{user_input.lower()}' is disabled: the active provider's API does not support changing thinking status or effort.[/warning]"
                     )
@@ -837,8 +832,8 @@ async def _run_agent_cli_session(
                             capabilities=capabilities,
                             tools_list=tools_list,
                             session_ui=session_ui,
-                            make_model=_make_selected_local_chat_model,
-                            bind_tools=_bind_tools,
+                            make_model=_rt._make_selected_local_chat_model,
+                            bind_tools=_rt._bind_tools,
                         )
                     )
                     if new_llm is not None:
@@ -860,7 +855,7 @@ async def _run_agent_cli_session(
                             "the effort setting is saved but inactive.[/warning]"
                         )
                     else:
-                        llm = _make_selected_local_chat_model(
+                        llm = _rt._make_selected_local_chat_model(
                             selected_local_runtime,
                             selected_model,
                             thinking_enabled=thinking_enabled,
@@ -868,7 +863,7 @@ async def _run_agent_cli_session(
                             capabilities=capabilities,
                         )
                         llm_with_tools = (
-                            _bind_tools(llm, tools_list)
+                            _rt._bind_tools(llm, tools_list)
                             if capabilities["tools"] is not False
                             else llm
                         )
@@ -899,12 +894,12 @@ async def _run_agent_cli_session(
                             "[info][Memory][/info] Nothing new since the last summary."
                         )
                     else:
-                        session_summary_saved = await _summarize_and_save_session(
-                            console,
+                        session_summary_saved = await _rt._summarize_and_save_session(
+                            _rt.console,
                             memory,
                             llm,
                             session_id,
-                            _history_with_summary(context_summary, chat_history),
+                            _rt._history_with_summary(context_summary, chat_history),
                             provider_type,
                             reason="on demand",
                             model_name=selected_model,
@@ -916,13 +911,13 @@ async def _run_agent_cli_session(
                             "[info][Context][/info] Nothing to compact yet."
                         )
                         continue
-                    chat_history, context_summary = await compact_history(
+                    chat_history, context_summary = await _rt.compact_history(
                         llm,
                         chat_history,
                         context_summary,
                         keep_recent=0,
-                        max_chars=CONTEXT_SUMMARY_CHARS,
-                        source_token_limit=max(200, MAX_CONTEXT_TOKENS // 4),
+                        max_chars=_rt.CONTEXT_SUMMARY_CHARS,
+                        source_token_limit=max(200, _rt.MAX_CONTEXT_TOKENS // 4),
                         notify=lambda text, sui=session_ui: sui.print(
                             f"[info][Context][/info] {text}"
                         ),
@@ -936,10 +931,10 @@ async def _run_agent_cli_session(
                 if _footer_action == "exit":
                     if non_interactive:
                         if output == "json":
-                            sys.stdout.write(
-                                json.dumps({"response": _LAST_HEADLESS_RESPONSE}) + "\n"
+                            _rt.sys.stdout.write(
+                                _rt.json.dumps({"response": _rt._LAST_HEADLESS_RESPONSE}) + "\n"
                             )
-                            sys.stdout.flush()
+                            _rt.sys.stdout.flush()
                         return
                     if session_summary_saved:
                         session_ui.print(
@@ -947,17 +942,17 @@ async def _run_agent_cli_session(
                             "no new prompts since."
                         )
                     else:
-                        await _summarize_and_save_session(
-                            console,
+                        await _rt._summarize_and_save_session(
+                            _rt.console,
                             memory,
                             llm,
                             session_id,
-                            _history_with_summary(context_summary, chat_history),
+                            _rt._history_with_summary(context_summary, chat_history),
                             provider_type,
                             model_name=selected_model,
                         )
                     session_ui.close()
-                    _print_session_statistics()
+                    _rt._print_session_statistics()
                     return
                 if _footer_action == "switch":
                     session_ui.print(
@@ -969,11 +964,11 @@ async def _run_agent_cli_session(
                     continue
                 turn_permission_mode = permission_mode
                 planning_only = planning_mode_persistent
-                _acs = _approved_coding_task_scope(memory)
+                _acs = _rt._approved_coding_task_scope(memory)
                 coding_task_requested = coding_mode_armed or _acs is not None
                 if planning_only:
-                    active_task_id = get_tool_context().task_id
-                    active_task = await _load_task(memory, active_task_id)
+                    active_task_id = _rt.get_tool_context().task_id
+                    active_task = await _rt._load_task(memory, active_task_id)
                     if (
                         active_task
                         and active_task["status"] == "active"
@@ -986,14 +981,14 @@ async def _run_agent_cli_session(
                 planning_mode_persistent = planning_only
                 coding_mode_armed = False
                 planning_research_citations: list[str] = []
-                clear_schema_reads()
+                _rt.clear_schema_reads()
                 if planning_only:
                     if capabilities["tools"] is False:
                         try:
                             from .text_planning import create_text_plan
 
                             create_text_plan(
-                                memory, session_id, user_input, llm, console
+                                memory, session_id, user_input, llm, _rt.console
                             )
                         except Exception as exc:  # noqa: BLE001 - text planning is optional; report failure
                             session_ui.print(
@@ -1014,7 +1009,7 @@ async def _run_agent_cli_session(
                         "inspect_workspace_git",
                         "ask_user",
                     }
-                    if ENABLE_WEB_RESEARCH:
+                    if _rt.ENABLE_WEB_RESEARCH:
                         planner_names.add("web_search")
                         planner_names.add("fetch_webpage")
                     tools_list = [
@@ -1028,7 +1023,7 @@ async def _run_agent_cli_session(
                         )
                         continue
                     try:
-                        llm_with_tools = _bind_tools(llm, tools_list)
+                        llm_with_tools = _rt._bind_tools(llm, tools_list)
                     except Exception as exc:  # noqa: BLE001 - bind_tools errors depend on the model; abort only this turn
                         session_ui.print(
                             f"[error]Could not bind planner tools "
@@ -1039,11 +1034,11 @@ async def _run_agent_cli_session(
                 elif (
                     active_code_workspace is None and capabilities["tools"] is not False
                 ):
-                    tools_list = capability_packs.filter_tools_list(
+                    tools_list = _rt.capability_packs.filter_tools_list(
                         base_tools_list, user_input
                     )
                     try:
-                        llm_with_tools = _bind_tools(llm, tools_list)
+                        llm_with_tools = _rt._bind_tools(llm, tools_list)
                     except Exception as exc:  # noqa: BLE001 - bind_tools errors depend on the model; continue without tools
                         session_ui.print(
                             f"[warning]Could not bind the session tools "
@@ -1051,7 +1046,7 @@ async def _run_agent_cli_session(
                         )
                         llm_with_tools = llm
                 try:
-                    user_input, attached_file_context = include_file_context(user_input)
+                    user_input, attached_file_context = _rt.include_file_context(user_input)
                 except (OSError, ValueError) as exc:
                     session_ui.print(f"[error][File context error] {exc}[/error]")
                     continue
@@ -1069,10 +1064,10 @@ async def _run_agent_cli_session(
                     pending_folder_context_bytes = 0
                 if attached_file_context and not user_input:
                     user_input = "Use the attached file context to answer my request."
-                clear_captured_images()
-                code_related_request = _is_coding_guidance_request(user_input)
+                _rt.clear_captured_images()
+                code_related_request = _rt._is_coding_guidance_request(user_input)
                 if coding_task_requested and not planning_only:
-                    approved_coding_scope = _approved_coding_task_scope(memory)
+                    approved_coding_scope = _rt._approved_coding_task_scope(memory)
                     if approved_coding_scope is None:
                         session_ui.print(
                             "[warning][Plan approval required][/warning] Run /plan, "
@@ -1086,7 +1081,7 @@ async def _run_agent_cli_session(
                         )
                         continue
                     access_level = approved_coding_scope["access_level"]
-                    turn_permission_mode = _coding_permission_mode(access_level)
+                    turn_permission_mode = _rt._coding_permission_mode(access_level)
                     if isolation_warning:
                         session_ui.print(
                             "[error][Code task unavailable][/error] Isolated project "
@@ -1114,49 +1109,49 @@ async def _run_agent_cli_session(
                         source_path = approved_coding_scope.get("source_path")
                     workspace_action_id = None
                     try:
-                        workspace_action_id = await asyncio.to_thread(
+                        workspace_action_id = await _rt.asyncio.to_thread(
                             memory.begin_task_action,
-                            get_tool_context().task_id,
-                            get_tool_context().runtime_owner_id,
-                            f"runtime-workspace-{uuid.uuid4().hex}",
+                            _rt.get_tool_context().task_id,
+                            _rt.get_tool_context().runtime_owner_id,
+                            f"runtime-workspace-{_rt.uuid.uuid4().hex}",
                             (
                                 "create_isolated_code_workspace"
-                                if _coding_uses_isolated_copy(access_level)
+                                if _rt._coding_uses_isolated_copy(access_level)
                                 else "attach_direct_code_workspace"
                             ),
                             {
                                 "goal": user_input,
-                                "output_root": CODE_OUTPUT_ROOT,
+                                "output_root": _rt.CODE_OUTPUT_ROOT,
                                 "source_path": source_path,
                                 "access_level": access_level,
-                                "network_access": _coding_allows_command_network(
+                                "network_access": _rt._coding_allows_command_network(
                                     access_level
                                 ),
                             },
-                            lease_seconds=TASK_LEASE_SECONDS,
+                            lease_seconds=_rt.TASK_LEASE_SECONDS,
                         )
-                    except (ValueError, sqlite3.Error, OSError) as exc:
+                    except (ValueError, _rt.sqlite3.Error, OSError) as exc:
                         session_ui.print(
                             "[error][Task journal error] No code workspace was "
                             f"created because action intent could not be saved: {exc}[/error]"
                         )
                         continue
                     try:
-                        active_code_workspace = CodeTaskWorkspace.create(
+                        active_code_workspace = _rt.CodeTaskWorkspace.create(
                             user_input,
-                            CODE_OUTPUT_ROOT,
+                            _rt.CODE_OUTPUT_ROOT,
                             source_path=source_path,
-                            direct_source=not _coding_uses_isolated_copy(access_level),
-                            allow_network=_coding_allows_command_network(access_level),
+                            direct_source=not _rt._coding_uses_isolated_copy(access_level),
+                            allow_network=_rt._coding_allows_command_network(access_level),
                         )
                     except Exception as exc:  # noqa: BLE001 - workspace creation mixes git/OS/library failures; resolve the action
                         try:
-                            await asyncio.to_thread(
+                            await _rt.asyncio.to_thread(
                                 memory.finish_task_action,
                                 workspace_action_id,
                                 "outcome_unknown",
                             )
-                        except (ValueError, sqlite3.Error, OSError) as journal_exc:
+                        except (ValueError, _rt.sqlite3.Error, OSError) as journal_exc:
                             session_ui.print(
                                 "[error][Task journal error] Could not persist "
                                 f"workspace failure outcome: {journal_exc}[/error]"
@@ -1166,11 +1161,11 @@ async def _run_agent_cli_session(
                             f"the isolated output location before retrying: {exc}[/error]"
                         )
                         active_code_workspace = None
-                        _tool_context = get_tool_context()
+                        _tool_context = _rt.get_tool_context()
                         _tool_context.code_task = None
-                        set_tool_context(_tool_context)
-                        with contextlib.suppress(ValueError, sqlite3.Error, OSError):
-                            await asyncio.to_thread(
+                        _rt.set_tool_context(_tool_context)
+                        with _rt.contextlib.suppress(ValueError, _rt.sqlite3.Error, OSError):
+                            await _rt.asyncio.to_thread(
                                 memory.set_task_status,
                                 _tool_context.task_id,
                                 "cancelled",
@@ -1179,7 +1174,7 @@ async def _run_agent_cli_session(
                                 ),
                             )
                     else:
-                        workspace_digest = hashlib.sha256(
+                        workspace_digest = _rt.hashlib.sha256(
                             (
                                 str(active_code_workspace.root)
                                 if active_code_workspace is not None
@@ -1187,13 +1182,13 @@ async def _run_agent_cli_session(
                             ).encode("utf-8")
                         ).hexdigest()
                         try:
-                            await asyncio.to_thread(
+                            await _rt.asyncio.to_thread(
                                 memory.finish_task_action,
                                 workspace_action_id,
                                 "outcome_observed",
                                 workspace_digest,
                             )
-                        except (ValueError, sqlite3.Error, OSError) as exc:
+                        except (ValueError, _rt.sqlite3.Error, OSError) as exc:
                             session_ui.print(
                                 "[error][Task journal error] Workspace creation "
                                 "returned, but its outcome could not be saved; "
@@ -1206,27 +1201,27 @@ async def _run_agent_cli_session(
                             "actions and the isolated output path before retrying.[/warning]"
                         )
                         continue
-                    SandboxManager.set_root(str(active_code_workspace.root))
-                    _tool_context = get_tool_context()
+                    _rt.SandboxManager.set_root(str(active_code_workspace.root))
+                    _tool_context = _rt.get_tool_context()
                     _tool_context.code_task = active_code_workspace
-                    set_tool_context(_tool_context)
-                    AVAILABLE_TOOLS["run_project_unit_tests"] = run_project_unit_tests
-                    AVAILABLE_TOOLS["checkpoint_code_task"] = checkpoint_code_task
-                    AVAILABLE_TOOLS["finalize_code_task"] = finalize_code_task
+                    _rt.set_tool_context(_tool_context)
+                    _rt.AVAILABLE_TOOLS["run_project_unit_tests"] = _rt.run_project_unit_tests
+                    _rt.AVAILABLE_TOOLS["checkpoint_code_task"] = _rt.checkpoint_code_task
+                    _rt.AVAILABLE_TOOLS["finalize_code_task"] = _rt.finalize_code_task
                     tools_by_name = {tool.name: tool for tool in base_tools_list}
                     tools_by_name.update(
                         {
                             tool.name: tool
                             for tool in (
-                                run_project_unit_tests,
-                                checkpoint_code_task,
-                                finalize_code_task,
+                                _rt.run_project_unit_tests,
+                                _rt.checkpoint_code_task,
+                                _rt.finalize_code_task,
                             )
                         }
                     )
                     tools_list = list(tools_by_name.values())
                     try:
-                        llm_with_tools = _bind_tools(llm, tools_list)
+                        llm_with_tools = _rt._bind_tools(llm, tools_list)
                     except Exception as exc:  # noqa: BLE001 - bind_tools errors depend on the model; abort the code task
                         session_ui.print(
                             f"[error]Could not bind the code-task tools ({type(exc).__name__}); "
@@ -1279,8 +1274,8 @@ async def _run_agent_cli_session(
                     if skill_embedder is not None:
                         from skills import match_skill_by_relevancy
 
-                        active_skill = await asyncio.to_thread(
-                            match_skill_by_relevancy,
+                        active_skill = await _rt.asyncio.to_thread(
+                            _rt.match_skill_by_relevancy,
                             user_input,
                             loaded_skills,
                             skill_embedder,
@@ -1288,7 +1283,7 @@ async def _run_agent_cli_session(
                     else:
                         from skills import match_skill_by_relevancy
 
-                        active_skill = match_skill_by_relevancy(
+                        active_skill = _rt.match_skill_by_relevancy(
                             user_input, loaded_skills
                         )
                 enforce_tool_call_limits = (
@@ -1298,15 +1293,15 @@ async def _run_agent_cli_session(
                 )
                 tool_iteration_limit = (
                     min(
-                        MAX_TOOL_ITERATIONS,
+                        _rt.MAX_TOOL_ITERATIONS,
                         active_skill.max_iterations
                         if active_skill
-                        else MAX_TOOL_ITERATIONS,
+                        else _rt.MAX_TOOL_ITERATIONS,
                     )
                     if enforce_tool_call_limits
                     else None
                 )
-                tool_call_limit = MAX_TOOL_CALLS if enforce_tool_call_limits else None
+                tool_call_limit = _rt.MAX_TOOL_CALLS if enforce_tool_call_limits else None
                 if active_skill:
                     skill_budget = (
                         f"{tool_iteration_limit} tool rounds"
@@ -1329,8 +1324,8 @@ async def _run_agent_cli_session(
                 # keep them off the event loop so streaming and the live
                 # overlay stay responsive (J10, 13.8).
                 relevant_episodes = (
-                    await asyncio.to_thread(
-                        _build_relevant_episode_context, memory, user_input
+                    await _rt.asyncio.to_thread(
+                        _rt._build_relevant_episode_context, memory, user_input
                     )
                     if include_private_context
                     else ""
@@ -1339,26 +1334,26 @@ async def _run_agent_cli_session(
                     "coding"
                     if code_related_request
                     else "research"
-                    if re.search(
+                    if _rt.re.search(
                         r"\b(research|web|online|current information|sources?)\b",
                         user_input,
-                        re.IGNORECASE,
+                        _rt.re.IGNORECASE,
                     )
                     else "other"
                 )
                 if include_private_context:
                     selected_task = (
-                        await asyncio.to_thread(
-                            memory.get_task, get_tool_context().task_id
+                        await _rt.asyncio.to_thread(
+                            memory.get_task, _rt.get_tool_context().task_id
                         )
-                        if get_tool_context().task_id
+                        if _rt.get_tool_context().task_id
                         else None
                     )
                     if selected_task and selected_task["status"] == "active":
                         learned_task_type = selected_task["task_type"]
                 learned_context = (
-                    await asyncio.to_thread(
-                        _build_learned_context, memory, learned_task_type
+                    await _rt.asyncio.to_thread(
+                        _rt._build_learned_context, memory, learned_task_type
                     )
                     if include_private_context
                     else ""
@@ -1385,30 +1380,30 @@ async def _run_agent_cli_session(
                 if (
                     vectorstore
                     and docs_input
-                    and RAG_AUTO_REFRESH_SECONDS
-                    and time.monotonic() - rag_last_check >= RAG_AUTO_REFRESH_SECONDS
+                    and _rt.RAG_AUTO_REFRESH_SECONDS
+                    and _rt.time.monotonic() - rag_last_check >= _rt.RAG_AUTO_REFRESH_SECONDS
                 ):
-                    rag_last_check = time.monotonic()
+                    rag_last_check = _rt.time.monotonic()
                     try:
-                        current_signature = knowledge_base_signature(docs_input)
+                        current_signature = _rt.knowledge_base_signature(docs_input)
                         if current_signature != rag_signature:
                             session_ui.print(
                                 "[info][RAG][/info] Knowledge-base changes detected; "
                                 "updating the index..."
                             )
-                            refresh_started = time.monotonic()
-                            with console.status(
+                            refresh_started = _rt.time.monotonic()
+                            with _rt.console.status(
                                 "[bold info]Refreshing local knowledge index...[/bold info]"
                             ):
-                                refreshed = await asyncio.to_thread(
-                                    initialize_knowledge_base,
+                                refreshed = await _rt.asyncio.to_thread(
+                                    _rt.initialize_knowledge_base,
                                     docs_input,
-                                    index_path=RAG_INDEX_PATH,
+                                    index_path=_rt.RAG_INDEX_PATH,
                                     embedding_provider=rag_embedding_provider,
                                     embedding_model=rag_embedding_model,
                                     embedding_base_url=rag_embedding_base_url,
                                 )
-                            refresh_elapsed = time.monotonic() - refresh_started
+                            refresh_elapsed = _rt.time.monotonic() - refresh_started
                             if refresh_elapsed >= 2:
                                 session_ui.print(
                                     f"[dim][Completed][/dim] RAG refresh in "
@@ -1426,17 +1421,17 @@ async def _run_agent_cli_session(
                                     "previous index.[/warning]"
                                 )
                     except Exception as exc:  # noqa: BLE001 - reindex failures come from Chroma/embeddings; keep the old index
-                        reference_id = uuid.uuid4().hex[:8]
+                        reference_id = _rt.uuid.uuid4().hex[:8]
                         session_ui.print(
                             f"[warning][RAG] Auto-update skipped "
                             f"({type(exc).__name__}; reference {reference_id}). "
                             "Check the configured documents path and retry "
                             "through `/maintenance` → `rag reindex`.[/warning]"
                         )
-                        log_event(
-                            RUN_LOGGER,
+                        _rt.log_event(
+                            _rt.RUN_LOGGER,
                             "rag.refresh_failed",
-                            level=logging.ERROR,
+                            level=_rt.logging.ERROR,
                             reference_id=reference_id,
                             error_type=type(exc).__name__,
                             exc_info=True,
@@ -1446,68 +1441,68 @@ async def _run_agent_cli_session(
                     _output_ceiling,
                     _context_engine,
                     _context_allocation,
-                ) = start_turn_context(
+                ) = _rt.start_turn_context(
                     provider_type,
                     selected_local_runtime,
                     selected_model,
                     capabilities,
                     user_input,
-                    max_context_tokens=MAX_CONTEXT_TOKENS,
-                    max_output_tokens=MAX_OUTPUT_TOKENS,
+                    max_context_tokens=_rt.MAX_CONTEXT_TOKENS,
+                    max_output_tokens=_rt.MAX_OUTPUT_TOKENS,
                 )
                 if vectorstore and include_private_context:
-                    rag_search_started = time.monotonic()
+                    rag_search_started = _rt.time.monotonic()
                     try:
-                        with console.status(
+                        with _rt.console.status(
                             "[bold info]Searching local knowledge...[/bold info]"
                         ):
-                            _rag_budget = rag_budget_for(_context_allocation)
-                            relevant_docs = await _retrieve_rag_documents(
+                            _rag_budget = _rt.rag_budget_for(_context_allocation)
+                            relevant_docs = await _rt._retrieve_rag_documents(
                                 vectorstore,
                                 user_input,
                                 include_coding_guidance=code_related_request,
                                 budget_tokens=_rag_budget,
                             )
-                        rag_search_elapsed = time.monotonic() - rag_search_started
+                        rag_search_elapsed = _rt.time.monotonic() - rag_search_started
                         if rag_search_elapsed >= 2:
                             session_ui.print(
                                 f"[dim][Completed][/dim] Local search in "
                                 f"{rag_search_elapsed:.1f}s."
                             )
                         if relevant_docs:
-                            context_text, relevant_docs = build_rag_context(
+                            context_text, relevant_docs = _rt.build_rag_context(
                                 relevant_docs, _rag_budget
                             )
-                            retrieved_citations = format_retrieved_citations(
+                            retrieved_citations = _rt.format_retrieved_citations(
                                 relevant_docs
                             )
                             session_ui.print(
                                 f"[info][RAG State][/info] Retrieved {len(relevant_docs)} document/episodic chunks."
                             )
-                        elif RAG_DOCUMENTS_ONLY:
+                        elif _rt.RAG_DOCUMENTS_ONLY:
                             context_text = "No relevant documents were found. Answer that the information is not in the provided documents."
                     except Exception as exc:  # noqa: BLE001 - retrieval failures come from Chroma/embeddings; use no context
-                        reference_id = uuid.uuid4().hex[:8]
+                        reference_id = _rt.uuid.uuid4().hex[:8]
                         session_ui.print(
                             "[warning][RAG][/warning] Local search failed; "
                             "continuing without retrieved documents "
                             f"(reference {reference_id}). Check the local index "
                             "and configured embedding runtime."
                         )
-                        log_event(
-                            RUN_LOGGER,
+                        _rt.log_event(
+                            _rt.RUN_LOGGER,
                             "rag.search_failed",
-                            level=logging.ERROR,
+                            level=_rt.logging.ERROR,
                             reference_id=reference_id,
                             error_type=type(exc).__name__,
                             exc_info=True,
                         )
                     finally:
-                        log_event(
-                            RUN_LOGGER,
+                        _rt.log_event(
+                            _rt.RUN_LOGGER,
                             "rag.search_finished",
                             elapsed_seconds=round(
-                                time.monotonic() - rag_search_started,
+                                _rt.time.monotonic() - rag_search_started,
                                 3,
                             ),
                         )
@@ -1558,8 +1553,8 @@ Create or update a relevant unit-test file in this project. Before each subtask 
                 )
                 active_task_instruction = ""
                 if include_private_context:
-                    active_task_id = get_tool_context().task_id
-                    active_task = await _load_task(memory, active_task_id)
+                    active_task_id = _rt.get_tool_context().task_id
+                    active_task = await _rt._load_task(memory, active_task_id)
                     if (
                         active_task
                         and active_task["status"] == "active"
@@ -1635,21 +1630,21 @@ Create or update a relevant unit-test file in this project. Before each subtask 
                     if tool_iteration_limit is not None and tool_call_limit is not None
                     else "Tool rounds and total tool-call count are uncapped. "
                 )
-                _project_instructions = await asyncio.to_thread(project_instructions)
+                _project_instructions = await _rt.asyncio.to_thread(_rt.project_instructions)
                 _project_instructions_block = (
-                    f"\nProject instructions (from {PROJECT_INSTRUCTIONS_FILE}):\n"
+                    f"\nProject instructions (from {_rt.PROJECT_INSTRUCTIONS_FILE}):\n"
                     f"{_project_instructions}\n"
                     if _project_instructions
                     else ""
                 )
-                system_prompts = build_system_messages(
-                    base_prompt=SYSTEM_PROMPT,
+                system_prompts = _rt.build_system_messages(
+                    base_prompt=_rt.SYSTEM_PROMPT,
                     tool_limits_instruction=tool_limits_instruction,
-                    deadline_seconds=MAX_TASK_SECONDS,
-                    max_tool_output_chars=MAX_TOOL_OUTPUT_CHARS,
+                    deadline_seconds=_rt.MAX_TASK_SECONDS,
+                    max_tool_output_chars=_rt.MAX_TOOL_OUTPUT_CHARS,
                     privacy_instruction=provider_privacy_instruction,
                     permission_mode=turn_permission_mode,
-                    datetime_context=_current_datetime_context(),
+                    datetime_context=_rt._current_datetime_context(),
                     planning_mode_instruction=planning_mode_instruction,
                     active_task_instruction=active_task_instruction,
                     code_task_instructions=code_task_instructions,
@@ -1657,39 +1652,39 @@ Create or update a relevant unit-test file in this project. Before each subtask 
                 )
                 if active_skill:
                     system_prompts.append(
-                        SystemMessage(content=active_skill.system_prompt)
+                        _rt.SystemMessage(content=active_skill.system_prompt)
                     )
-                prompt_budget, output_budget = calculate_prompt_budgets(
-                    system_prompts + [SystemMessage(content=context_summary)],
+                prompt_budget, output_budget = _rt.calculate_prompt_budgets(
+                    system_prompts + [_rt.SystemMessage(content=context_summary)],
                     effective_context,
                     _output_ceiling,
                 )
-                _needs_compact = needs_history_compaction(
+                _needs_compact = _rt.needs_history_compaction(
                     chat_history,
-                    messages_tokens([HumanMessage(content=user_input)]),
+                    _rt.messages_tokens([_rt.HumanMessage(content=user_input)]),
                     prompt_budget,
-                    CONTEXT_COMPACTION_THRESHOLD,
-                    MAX_HISTORY_MESSAGES,
+                    _rt.CONTEXT_COMPACTION_THRESHOLD,
+                    _rt.MAX_HISTORY_MESSAGES,
                 )
-                if context_engine_is_enabled():
-                    with contextlib.suppress(Exception):
-                        chat_history, _needs_compact = plan_turn_compaction(
-                            ContextEngine.from_config(),
+                if _rt.context_engine_is_enabled():
+                    with _rt.contextlib.suppress(Exception):
+                        chat_history, _needs_compact = _rt.plan_turn_compaction(
+                            _rt.ContextEngine.from_config(),
                             chat_history,
-                            messages_tokens([HumanMessage(content=user_input)]),
+                            _rt.messages_tokens([_rt.HumanMessage(content=user_input)]),
                             prompt_budget,
-                            CONTEXT_COMPACTION_THRESHOLD,
-                            MAX_HISTORY_MESSAGES,
-                            keep_recent=CONTEXT_KEEP_RECENT_MESSAGES,
+                            _rt.CONTEXT_COMPACTION_THRESHOLD,
+                            _rt.MAX_HISTORY_MESSAGES,
+                            keep_recent=_rt.CONTEXT_KEEP_RECENT_MESSAGES,
                         )
                 if _needs_compact:
                     try:
-                        chat_history, context_summary = await compact_history(
+                        chat_history, context_summary = await _rt.compact_history(
                             llm,
                             chat_history,
                             context_summary,
-                            keep_recent=CONTEXT_KEEP_RECENT_MESSAGES,
-                            max_chars=CONTEXT_SUMMARY_CHARS,
+                            keep_recent=_rt.CONTEXT_KEEP_RECENT_MESSAGES,
+                            max_chars=_rt.CONTEXT_SUMMARY_CHARS,
                             source_token_limit=max(200, prompt_budget // 2),
                             notify=lambda text, sui=session_ui: sui.print(
                                 f"[info][Context][/info] {text}"
@@ -1697,26 +1692,26 @@ Create or update a relevant unit-test file in this project. Before each subtask 
                             model_name=selected_model,
                         )
                     except (ValueError, RuntimeError, OSError) as exc:
-                        console.print(
+                        _rt.console.print(
                             f"[warning][Context] Compaction failed ({type(exc).__name__}); trimming recent history.[/warning]"
                         )
-                        chat_history = chat_history[-MAX_HISTORY_MESSAGES:]
-                summary_message = summary_system_message(context_summary)
+                        chat_history = chat_history[-_rt.MAX_HISTORY_MESSAGES:]
+                summary_message = _rt.summary_system_message(context_summary)
                 if summary_message is not None:
                     system_prompts.append(summary_message)
-                    prompt_budget, output_budget = calculate_prompt_budgets(
+                    prompt_budget, output_budget = _rt.calculate_prompt_budgets(
                         system_prompts,
                         effective_context,
                         _output_ceiling,
                     )
                 if prompt_budget < 1:
-                    console.print(
+                    _rt.console.print(
                         "[error]The system instructions exceed this model's configured "
                         "context window. Reduce the active skill/system prompt or "
                         "increase agent.max_context_tokens.[/error]"
                     )
                     continue
-                _turn_prompt = build_turn_prompt(
+                _turn_prompt = _rt.build_turn_prompt(
                     _context_engine,
                     _context_allocation,
                     context_label=context_label,
@@ -1733,20 +1728,20 @@ Create or update a relevant unit-test file in this project. Before each subtask 
                     prompt_budget=prompt_budget,
                 )
                 if _turn_prompt.system_text is not None:
-                    system_prompts = [SystemMessage(content=_turn_prompt.system_text)]
+                    system_prompts = [_rt.SystemMessage(content=_turn_prompt.system_text)]
                 enriched_input = _turn_prompt.enriched_input
                 prompt_history = _turn_prompt.prompt_history
-                context_stats = estimate_context_window(
+                context_stats = _rt.estimate_context_window(
                     prompt_history,
                     enriched_input,
                     max_context=effective_context - output_budget,
                     system_prompts=system_prompts,
                 )
-                usage = _print_context_state(
+                usage = _rt._print_context_state(
                     context_stats, output_budget, selected_model, turn_permission_mode
                 )
                 # Store a structured context report for inspection (Phase 6).
-                _report = build_runtime_context_report(
+                _report = _rt.build_runtime_context_report(
                     effective_context,
                     prompt_history,
                     system_prompts,
@@ -1754,39 +1749,39 @@ Create or update a relevant unit-test file in this project. Before each subtask 
                     user_input,
                     allocation=_context_allocation,
                 )
-                messages, _context_meta = prepare_context_request(
+                messages, _context_meta = _rt.prepare_context_request(
                     system_prompts=system_prompts,
-                    prompt_history=prompt_history[-MAX_HISTORY_MESSAGES:],
-                    user_message=HumanMessage(content=enriched_input),
-                    policy=_CONTEXT_CACHE_STATE["policy"],
+                    prompt_history=prompt_history[-_rt.MAX_HISTORY_MESSAGES:],
+                    user_message=_rt.HumanMessage(content=enriched_input),
+                    policy=_rt._CONTEXT_CACHE_STATE["policy"],
                     provider=provider_type,
-                    previous_hash=_CONTEXT_CACHE_STATE["prefix_hash"],
+                    previous_hash=_rt._CONTEXT_CACHE_STATE["prefix_hash"],
                 )
                 if _report is not None:
                     _report.update(_context_meta)
-                    _CONTEXT_REPORT_STATE["value"] = _report
-                    log_context_allocation(_report, _context_meta.get("cache"))
-                _CONTEXT_CACHE_STATE["prefix_hash"] = _context_meta["cache"][
+                    _rt._CONTEXT_REPORT_STATE["value"] = _report
+                    _rt.log_context_allocation(_report, _context_meta.get("cache"))
+                _rt._CONTEXT_CACHE_STATE["prefix_hash"] = _context_meta["cache"][
                     "prefix_hash"
                 ]
-                turn_id = uuid.uuid4().hex
-                _f_state = f_integration.begin_turn(
+                turn_id = _rt.uuid.uuid4().hex
+                _f_state = _rt.f_integration.begin_turn(
                     turn_id, user_input, effective_context, non_interactive
                 )
-                _tool_context = get_tool_context()
+                _tool_context = _rt.get_tool_context()
                 _tool_context.turn_id = turn_id
-                set_tool_context(_tool_context)
+                _rt.set_tool_context(_tool_context)
                 # The reader starts with the turn, so the pane keeps accepting
                 # steering input through the first model call; the prompt path
                 # stops a reader left alive by a pre-turn failure.
-                _turn_control, _steering_channel = begin_steering_turn(
+                _turn_control, _steering_channel = _rt.begin_steering_turn(
                     interactive=interactive, session_ui=session_ui
                 )
-                start_time = time.monotonic()
-                chat_transcript = ChatTranscript(console=console, sink=chat_screen)
+                start_time = _rt.time.monotonic()
+                chat_transcript = _rt.ChatTranscript(console=_rt.console, sink=chat_screen)
                 chat_transcript.add_message("user", user_input, echo=False)
-                deadline = start_time + MAX_TASK_SECONDS
-                with f_integration.guard_turn_start(_f_state):
+                deadline = start_time + _rt.MAX_TASK_SECONDS
+                with _rt.f_integration.guard_turn_start(_f_state):
                     (
                         llm,
                         llm_with_tools,
@@ -1794,7 +1789,7 @@ Create or update a relevant unit-test file in this project. Before each subtask 
                         capabilities,
                         response,
                         selected_local_runtime,
-                    ) = await _invoke_initial_model_with_fallback(
+                    ) = await _rt._invoke_initial_model_with_fallback(
                         llm=llm,
                         llm_with_tools=llm_with_tools,
                         tools_list=tools_list,
@@ -1809,16 +1804,16 @@ Create or update a relevant unit-test file in this project. Before each subtask 
                         thinking_effort=thinking_effort,
                         status_message=status_message,
                         usage=usage,
-                        console=console,
+                        console=_rt.console,
                         memory=memory,
                         session_id=session_id,
                         interactive=interactive,
                         input_fn=(
                             _steering_channel.console_input
                             if _steering_channel
-                            else console.input
+                            else _rt.console.input
                         ),
-                        discover=_discover_available_local_runtimes,
+                        discover=_rt._discover_available_local_runtimes,
                         first_local_turn=not _local_model_has_answered,
                         cancel_event=_turn_control.cancel_event,
                     )
@@ -1836,7 +1831,7 @@ Create or update a relevant unit-test file in this project. Before each subtask 
                     _f_state=_f_state,
                     _turn_control=_turn_control,
                     _steering_channel=_steering_channel,
-                ) -> Any:  # noqa: B008 - defaults bind the per-turn controls
+                ) -> _rt.Any:  # noqa: B008 - defaults bind the per-turn controls
                     nonlocal tools_list, llm_with_tools
                     iteration = 0
                     tool_call_count = 0
@@ -1844,18 +1839,18 @@ Create or update a relevant unit-test file in this project. Before each subtask 
                         tool_iteration_limit is None or iteration < tool_iteration_limit  # noqa: B023
                     ):
                         iteration += 1
-                        _iter_start = f_integration.record_iteration(
+                        _iter_start = _rt.f_integration.record_iteration(
                             _f_state,  # noqa: B023
                             iteration,
                         )
                         if (
                             iteration == 1
                             and response.content
-                            and not isinstance(response, AIMessageChunk)
+                            and not isinstance(response, _rt.AIMessageChunk)
                         ):
                             plan_text = str(response.content).strip()
                             if plan_text:
-                                session_ui.print_markup(plan_line(plan_text))
+                                session_ui.print_markup(_rt.plan_line(plan_text))
                         iteration_label = (
                             f"{iteration} of {tool_iteration_limit}"  # noqa: B023
                             if tool_iteration_limit is not None  # noqa: B023
@@ -1866,13 +1861,13 @@ Create or update a relevant unit-test file in this project. Before each subtask 
                             f"{iteration_label}...[/info]"
                         )
                         for tool_call in response.tool_calls:
-                            _display_tool_request(tool_call)
+                            _rt._display_tool_request(tool_call)
                         messages.append(response)  # noqa: B023
                         tool_tasks = []
                         blocked_tool_messages = []
                         declined_media_calls = []
                         authorized_planning_searches = {}
-                        state = _PreflightState(
+                        state = _rt._PreflightState(
                             tool_tasks=[],
                             blocked_tool_messages=[],
                             declined_media_calls=[],
@@ -1885,7 +1880,7 @@ Create or update a relevant unit-test file in this project. Before each subtask 
                         # the steering reader must not compete with them.
                         if _steering_channel:
                             _steering_channel.pause()
-                        await _preflight_tool_calls(
+                        await _rt._preflight_tool_calls(
                             response=response,
                             state=state,
                             network_consent_state=network_consent_state,
@@ -1898,7 +1893,7 @@ Create or update a relevant unit-test file in this project. Before each subtask 
                             deadline=deadline,  # noqa: B023
                             memory=memory,
                             planning_research_citations=planning_research_citations,  # noqa: B023
-                            console=console,
+                            console=_rt.console,
                         )
                         tool_tasks = state.tool_tasks
                         blocked_tool_messages = state.blocked_tool_messages
@@ -1907,7 +1902,7 @@ Create or update a relevant unit-test file in this project. Before each subtask 
                             state.authorized_planning_searches
                         )
                         tool_call_count = state.tool_call_count
-                        response, stop = await _execute_tool_batch(
+                        response, stop = await _rt._execute_tool_batch(
                             response=response,
                             session_id=session_id,
                             tool_tasks=tool_tasks,
@@ -1919,18 +1914,18 @@ Create or update a relevant unit-test file in this project. Before each subtask 
                             provider_type=provider_type,  # noqa: B023
                             planning_only=planning_only,  # noqa: B023
                             deadline=deadline,  # noqa: B023
-                            console=console,
+                            console=_rt.console,
                         )
                         if _steering_channel:
                             _steering_channel.resume()
-                        f_integration.finish_iteration(
+                        _rt.f_integration.finish_iteration(
                             _f_state,  # noqa: B023
                             iteration,
                             _iter_start,
                             "ok",
                         )
                         if getattr(state, "capability_approved", False):
-                            tools_list, llm_with_tools = f_integration.rebuild_tools(
+                            tools_list, llm_with_tools = _rt.f_integration.rebuild_tools(
                                 base_tools_list,  # noqa: B023
                                 user_input,  # noqa: B023
                                 llm,  # noqa: B023
@@ -1939,30 +1934,30 @@ Create or update a relevant unit-test file in this project. Before each subtask 
                             break
                         for steer in _turn_control.drain():
                             messages.append(  # noqa: B023
-                                HumanMessage(content=steer.prompt_text)
+                                _rt.HumanMessage(content=steer.prompt_text)
                             )
-                        await compact_loop_messages(
+                        await _rt.compact_loop_messages(
                             llm,  # noqa: B023
                             messages,  # noqa: B023
                             context_stats["max"],  # noqa: B023
-                            threshold=CONTEXT_COMPACTION_THRESHOLD,
-                            max_chars=CONTEXT_SUMMARY_CHARS,
+                            threshold=_rt.CONTEXT_COMPACTION_THRESHOLD,
+                            max_chars=_rt.CONTEXT_SUMMARY_CHARS,
                             notify=lambda text, sui=session_ui: sui.print(
                                 f"[info][Context][/info] {text}"
                             ),
                             model_name=selected_model,  # noqa: B023
                         )
-                        usage = (messages_tokens(messages), context_stats["max"])  # noqa: B023
-                        _plan_summary = f_integration.get_plan_summary(_f_state)  # noqa: B023
+                        usage = (_rt.messages_tokens(messages), context_stats["max"])  # noqa: B023
+                        _plan_summary = _rt.f_integration.get_plan_summary(_f_state)  # noqa: B023
                         # Only inject real (non-synthetic) plans into the model context.
-                        if _plan_summary and not f_integration.is_synthetic_plan(
+                        if _plan_summary and not _rt.f_integration.is_synthetic_plan(
                             _f_state
                         ):  # noqa: B023
                             messages.append(  # noqa: B023
-                                SystemMessage(content=f"[Task plan]\n{_plan_summary}")
+                                _rt.SystemMessage(content=f"[Task plan]\n{_plan_summary}")
                             )
                         try:
-                            response = await _invoke_with_status(
+                            response = await _rt._invoke_with_status(
                                 llm_with_tools,  # noqa: B023
                                 messages,  # noqa: B023
                                 deadline,  # noqa: B023
@@ -1978,7 +1973,7 @@ Create or update a relevant unit-test file in this project. Before each subtask 
                             if provider_type == "online":  # noqa: B023
                                 raise RuntimeError(
                                     "Online model failed after tool execution. "
-                                    + _online_request_failure(exc)
+                                    + _rt._online_request_failure(exc)
                                 ) from None
                             raise RuntimeError(
                                 f"Model failed after tool execution: {exc}"
@@ -1995,24 +1990,24 @@ Create or update a relevant unit-test file in this project. Before each subtask 
                             )
                         )
                         messages.extend(  # noqa: B023
-                            ToolMessage(
+                            _rt.ToolMessage(
                                 content=limit_message,
                                 tool_call_id=call.get("id"),
                             )
                             for call in response.tool_calls
                         )
-                        if deadline <= time.monotonic():  # noqa: B023
-                            response = AIMessage(
+                        if deadline <= _rt.time.monotonic():  # noqa: B023
+                            response = _rt.AIMessage(
                                 content="The task execution budget was exhausted. "
                                 "Some work may be complete, but the requested outcome "
                                 "was not verified."
                             )
                         else:
-                            response = await _invoke_with_status(
+                            response = await _rt._invoke_with_status(
                                 llm,  # noqa: B023
                                 messages  # noqa: B023
                                 + [
-                                    SystemMessage(
+                                    _rt.SystemMessage(
                                         content="Stop requesting tools. Report what was completed, "
                                         "what remains unverified, and that the execution budget ended."
                                     )
@@ -2027,19 +2022,19 @@ Create or update a relevant unit-test file in this project. Before each subtask 
                             )
                     if (
                         not getattr(response, "tool_calls", None)
-                        and not message_text(response).strip()
-                        and any(isinstance(m, ToolMessage) for m in messages)  # noqa: B023
-                        and deadline > time.monotonic()  # noqa: B023
+                        and not _rt.message_text(response).strip()
+                        and any(isinstance(m, _rt.ToolMessage) for m in messages)  # noqa: B023
+                        and deadline > _rt.time.monotonic()  # noqa: B023
                     ):
                         session_ui.print_markup(
                             "[info][Context][/info] The model gave no answer after the tool "
                             "results; asking it once to answer from them..."
                         )
-                        response = await _invoke_with_status(
+                        response = await _rt._invoke_with_status(
                             llm,  # noqa: B023
                             messages  # noqa: B023
                             + [
-                                SystemMessage(
+                                _rt.SystemMessage(
                                     content="Answer the user's request now in plain text, "
                                     "using the tool results above."
                                 )
@@ -2061,26 +2056,26 @@ Create or update a relevant unit-test file in this project. Before each subtask 
                 )
                 session_ui.set_context(*usage)
                 session_ui.turn_started(user_input)
-                with contextlib.suppress(Exception):  # noqa: BLE001 - optional best-effort context feature
-                    reset_internet_check_cache()
-                with contextlib.suppress(Exception):  # noqa: BLE001 - optional best-effort context feature
-                    reset_internet_check_for_turn()
+                with _rt.contextlib.suppress(Exception):  # noqa: BLE001 - optional best-effort context feature
+                    _rt.reset_internet_check_cache()
+                with _rt.contextlib.suppress(Exception):  # noqa: BLE001 - optional best-effort context feature
+                    _rt.reset_internet_check_for_turn()
                 try:
                     response = await _run_agent_turn(response)
                 finally:
                     if _steering_channel:
                         _steering_channel.stop()
                     _pending_user_input = _turn_control.finish_turn()
-                    f_integration.finish_turn(_f_state)
+                    _rt.f_integration.finish_turn(_f_state)
                     session_ui.set_generation(
                         getattr(response, "generation_stats", None)
                     )
                     session_ui.set_processing(False)
-                if SHOW_TURN_STATS:
+                if _rt.SHOW_TURN_STATS:
                     session_ui.turn_finished()
                 else:
                     session_ui._footer.turn_finished()
-                full_output_content = await _store_turn_output(
+                full_output_content = await _rt._store_turn_output(
                     response=response,
                     session_ui=session_ui,
                     chat_transcript=chat_transcript,
@@ -2097,51 +2092,51 @@ Create or update a relevant unit-test file in this project. Before each subtask 
                 if non_interactive:
                     _LAST_HEADLESS_RESPONSE = full_output_content
                 session_summary_saved = False
-                _SESSION_STATS.turns += 1
-                chat_history = chat_history[-MAX_HISTORY_MESSAGES:]
-        except KeyboardInterrupt, asyncio.CancelledError:
+                _rt._SESSION_STATS.turns += 1
+                chat_history = chat_history[-_rt.MAX_HISTORY_MESSAGES:]
+        except KeyboardInterrupt, _rt.asyncio.CancelledError:
             cleanup_code_task(finalize=False)
-            _acknowledge_interrupt()
+            _rt._acknowledge_interrupt()
             if non_interactive:
                 return
-            console.print(
+            _rt.console.print(
                 "[warning]Turn interrupted; session kept. Press Ctrl+C twice to exit.[/warning]"
             )
             continue
         except RuntimeError as rte:
             cleanup_code_task(finalize=False)
-            log_event(
-                RUN_LOGGER,
+            _rt.log_event(
+                _rt.RUN_LOGGER,
                 "agent.turn.failed",
-                level=logging.ERROR,
+                level=_rt.logging.ERROR,
                 session_id=session_id,
-                turn_index=_SESSION_STATS.turns + 1,
+                turn_index=_rt._SESSION_STATS.turns + 1,
                 error_type=type(rte).__name__,
                 exc_info=True,
             )
-            console.print(f"\n[error][Exception] {rte!s}[/error]")
-            console.print(
+            _rt.console.print(f"\n[error][Exception] {rte!s}[/error]")
+            _rt.console.print(
                 "[error][Action Required] Review the error and local model/tool configuration.[/error]\n"
             )
             continue
         except (ValueError, OSError) as ex:
             cleanup_code_task(finalize=False)
-            log_event(
-                RUN_LOGGER,
+            _rt.log_event(
+                _rt.RUN_LOGGER,
                 "agent.turn.unexpected_failure",
-                level=logging.ERROR,
+                level=_rt.logging.ERROR,
                 session_id=session_id,
-                turn_index=_SESSION_STATS.turns + 1,
+                turn_index=_rt._SESSION_STATS.turns + 1,
                 error_type=type(ex).__name__,
                 exc_info=True,
             )
-            console.print(
+            _rt.console.print(
                 f"\n[error][Exception] Unexpected runtime error: {ex!s}[/error]\n"
             )
             continue
         if model_selection_failed:
             continue
-        if _mission_next := _mission_runtime.after_turn(full_output_content, response):
+        if _mission_next := _rt._mission_runtime.after_turn(full_output_content, response):
             _pending_user_input = _mission_next
         if _pending_user_input is None:
             break
@@ -2160,23 +2155,20 @@ async def run_agent_cli_async(
     input_provider=None,
 ):
     """Own runtime resources and restore dynamically registered global tools."""
-    global _ACTIVE_MEMORY, _TASK_LEASE_HEARTBEAT
     from . import runtime as _rt
 
-    for _k, _v in list(_rt.__dict__.items()):
-        globals()[_k] = _v
     import signal as _signal
 
     def _sync_sigint_handler(_signum, _frame):
         raise KeyboardInterrupt
 
-    with contextlib.suppress(ValueError, OSError):
+    with _rt.contextlib.suppress(ValueError, OSError):
         _signal.signal(_signal.SIGINT, _sync_sigint_handler)
-    original_mcp_tools = set(MCP_TOOL_NAMES)
-    original_workspace_root = SandboxManager.get_root_or_none()
+    original_mcp_tools = set(_rt.MCP_TOOL_NAMES)
+    original_workspace_root = _rt.SandboxManager.get_root_or_none()
     try:
         while True:
-            outcome = await _run_agent_cli_session(
+            outcome = await _rt._run_agent_cli_session(
                 verbose_startup=verbose_startup,
                 resume_session=resume_session,
                 continue_session=continue_session,
@@ -2206,69 +2198,68 @@ async def run_agent_cli_async(
         # Goodbye print, so the footer cannot outlive the session.
         from ui.status_bar import get_active_footer
 
-        _footer = get_active_footer(console)
+        _footer = get_active_footer(_rt.console)
         if _footer is not None:
             _footer.stop()
-        global _ACTIVE_RAG_TASK
-        if _ACTIVE_RAG_TASK is not None and not _ACTIVE_RAG_TASK.done():
-            _ACTIVE_RAG_TASK.cancel()
-            await asyncio.gather(_ACTIVE_RAG_TASK, return_exceptions=True)
+        if _rt._ACTIVE_RAG_TASK is not None and not _rt._ACTIVE_RAG_TASK.done():
+            _rt._ACTIVE_RAG_TASK.cancel()
+            await _rt.asyncio.gather(_rt._ACTIVE_RAG_TASK, return_exceptions=True)
         _ACTIVE_RAG_TASK = None
-        if _TASK_LEASE_HEARTBEAT is not None:
-            _TASK_LEASE_HEARTBEAT.cancel()
-            await asyncio.gather(_TASK_LEASE_HEARTBEAT, return_exceptions=True)
+        if _rt._TASK_LEASE_HEARTBEAT is not None:
+            _rt._TASK_LEASE_HEARTBEAT.cancel()
+            await _rt.asyncio.gather(_rt._TASK_LEASE_HEARTBEAT, return_exceptions=True)
             _TASK_LEASE_HEARTBEAT = None
-        if _ACTIVE_MEMORY is not None:
+        if _rt._ACTIVE_MEMORY is not None:
             try:
-                active_task_id = get_tool_context().task_id
+                active_task_id = _rt.get_tool_context().task_id
                 if active_task_id:
                     try:
-                        task = _ACTIVE_MEMORY.get_task(active_task_id)
+                        task = _rt._ACTIVE_MEMORY.get_task(active_task_id)
                         if task and task["status"] == "active":
-                            _ACTIVE_MEMORY.set_task_status(
+                            _rt._ACTIVE_MEMORY.set_task_status(
                                 active_task_id,
                                 "interrupted",
-                                owner_id=get_tool_context().runtime_owner_id,
+                                owner_id=_rt.get_tool_context().runtime_owner_id,
                             )
-                    except (ValueError, sqlite3.Error, OSError) as exc:
-                        console.print(
+                    except (ValueError, _rt.sqlite3.Error, OSError) as exc:
+                        _rt.console.print(
                             "[warning][Shutdown warning] Could not persist the "
                             f"task interruption: {exc}[/warning]"
                         )
             except Exception as exc:  # noqa: BLE001 - shutdown must not raise while preparing close
-                log_event(
-                    RUN_LOGGER,
+                _rt.log_event(
+                    _rt.RUN_LOGGER,
                     "memory.shutdown_failed",
-                    level=logging.ERROR,
+                    level=_rt.logging.ERROR,
                     error_type=type(exc).__name__,
                     exc_info=True,
                 )
-                console.print(
+                _rt.console.print(
                     f"[warning][Shutdown warning] Could not prepare SQLite memory close: {exc}[/warning]"
                 )
-        await _discard_session_startup()
-        for tool_name in set(MCP_TOOL_NAMES) - original_mcp_tools:
-            AVAILABLE_TOOLS.pop(tool_name, None)
-            MCP_TOOL_NAMES.discard(tool_name)
-            MCP_TOOL_SOURCES.pop(tool_name, None)
-            MCP_TOOL_TRANSPORTS.pop(tool_name, None)
+        await _rt._discard_session_startup()
+        for tool_name in set(_rt.MCP_TOOL_NAMES) - original_mcp_tools:
+            _rt.AVAILABLE_TOOLS.pop(tool_name, None)
+            _rt.MCP_TOOL_NAMES.discard(tool_name)
+            _rt.MCP_TOOL_SOURCES.pop(tool_name, None)
+            _rt.MCP_TOOL_TRANSPORTS.pop(tool_name, None)
         for tool_name in (
             "run_project_unit_tests",
             "checkpoint_code_task",
             "finalize_code_task",
         ):
-            AVAILABLE_TOOLS.pop(tool_name, None)
-        _tool_context = get_tool_context()
+            _rt.AVAILABLE_TOOLS.pop(tool_name, None)
+        _tool_context = _rt.get_tool_context()
         _tool_context.skill_session_id = None
         _tool_context.task_session_id = None
         _tool_context.task_id = None
         _tool_context.code_task = None
-        set_tool_context(_tool_context)
+        _rt.set_tool_context(_tool_context)
         if original_workspace_root is not None:
-            SandboxManager.set_root(str(original_workspace_root))
-        await close_outbound_http_clients()
-        close_mcp_sandbox_dirs()
-        clear_captured_images()
+            _rt.SandboxManager.set_root(str(original_workspace_root))
+        await _rt.close_outbound_http_clients()
+        _rt.close_mcp_sandbox_dirs()
+        _rt.clear_captured_images()
 
 
 def run_agent_cli(
@@ -2285,10 +2276,8 @@ def run_agent_cli(
 ):
     from . import runtime as _rt
 
-    for _k, _v in list(_rt.__dict__.items()):
-        globals()[_k] = _v
-    asyncio.run(
-        run_agent_cli_async(
+    _rt.asyncio.run(
+        _rt.run_agent_cli_async(
             verbose_startup=verbose_startup,
             resume_session=resume_session,
             continue_session=continue_session,

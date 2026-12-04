@@ -3,7 +3,7 @@ import asyncio
 import importlib.util
 import logging
 import re
-from typing import Any
+from typing import Any, TYPE_CHECKING
 from ui.startup import ready_header
 
 from config import (
@@ -39,6 +39,18 @@ from .providers import (
 )
 from .session.session_state import SESSION_INFO as _SESSION_INFO
 from .session.session_types import ProviderPreference, ProviderSelection
+
+
+if TYPE_CHECKING:
+    from agent.command_dispatch import dispatch_scroll_command, dispatch_session_command, handle_scroll_command, handle_session_command  # noqa: F401
+    from agent.interactive import format_help as _format_interactive_help, include_file_context, include_folder_context, load_custom_slash_commands, prompt_user_input  # noqa: F401
+    from agent.learning import _record_code_task_validation  # noqa: F401
+    from agent.model_selection import _discover_available_local_runtimes, _effective_context_window, _make_selected_local_chat_model, inspect_openai_compatible_model_capabilities, request_limits_for_model, request_limits_for_provider, select_online_model  # noqa: F401
+    from agent.tool_display import _append_captured_images_from_tool_results, _display_tool_error, _display_tool_request, _display_tool_result, _local_image_input_error, _redact_sensitive_values, _redact_tool_arguments, _tool_log_redactions, _tool_result_is_error  # noqa: F401
+    from code_tasks import CodeTaskWorkspace, checkpoint_code_task, finalize_code_task, run_project_unit_tests  # noqa: F401
+    from skills import load_skills_from_folder, match_skill_by_relevancy  # noqa: F401
+    from tools import AVAILABLE_TOOLS, LOCAL_MEDIA_TOOL_NAMES, LOCAL_ONLY_NETWORK_TOOL_NAMES, MCP_TOOL_NAMES, MCP_TOOL_SOURCES, MCP_TOOL_TRANSPORTS, NETWORK_TOOL_NAMES, approved_tool_invocation, clear_schema_reads, close_mcp_sandbox_dirs, close_outbound_http_clients, describe_tool_catalog, get_tool_context, has_internet_connection, load_configured_mcp_tools, mark_internet_unavailable, mark_network_unavailable, mark_offline, note_network_failure, ollama_client_kwargs, record_network_failure, record_request_error, record_request_failure, reset_internet_check_cache, reset_internet_check_for_turn, set_offline, set_tool_context  # noqa: F401
+    from tools.media import approve_local_capture, clear_captured_images  # noqa: F401
 
 install_lazy_globals(globals())
 
