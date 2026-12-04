@@ -82,6 +82,7 @@ _CONSOLE_PRINT_ALLOWLIST = {
     "src/agent/providers/provider_resume.py",
     "src/agent/runtime.py",
     "src/agent/session/session_summary.py",
+    "src/agent/session/session_run_turns.py",
     "src/agent/streaming.py",
     "src/agent/task_commands.py",
     "src/agent/task_lease.py",
