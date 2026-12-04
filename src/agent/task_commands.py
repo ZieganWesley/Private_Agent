@@ -1,4 +1,4 @@
-# ruff: noqa: F821
+# ruff: noqa: F401, F821, E402
 """The /tasks command handler and its task-scope helpers."""
 
 from __future__ import annotations
@@ -1084,5 +1084,4 @@ class _LazyProxy:
         return repr(self._load())
 
 
-for _name in ("get_tool_context", "set_tool_context"):
-    globals()[_name] = _LazyProxy("tools", _name)
+from tools import get_tool_context, set_tool_context

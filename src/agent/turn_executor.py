@@ -123,7 +123,7 @@ from .session.session_summary import (
     _print_session_statistics,
     _summarize_and_save_session,
 )
-from .session.session_types import ProviderPreference
+from .session.session_types import ProviderPreference, SessionRuntime
 from .streaming import (
     _invoke_with_status,
     _visible_chunk_text,
@@ -405,6 +405,16 @@ async def _run_agent_cli_session(
             active_code_workspace = None
             return result
 
+        SessionRuntime(
+            memory=memory,
+            capabilities=capabilities,
+            llm=selection.llm,
+            tools=selection.tools_list,
+            permission_mode=permission_mode,
+            console=_rt.console,
+            session_id=session_id,
+            provider=selection.provider_type,
+        )
         session_ui, chat_screen = _rt._start_chat_surface(
             setup=setup,
             selection=selection,
@@ -815,7 +825,7 @@ async def _run_agent_cli_session(
                         f"[warning]'{user_input.lower()}' is disabled: the active provider's API does not support changing thinking status or effort.[/warning]"
                     )
                     continue
-                if _footer_action == "thinking" and _thinking_command in {
+                if _footer_action == "thinking" and user_input in {
                     "/thinking on",
                     "/thinking off",
                     "/think on",
@@ -825,7 +835,7 @@ async def _run_agent_cli_session(
 
                     thinking_enabled, new_llm, new_llm_with_tools = (
                         _think_command.handle_think_toggle(
-                            command=_thinking_command,
+                            command=user_input,
                             selected_model=selected_model,
                             selected_local_runtime=selected_local_runtime,
                             thinking_effort=thinking_effort,
@@ -1399,9 +1409,6 @@ async def _run_agent_cli_session(
                                     _rt.initialize_knowledge_base,
                                     docs_input,
                                     index_path=_rt.RAG_INDEX_PATH,
-                                    embedding_provider=rag_embedding_provider,
-                                    embedding_model=rag_embedding_model,
-                                    embedding_base_url=rag_embedding_base_url,
                                 )
                             refresh_elapsed = _rt.time.monotonic() - refresh_started
                             if refresh_elapsed >= 2:

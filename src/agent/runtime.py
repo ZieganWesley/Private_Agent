@@ -1,4 +1,4 @@
-# ruff: noqa: F401, F821, I001
+# ruff: noqa: F401, F821, I001, E402
 import asyncio
 import contextlib
 import hashlib
@@ -118,7 +118,7 @@ from .session.session_orchestration import (
     start_chat_surface as _start_chat_surface,
 )
 from .steering_session import begin_steering_turn
-from .lazy_imports import install_lazy_globals
+from .lazy_imports import _LazyProxy
 from .memory_context import (
     _build_learned_context,
     _build_relevant_episode_context,
@@ -193,7 +193,7 @@ from .session.session_summary import (
     _print_session_statistics,
     _summarize_and_save_session,
 )
-from .session.session_types import ProviderPreference, ProviderSelection, SessionSetup
+from .session.session_types import ProviderPreference, ProviderSelection, SessionRuntime, SessionSetup
 from .streaming import (
     _invoke_with_status,
     _visible_chunk_text,
@@ -461,8 +461,6 @@ async def _preflight_tool_calls(
             continue
         state.tool_call_count += 1
         _SESSION_STATS.record_tool_call(str(tool_call.get("name") or "unknown"))
-        with contextlib.suppress(Exception):
-            session_ui.record_tool_call()
         network_authorized = False
         media_capture_authorized = False
         # Planning mode no longer limits the model to one planner call per
@@ -586,8 +584,6 @@ async def _preflight_tool_calls(
             )
             # The authorization probe above is the single connectivity check
             # for this action; do not probe again just to repaint the ribbon.
-            with contextlib.suppress(Exception):
-                session_ui.set_internet(allowed=network_authorized)
             if not network_authorized:
                 state.blocked_tool_messages.append(
                     ToolMessage(
@@ -1669,120 +1665,6 @@ async def _discard_session_startup() -> None:
         memory.close()
 
 
-_LAZY_TOOL_NAMES = {
-    "AVAILABLE_TOOLS",
-    "LOCAL_MEDIA_TOOL_NAMES",
-    "LOCAL_ONLY_NETWORK_TOOL_NAMES",
-    "MCP_TOOL_NAMES",
-    "MCP_TOOL_SOURCES",
-    "MCP_TOOL_TRANSPORTS",
-    "NETWORK_TOOL_NAMES",
-    "approved_tool_invocation",
-    "clear_schema_reads",
-    "close_mcp_sandbox_dirs",
-    "close_outbound_http_clients",
-    "describe_tool_catalog",
-    "get_tool_context",
-    "has_internet_connection",
-    "load_configured_mcp_tools",
-    "ollama_client_kwargs",
-    "set_tool_context",
-    "approve_local_capture",
-}
-_LAZY_MEDIA_NAMES = {"approve_local_capture", "clear_captured_images"}
-_LAZY_INTERACTIVE_NAMES = {
-    "_format_interactive_help",
-    "include_file_context",
-    "include_folder_context",
-    "load_custom_slash_commands",
-    "prompt_user_input",
-}
-_LAZY_COMMAND_DISPATCH_NAMES = {
-    "handle_session_command",
-    "handle_scroll_command",
-    "dispatch_session_command",
-    "dispatch_scroll_command",
-}
-_LAZY_MODEL_SELECTION_NAMES = {
-    "_discover_available_local_runtimes",
-    "_effective_context_window",
-    "_make_selected_local_chat_model",
-    "inspect_openai_compatible_model_capabilities",
-    "request_limits_for_model",
-    "request_limits_for_provider",
-    "select_online_model",
-}
-_LAZY_TASK_COMMAND_NAMES = {"_run_task_management"}
-_LAZY_TOOL_DISPLAY_NAMES = {
-    "_append_captured_images_from_tool_results",
-    "_display_tool_error",
-    "_display_tool_request",
-    "_display_tool_result",
-    "_local_image_input_error",
-    "_redact_sensitive_values",
-    "_redact_tool_arguments",
-    "_tool_log_redactions",
-    "_tool_result_is_error",
-}
-
-
-def __getattr__(name: str):
-    if name in _LAZY_TOOL_NAMES:
-        import tools as _tools
-
-        attr = getattr(_tools, name)
-        globals()[name] = attr
-        return attr
-    if name in _LAZY_MEDIA_NAMES:
-        from tools import media as _media
-
-        attr = getattr(_media, name)
-        globals()[name] = attr
-        return attr
-    if name == "_format_interactive_help":
-        from . import interactive as _interactive
-
-        attr = _interactive.format_help
-        globals()[name] = attr
-        return attr
-    if name in _LAZY_INTERACTIVE_NAMES:
-        from . import interactive as _interactive
-
-        attr = getattr(_interactive, name)
-        globals()[name] = attr
-        return attr
-    if name in _LAZY_COMMAND_DISPATCH_NAMES:
-        from . import command_dispatch as _command_dispatch
-
-        attr = getattr(_command_dispatch, name)
-        globals()[name] = attr
-        return attr
-    if name in _LAZY_MODEL_SELECTION_NAMES:
-        from . import model_selection as _model_selection
-
-        attr = getattr(_model_selection, name)
-        globals()[name] = attr
-        return attr
-    if name in _LAZY_TASK_COMMAND_NAMES:
-        from . import task_commands as _task_commands
-
-        attr = getattr(_task_commands, name)
-        globals()[name] = attr
-        return attr
-    if name in _LAZY_TOOL_DISPLAY_NAMES:
-        from . import tool_display as _tool_display
-
-        attr = getattr(_tool_display, name)
-        globals()[name] = attr
-        return attr
-    if name == "_run_memory_maintenance":
-        from . import memory_context as _memory_context
-
-        attr = _memory_context._run_memory_maintenance
-        globals()[name] = attr
-        return attr
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-
 
 # Default for monkeypatch/attribute access; config-level value is resolved
 # dynamically by thinking_availability.
@@ -1797,7 +1679,23 @@ if TYPE_CHECKING:
     from agent.tool_display import _append_captured_images_from_tool_results, _display_tool_error, _display_tool_request, _display_tool_result, _local_image_input_error, _redact_sensitive_values, _redact_tool_arguments, _tool_log_redactions, _tool_result_is_error  # noqa: F401
     from code_tasks import CodeTaskWorkspace, checkpoint_code_task, finalize_code_task, run_project_unit_tests  # noqa: F401
     from skills import load_skills_from_folder, match_skill_by_relevancy  # noqa: F401
-    from tools import AVAILABLE_TOOLS, LOCAL_MEDIA_TOOL_NAMES, LOCAL_ONLY_NETWORK_TOOL_NAMES, MCP_TOOL_NAMES, MCP_TOOL_SOURCES, MCP_TOOL_TRANSPORTS, NETWORK_TOOL_NAMES, approved_tool_invocation, clear_schema_reads, close_mcp_sandbox_dirs, close_outbound_http_clients, describe_tool_catalog, get_tool_context, has_internet_connection, load_configured_mcp_tools, mark_internet_unavailable, mark_network_unavailable, mark_offline, note_network_failure, ollama_client_kwargs, record_network_failure, record_request_error, record_request_failure, reset_internet_check_cache, reset_internet_check_for_turn, set_offline, set_tool_context  # noqa: F401
+    from tools import AVAILABLE_TOOLS, LOCAL_ONLY_NETWORK_TOOL_NAMES, MCP_TOOL_NAMES, MCP_TOOL_SOURCES, MCP_TOOL_TRANSPORTS, NETWORK_TOOL_NAMES, approved_tool_invocation, clear_schema_reads, close_mcp_sandbox_dirs, close_outbound_http_clients, describe_tool_catalog, get_tool_context, has_internet_connection, load_configured_mcp_tools, mark_internet_unavailable, mark_network_unavailable, mark_offline, note_network_failure, ollama_client_kwargs, record_network_failure, record_request_error, record_request_failure, reset_internet_check_cache, reset_internet_check_for_turn, set_offline, set_tool_context  # noqa: F401
     from tools.media import approve_local_capture, clear_captured_images  # noqa: F401
 
-install_lazy_globals(globals())
+from agent.command_dispatch import dispatch_scroll_command, dispatch_session_command, handle_scroll_command, handle_session_command
+from agent.interactive import format_help as _format_interactive_help, include_file_context, include_folder_context, load_custom_slash_commands, prompt_user_input
+from agent.learning import _record_code_task_validation
+from agent.model_selection import _discover_available_local_runtimes, _effective_context_window, _make_selected_local_chat_model, inspect_openai_compatible_model_capabilities, request_limits_for_model, request_limits_for_provider, select_online_model
+from agent.tool_display import _display_tool_error, _display_tool_request, _display_tool_result, _redact_sensitive_values, _redact_tool_arguments, _tool_log_redactions, _tool_result_is_error
+from code_tasks import CodeTaskWorkspace, checkpoint_code_task, finalize_code_task, run_project_unit_tests
+from skills import load_skills_from_folder, match_skill_by_relevancy
+from tools import AVAILABLE_TOOLS, LOCAL_ONLY_NETWORK_TOOL_NAMES, MCP_TOOL_NAMES, MCP_TOOL_SOURCES, MCP_TOOL_TRANSPORTS, NETWORK_TOOL_NAMES, approved_tool_invocation, clear_schema_reads, close_mcp_sandbox_dirs, close_outbound_http_clients, describe_tool_catalog, get_tool_context, has_internet_connection, load_configured_mcp_tools, mark_internet_unavailable, mark_network_unavailable, mark_offline, note_network_failure, ollama_client_kwargs, record_network_failure, record_request_error, record_request_failure, reset_internet_check_cache, reset_internet_check_for_turn, set_offline, set_tool_context
+
+LOCAL_MEDIA_TOOL_NAMES = _LazyProxy('tools', 'LOCAL_MEDIA_TOOL_NAMES')
+_append_captured_images_from_tool_results = _LazyProxy('agent.tool_display', '_append_captured_images_from_tool_results')
+_local_image_input_error = _LazyProxy('agent.tool_display', '_local_image_input_error')
+approve_local_capture = _LazyProxy('tools.media', 'approve_local_capture')
+clear_captured_images = _LazyProxy('tools.media', 'clear_captured_images')
+from agent.memory_context import _run_memory_maintenance
+from agent.task_commands import _run_task_management
+

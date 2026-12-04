@@ -191,8 +191,6 @@ def test_command_dispatch_owns_command_entry_points():
     runtime_source = pathlib.Path(inspect.getfile(runtime)).read_text()
     for name in ("handle_session_command", "handle_scroll_command"):
         assert f"def {name}" not in runtime_source
-    assert "handle_session_command" not in runtime._LAZY_INTERACTIVE_NAMES
-    assert "handle_session_command" in runtime._LAZY_COMMAND_DISPATCH_NAMES
 
     # turn_executor routes dispatch through command_dispatch, not interactive.
     turn_source = pathlib.Path(inspect.getfile(turn_executor)).read_text()
