@@ -101,7 +101,6 @@ resources = ["*.md", "tiktoken/*"]
 [tool.ruff]
 line-length = 88
 target-version = "py314"
-extend-exclude = ["improvements"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "BLE"]
