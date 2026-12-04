@@ -103,6 +103,33 @@ def test_arrow_keys_move_between_completions_instead_of_scrolling(tmp_path):
     assert screen.scroll_offset == 0
 
 
+def test_up_arrow_moves_towards_the_first_completion(tmp_path):
+    screen = _screen(tmp_path)
+    screen.input_buffer = "/"
+    screen._refresh_suggestions()
+    assert [item.display for item in screen.suggestions] == ["/help", "/plan"]
+
+    submitted = _feed(screen, b"\x1b[B\x1b[A\r\r")
+
+    assert submitted == "/help"
+
+
+def test_enter_fills_the_selected_completion_before_submitting(tmp_path):
+    screen = _screen(tmp_path)
+
+    submitted = _feed(screen, b"/pl\r\r")
+
+    assert submitted == "/plan"
+
+
+def test_enter_submits_a_command_typed_in_full(tmp_path):
+    screen = _screen(tmp_path)
+
+    submitted = _feed(screen, b"/help\r")
+
+    assert submitted == "/help"
+
+
 def test_escape_dismisses_completions_without_losing_the_line(tmp_path):
     screen = _screen(tmp_path)
 
@@ -123,7 +150,7 @@ def test_ctrl_u_clears_the_input_line(tmp_path):
 def test_backspace_edits_the_line_before_it_is_submitted(tmp_path):
     screen = _screen(tmp_path)
 
-    submitted = _feed(screen, b"/plx\x7f\r")
+    submitted = _feed(screen, b"/plx\x7f\x1b\r")
 
     assert submitted == "/pl"
 

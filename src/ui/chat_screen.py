@@ -966,6 +966,25 @@ class ChatScreenUI:
         )
         return True
 
+    def _apply_suggestion(self, index: int) -> bool:
+        """Apply one completion to the buffer; ``False`` when it changes nothing."""
+        suggestion = self._suggestions[index]
+        if getattr(suggestion, "disabled", False):
+            return False
+        new_buffer = (
+            self.input_buffer[: suggestion.start]
+            + suggestion.replacement
+            + self.input_buffer[suggestion.end :]
+        )
+        if new_buffer == self.input_buffer:
+            return False
+        self.input_buffer = new_buffer
+        self._suggestion_index = index
+        self._dismiss_suggestions()
+        self._refresh_suggestions()
+        self.refresh()
+        return True
+
     def _accept_suggestion(self) -> bool:
         """Apply the selected completion to the buffer.
 
@@ -979,25 +998,18 @@ class ChatScreenUI:
         count = len(self._suggestions)
         for offset in range(count):
             index = (self._suggestion_index + offset) % count
-            suggestion = self._suggestions[index]
-            if getattr(suggestion, "disabled", False):
-                continue
-            new_buffer = (
-                self.input_buffer[: suggestion.start]
-                + suggestion.replacement
-                + self.input_buffer[suggestion.end :]
-            )
-            if new_buffer != self.input_buffer:
-                self.input_buffer = new_buffer
-                self._suggestion_index = index
-                self._dismiss_suggestions()
-                self._refresh_suggestions()
-                self.refresh()
+            if self._apply_suggestion(index):
                 return True
         # Every suggestion re-echoes the current line: keep the text and dismiss.
         self._dismiss_suggestions()
         self.refresh()
         return True
+
+    def _accept_selected_suggestion(self) -> bool:
+        """Fill the highlighted completion, so Enter selects instead of running."""
+        if not self._suggestions:
+            return False
+        return self._apply_suggestion(self._suggestion_index)
 
     @property
     def suggestions(self) -> tuple[Suggestion, ...]:
@@ -1066,7 +1078,9 @@ class ChatScreenUI:
                     continue
                 if seq.startswith(("[", "O")):
                     if self._suggestions and seq in {"[A", "[B"}:
-                        self._move_suggestion(1 if seq == "[A" else -1)
+                        # Up walks toward the first completion and Down toward
+                        # the last, matching the list's top-to-bottom order.
+                        self._move_suggestion(-1 if seq == "[A" else 1)
                         self.refresh()
                     elif seq in scroll_map:
                         self.scroll_by(scroll_map[seq])
@@ -1077,6 +1091,10 @@ class ChatScreenUI:
                 ch = seq
             if ch in ("\r", "\n"):
                 if live and not self.input_buffer.strip():
+                    continue
+                # Enter fills the highlighted completion first, so picking a
+                # command in the list never submits a half-typed line.
+                if self._suggestions and self._accept_selected_suggestion():
                     continue
                 return self._submit_buffer()
             if ch == "\x03":
