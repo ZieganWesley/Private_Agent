@@ -4,7 +4,8 @@ Private Agent is a local-first terminal agent. The CLI starts a session, the
 runtime binds a provider and model, and each turn runs a bounded tool loop with
 context compaction. All persistent state stays in local SQLite and RAG storage.
 
-See [AGENTS.md](../AGENTS.md) for implementation guidance.
+Implementation guidance: [../AGENTS.md](../AGENTS.md). Module ownership for the
+terminal chrome: [ui-architecture.md](ui-architecture.md).
 
 ## Runtime flow
 
@@ -12,18 +13,38 @@ See [AGENTS.md](../AGENTS.md) for implementation guidance.
 2. `agent/runtime.py` prepares the session (`_prepare_session`,
    `_build_session_setup`) and binds the selected provider.
 3. `agent/provider_selection.py` selects a local runtime (Ollama, LM Studio,
-   llama.cpp) or an approved online endpoint and model.
-4. `agent/turn_executor.py` runs each turn: builds context, invokes the model,
-   executes authorized tools, and streams the answer.
-5. `agent/command_dispatch.py` handles slash commands; `agent/session/`
-   orchestrates the chat surface, resume, state and summaries.
-6. `ui/` renders the transcript, status ribbon, spinner and turn summaries;
-   `ui/session_ui.py:start_session_surface` is called from
-   `agent/session/session_orchestration.py` (via the turn executor) and owns
-   all terminal chrome.
-7. `database/` persists conversation history, episodic/learned memory, tasks,
-   plans, skills and missions in SQLite.
-8. On shutdown the runtime closes clients, tasks and temporary state.
+   llama.cpp) or an approved online endpoint and model, and filters embedding
+   and reranker models out of the chat list.
+4. `agent/session/session_orchestration.py` starts the chat surface through
+   `ui/session_ui.start_session_surface`, passing the same `CommandCompleter`
+   the line prompt uses.
+5. `ui/chat_screen.py` owns the full-screen layout (ready header,
+   conversation pane, input pane, status ribbon) and reads keys in cbreak mode
+   inside the input pane.
+6. `agent/turn_executor.py` runs each turn: builds context, invokes the model,
+   executes authorized tools through the sandbox, and streams the answer.
+7. `agent/command_dispatch.py` handles slash commands; `/mission`, `/steer`,
+   `/pause`, `/resume` and `/stop` drive missions and turn control.
+8. `database/` persists conversation history, episodic/learned memory, tasks,
+   plans, skills and missions in SQLite; `rag/` keeps the local index.
+9. On shutdown the runtime closes clients, tasks and temporary state and saves
+   the session summary.
+
+## Application flow at a glance
+
+```text
+cli.py
+  └─ agent/runtime.py (session loop)
+       ├─ agent/provider_selection.py  → local runtime / online endpoint
+       ├─ agent/session/…              → session state, resume, stats
+       │    └─ ui/session_ui.py        → ui/chat_screen.py (full screen)
+       ├─ agent/turn_executor.py       → context → model → tools → stream
+       │    ├─ agent/context/…          → context engine, compaction
+       │    ├─ src/tools/…              → sandboxed tool calls
+       │    └─ agent/command_dispatch.py → slash commands, missions
+       ├─ database/…                   → SQLite memory and plans
+       └─ rag/…                        → index, retrieve, rerank
+```
 
 ## Module map
 
@@ -39,12 +60,16 @@ See [AGENTS.md](../AGENTS.md) for implementation guidance.
 | Providers | `src/agent/providers/` | Provider clients, fallback, reporting and resume. |
 | Models | `src/agent/model_catalog.py`, `src/agent/local_runtimes.py`, `src/agent/model_selection.py` | Model discovery, role classification, selection. |
 | Permissions | `src/agent/permissions.py`, `src/agent/thinking_availability.py` | Permission modes and thinking capability gating. |
+| Missions | `src/agent/missions.py`, `src/agent/turn_control.py` | Mission loop, steering and pause/stop control. |
 | Tools | `src/tools/` | Filesystem, network, web/media, memory, planning, RAG, MCP. |
 | RAG | `src/rag/` | Chunking, indexing, retrieval, reranking, route selection. |
 | Memory | `src/database/` | Conversation, episodic, learned, task, skill and mission state. |
 | Sandbox | `src/sandbox/`, `src/code_tasks/` | Command isolation and coding workspaces. |
-| UI | `src/ui/` | Console, theme, status bar, spinner, transcript, completion. |
+| UI | `src/ui/` | Console, theme, status bar, spinner, full-screen chat, completion. |
 | Observability | `src/utils/run_logging.py` | Opt-in JSONL debug logs with redaction. |
+
+`agent/__init__.py` is a compatibility facade that falls back to the helper
+module that now owns each exported name.
 
 ## Boundaries
 
@@ -64,4 +89,4 @@ and `src/config`), smoke tests with the import budget, the full test suite,
 security scans and the performance gate. CD (`.github/workflows/CD.yml`) derives
 the next version from Conventional Commits, writes `CHANGELOG.md` and release
 notes, builds and verifies distributions, publishes the GitHub Release, and
-commits the version metadata. See [RELEASING.md](RELEASING.md).
+commits the version metadata. See [releasing.md](releasing.md).

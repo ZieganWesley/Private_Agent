@@ -34,6 +34,11 @@ and install with `uv pip install -e ".[dev]"`.
 private-agent
 ```
 
+Inside the session, `/` opens the command completion list (up/down move the
+highlight, Enter fills the command, Tab completes), `/help` shows help, and
+`exit` leaves. See [features.md](features.md) for the input behaviour and
+[configuration.md](configuration.md) for every setting.
+
 ## Diagnostics
 
 ```bash
@@ -46,7 +51,7 @@ private-agent --doctor
 python scripts/ui_check.py
 ```
 
-This is a development aid and is not shipped. See [TESTING.md](TESTING.md) for
+This is a development aid and is not shipped. See [testing.md](testing.md) for
 the checks CI runs.
 
 ## Platform setup

@@ -25,7 +25,8 @@ machine unless an online provider or research request is approved.
 - `src/agent/*.py` — permissions, prompts, compaction, memory context,
   thinking availability, missions, subagents, undo, streaming.
 - `src/ui/` — Rich terminal UI: console, theme, status bar, spinner,
-  transcript, session facade; `ui/session_ui.py` starts the chat surface.
+  transcript, full-screen chat surface (`ui/chat_screen.py`), completion
+  (`ui/completion.py`), session facade (`ui/session_ui.py`).
 - `src/tools/` — filesystem, network, web/media, memory, planning, RAG tools.
 - `src/rag/` — chunking, indexing, retrieval, reranking, route selection
   (heavy imports stay lazy).
@@ -51,7 +52,8 @@ module that now owns each exported name.
 7. Add tests in `tests/unit` or `tests/integration` and run `pytest -q`.
 
 ## Feature List
-See [docs/FEATURES.md](docs/FEATURES.md).
+See [docs/features.md](docs/features.md) for features, use cases and the
+disabled-command UX.
 
 ## Performance and Memory
 - Lazy-load optional/heavy modules (RAG, media, skills, learning).
@@ -93,5 +95,5 @@ Supplementary checks:
 ## Releases
 Releases are automated from Conventional Commits by `.github/workflows/CD.yml`
 through `scripts/release_plan.py` (version, `CHANGELOG.md`, release notes) and
-`scripts/generate_changelog.py`. See [docs/RELEASING.md](docs/RELEASING.md) and
-[docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md).
+`scripts/generate_changelog.py`. See [docs/releasing.md](docs/releasing.md) for
+the automated release, the checklist, hotfix and recovery procedures.

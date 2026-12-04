@@ -1,42 +1,162 @@
 # Private Agent
 
-Local-first, privacy-focused terminal AI agent with permission-gated tools,
-local RAG, skills, and persistent memory.
-
+Local-first, privacy-focused terminal AI agent: it runs chat models through
+Ollama, LM Studio or llama.cpp (or an OpenAI-compatible endpoint you approve),
+keeps memory and task plans in SQLite, and grounds answers in a local RAG index.
+Tools are permission-gated and sandboxed; nothing leaves the machine unless an
+online provider or a research request is approved.
 
 [![CodeQL](https://github.com/ZieganWesley/Private_Agent/actions/workflows/github-code-scanning/codeql/badge.svg?branch=main)](https://github.com/ZieganWesley/Private_Agent/actions/workflows/github-code-scanning/codeql)
 [![CI](https://github.com/ZieganWesley/Private_Agent/actions/workflows/CI.yml/badge.svg?branch=main)](https://github.com/ZieganWesley/Private_Agent/actions/workflows/CI.yml)
 [![CD](https://github.com/ZieganWesley/Private_Agent/actions/workflows/CD.yml/badge.svg?branch=main)](https://github.com/ZieganWesley/Private_Agent/actions/workflows/CD.yml)
 
-## Quick Start
-- Detailed instructions to Install: see [docs/INSTALLATION.md](docs/INSTALLATION.md)
-- Run: `private-agent`
-- Diagnose: `private-agent --doctor`
+## How a session flows
+
+1. `private-agent` parses flags (`src/cli.py`) and loads the merged
+   configuration (`~/.config/private_agent/private_config.json` plus the
+   project's `.private_agent/settings.json`).
+2. The runtime starts the session, selects a provider and model
+   (`agent/provider_selection.py`), and binds it once.
+3. The chat surface (`agent/session/session_orchestration.py` →
+   `ui/session_ui.py`) draws the full-screen layout: ready header,
+   conversation pane, input pane and live status ribbon.
+4. Each turn (`agent/turn_executor.py`) builds bounded context, streams the
+   model reply, runs authorized tools through the sandbox, and prints one
+   `[Turn]` summary.
+5. Slash commands are handled by `agent/command_dispatch.py`; memory, tasks,
+   missions, skills and RAG state persist in local SQLite.
+6. On exit the runtime closes clients, tasks and temporary state and saves a
+   session summary.
+
+Details: [architecture](docs/architecture.md) · [UI ownership](docs/ui-architecture.md).
+
+## Features
+
+- **Local-first models** — Ollama, LM Studio and llama.cpp discovery with role
+  routing: embedding and reranker models are filtered out of the chat list and
+  stay available for retrieval.
+- **Full-screen chat surface** — one live layout with a conversation pane,
+  input pane and status ribbon; `/` opens a scrollable completion list
+  (`↑`/`↓` move the highlight in drawn order, `Enter` fills the highlighted
+  command, `Tab` completes or cycles, disabled entries stay struck through and
+  `Tab` skips them).
+- **Local RAG** — chunking, indexing, retrieval, reranking with a circuit
+  breaker, route selection, and per-turn citations.
+- **Persistent memory** — SQLite conversations, episodic and learned memory,
+  session summaries, resume (`--resume`), session listing.
+- **Missions and plans** — `/mission` runs an agentic loop to a verified goal;
+  `/plan`, `/tasks`, `/steer`, `/pause`, `/resume` and `/stop` control it.
+- **Permission-gated tools** — filesystem, shell, network/web, media, memory,
+  planning and RAG tools; every mutating action is approved and sandboxed
+  (`bubblewrap` on Linux, sandbox profiles on macOS).
+- **Skills and custom commands** — markdown skills, project/user slash
+  commands from `.private_agent/commands`.
+- **Context engine** — profile-aware context assembly, compaction at a
+  threshold, hard caps on history and stored tool output.
+- **Online providers, gated** — explicit per-session consent, retries, and
+  `THINKING_OVERRIDE` for thinking commands a provider does not advertise.
+- **Accessible UI** — `PRIVATE_AGENT_ACCESSIBLE=1`, `NO_COLOR`, WCAG AA
+  palette contrast, and struck-through disabled commands.
+- **Operations** — `--doctor` diagnostics, `--list-sessions`, redacted JSONL
+  debug logging, MCP servers, hooks and code-task isolation.
+
+Full feature list: [docs/features.md](docs/features.md).
+
+## Use cases
+
+- **Ask your own machine** — chat, summarize and question local documents
+  through RAG without sending them to a hosted API.
+- **Repository work** — explore a workspace, plan a change, run its tests in
+  an isolated coding workspace, and inspect the diff before applying it.
+- **Guarded automation** — let the agent run shell and file tools under a
+  permission mode you choose (`manual`, `auto`, `full`) inside a sandbox.
+- **Long, resumable sessions** — keep context compacted across hours of work
+  and resume a saved session later with `--resume`.
+- **Verified missions** — hand over a goal and let the mission loop iterate
+  until its checks pass, steering or pausing it mid-run.
+- **Model and hardware evaluation** — compare local runtimes and models, check
+  hardware placement, and benchmark retrieval quality on your own corpus.
+- **Offline-first workstations** — run with no network at all, then approve
+  one online request when you want one.
+
+## Quick start
+
+```bash
+pip install "git+https://github.com/ZieganWesley/Private_Agent.git@main"
+private-agent             # start a session
+private-agent --doctor    # validate config, paths and environment
+```
+
+Python 3.14 is required; Linux, macOS and WSL2 are supported (native Windows
+is refused with a WSL pointer). Inside the session type `/` for commands, `/help`
+for help, or `exit` to leave.
+
+Install options, extras (`.[ollama]`, `.[rag]`, `.[media]`, `.[all]`), WSL,
+macOS and Termux setup: [docs/installation.md](docs/installation.md).
+
+## Benchmarks
+
+All numbers below were measured on this repository's 2-core Linux CI-style
+machine (Python 3.14) with `.venv/bin/python`; the performance gate compares
+ratios against a calibration workload, so they are hardware independent.
+
+| Benchmark | Measured | Recorded baseline | Command |
+|---|---:|---:|---|
+| Startup import (`import agent.runtime` in a child) | 4.4097 | 4.468 | `scripts/perf_check.py --check` |
+| RAG refresh (300-file corpus) | 0.0592 | 0.0854 | `scripts/perf_check.py --check` |
+| Scroll render (populated screen) | 0.0090 | 0.0090 | `scripts/perf_check.py --check` |
+| Slash completion (large catalogue) | 0.0057 | 0.0054 | `scripts/perf_check.py --check` |
+| Calculator/tool evaluation | 0.0011 | 0.0010 | `scripts/perf_check.py --check` |
+| Sandbox path validation | 0.0002 | 0.0002 | `scripts/perf_check.py --check` |
+
+| Measurement | Result | Gate |
+|---|---:|---|
+| Core import time (`cli`, `agent.runtime`, `config`) | 0.870 s | 1.50 s budget, `scripts/check_import_budget.py` |
+| Startup import (wall clock, reference) | 1.078 s | informational |
+| Full test suite | 1918 passed, 18 skipped | `pytest -q` (~116 s) |
+| Deep profiling workloads | 13 compared | `scripts/regenerate_deep_profiling_baseline.py --check` |
+| Repository index (185 files, 2600 symbols) | 1.145 s (was 1.847 s) | `scripts/benchmark_rag.py` |
+
+Reproduce the gates:
+
+```bash
+python scripts/perf_check.py --check
+python scripts/check_import_budget.py
+python scripts/regenerate_deep_profiling_baseline.py --check
+pytest -q
+python scripts/benchmark_rag.py --documents <folder> --queries <queries.json> --top-k 5 --repeats 3
+```
+
+Measurement rules, recorded hotspots and deep profiling coverage:
+[docs/performance.md](docs/performance.md).
 
 ## Documentation
-- [Installation](docs/INSTALLATION.md)
-- [Features](docs/FEATURES.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Configuration](docs/CONFIGURATION.md)
-- [Testing](docs/TESTING.md)
-- [Performance](docs/PERFORMANCE.md)
-- [UI & Accessibility](docs/UI.md)
-- [UI Architecture](docs/UI-ARCHITECTURE.md)
-- [Release Checklist](docs/RELEASE_CHECKLIST.md)
-- [Releasing](docs/RELEASING.md)
-- [Audit](docs/AUDIT.md)
-- [Profiling Notes](docs/profiling.md)
-- [UI Consistency](docs/ui-consistency.md)
-- [Debug Logging](docs/debug-logging.md)
 
-## CI and Releases
-CI runs lint, blocking MyPy scopes, the import budget, tests, security scans
-and the performance benchmark gate. CD derives the next version from
-Conventional Commits and publishes the `vX.Y.Z` release with notes and
-checksums. See [docs/RELEASING.md](docs/RELEASING.md).
+- [Installation](docs/installation.md) — install paths, extras, WSL, macOS, Termux.
+- [Features](docs/features.md) — every capability, disabled-command UX and `THINKING_OVERRIDE`.
+- [Configuration](docs/configuration.md) — every key, default and validation rule.
+- [Architecture](docs/architecture.md) — runtime flow and module map.
+- [UI and accessibility](docs/ui.md) — full-screen surface, accessible mode, palette.
+- [UI architecture](docs/ui-architecture.md) — surface ownership, footer modes, guard tests.
+- [Testing](docs/testing.md) — suites, CI gates, PTY smoke coverage, baselines.
+- [Performance](docs/performance.md) — design rules, benchmarks, import budget, profiling.
+- [Releasing](docs/releasing.md) — release automation, checklist, hotfix and recovery.
+- [Audit](docs/audit.md) — security, performance and UI findings, debug logging.
+- [Optimization guide](docs/dev_guidelines/optimization_guide.md) — measured optimization techniques.
+- [Media download tool](docs/tools/media-download.md) — tool aliases, parameters, behavior.
+- [Agent guidance](AGENTS.md) — source layout and implementation rules for contributors.
 
-## Agent Context
-See [AGENTS.md](AGENTS.md).
+## CI and releases
 
-## For License & Security
-[LICENSE](LICENSE) [SECURITY.md](SECURITY.md)
+CI runs lint, blocking MyPy scopes (`src/ui`, `src/config`), the import budget,
+the smoke suite with import-time assertions, the full test suite, security scans
+(`bandit`, `pip-audit`) and the performance gate. CD derives the next version
+from Conventional Commits, writes `CHANGELOG.md` and release notes, builds and
+verifies the distributions, publishes the `vX.Y.Z` GitHub Release with notes,
+an asset manifest and `SHA256SUMS.txt`, then commits the version metadata back
+to `main`. See [docs/releasing.md](docs/releasing.md).
+
+## License and security
+
+[LICENSE](LICENSE) · [SECURITY.md](SECURITY.md) — report vulnerabilities
+through GitHub Security Advisories, never in a public issue with exploit details.

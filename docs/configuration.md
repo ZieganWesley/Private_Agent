@@ -394,4 +394,5 @@ read from the environment; keys are never written to logs.
   an online provider does not advertise support for are still enabled. When
   `false` (default), those commands render struck-through and disabled in help,
   autocomplete and menus, with the reason "disabled: the API endpoint does not
-  support this"; invoking one returns a clear disabled reason.
+  support this"; invoking one returns a clear disabled reason. See
+  [features.md](features.md#disabled-commands-ux).

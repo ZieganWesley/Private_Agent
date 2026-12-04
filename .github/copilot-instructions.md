@@ -38,7 +38,7 @@ Supporting subsystems:
   alongside them.
 - `src/sandbox/` enforces workspace path boundaries and isolated command
   execution; Linux sandboxing requires the fail-closed prerequisites documented
-  in `docs/INSTALLATION.md`.
+  in `docs/installation.md`.
 
 Keep permission decisions and side effects distinct: session tool permissions,
 coding workspace access, external-network consent, and per-use local media
@@ -47,8 +47,8 @@ reporting when extending tools or runtime workflows.
 
 ## Roadmap-driven development
 
-Use `docs/improvements.md` and `docs/AUDIT.md` for known review findings and
-follow-up direction; there is no `known_issues.md`. Treat roadmap items as future
+Use `docs/audit.md` for known review findings and follow-up direction; there is
+no `known_issues.md`. Treat roadmap items as future
 direction unless the current code proves they are implemented. Do not implement a
 whole roadmap phase in one change unless explicitly asked.
 
@@ -130,7 +130,7 @@ tests, and security scans. Runtime dependencies are declared only in
   optional-dependency groups.
 - Add configuration defaults to the matching section of `DEFAULT_CONFIG` in
   `src/config/defaults.py`; preserve the categorized configuration and legacy
-  key migration behavior, and document new keys in `docs/CONFIGURATION.md`.
+  key migration behavior, and document new keys in `docs/configuration.md`.
 - Tool implementations belong with their domain helpers under `src/tools`.
   Keep tool authorization, network consent, workspace validation, and
   per-operation approval behavior aligned with the existing policies and
@@ -144,4 +144,4 @@ tests, and security scans. Runtime dependencies are declared only in
   `temp_db` and `temp_workspace` fixtures from `tests/conftest.py` where
   applicable.
 - Releases follow Conventional Commits and are automated by CD; see
-  `docs/RELEASING.md`.
+  `docs/releasing.md`.
