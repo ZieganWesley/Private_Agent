@@ -125,7 +125,7 @@ def test_session_loop_stays_small_after_the_split():
     # Keep the remaining orchestration under the original 1900-line bound,
     # with a small allowance for the provider-aware thinking-command guard.
     assert len(session_source.splitlines()) < 1920
-    assert "_prepare_session(" in session_source
+    assert "prepare_session(" in session_source
     assert "_choose_provider(" in session_source
 
 

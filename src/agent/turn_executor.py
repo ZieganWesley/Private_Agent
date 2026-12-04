@@ -247,8 +247,9 @@ async def _run_agent_cli_session(
     input_provider=None,
 ):
     from . import runtime as _rt
+    from .session.session_prepare import prepare_session
 
-    setup = await _rt._prepare_session(
+    prepared = await prepare_session(
         verbose_startup=verbose_startup,
         resume_session=resume_session,
         continue_session=continue_session,
@@ -257,29 +258,29 @@ async def _run_agent_cli_session(
         input_provider=input_provider,
         permission_mode=permission_mode,
     )
-    if setup is None:
+    if prepared is None:
         return
-    _tc = _rt.get_tool_context()
-    _tc.interactive = interactive
-    _rt.set_tool_context(_tc)
-    memory = setup.memory
-    local_runtimes = setup.local_runtimes
-    isolation_warning = setup.isolation_warning
-    vectorstore = setup.vectorstore
-    docs_input = setup.docs_input
-    is_rag_active = setup.is_rag_active
-    rag_signature = setup.rag_signature
-    rag_last_check = setup.rag_last_check
-    rag_task = setup.rag_task
-    skills_folder_input = setup.skills_folder_input
-    loaded_skills = setup.loaded_skills
-    custom_slash_commands = _rt.load_custom_slash_commands(_rt.SandboxManager.get_root())
-    mode_label = setup.mode_label
-    session_id = setup.session_id
-    network_consent_state = setup.network_consent_state
-    thinking_enabled = setup.thinking_enabled
-    thinking_effort = setup.thinking_effort
-    permission_mode = setup.permission_mode
+    (
+        setup,
+        memory,
+        local_runtimes,
+        isolation_warning,
+        vectorstore,
+        docs_input,
+        is_rag_active,
+        rag_signature,
+        rag_last_check,
+        rag_task,
+        skills_folder_input,
+        loaded_skills,
+        custom_slash_commands,
+        mode_label,
+        session_id,
+        network_consent_state,
+        thinking_enabled,
+        thinking_effort,
+        permission_mode,
+    ) = prepared
     provider_preference = _rt.ProviderPreference()
     while True:
         choose_provider = _resolve_choose_provider()
