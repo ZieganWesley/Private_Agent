@@ -230,7 +230,16 @@ def add_project_permission_rule(rule: str, workspace_root: Any = None) -> bool:
             if rule not in config_module.PERMISSION_ALLOW_RULES:
                 config_module.PERMISSION_ALLOW_RULES.append(rule)
         except Exception:  # noqa: BLE001 - in-memory rule refresh is best effort
-            pass
+            import logging
+
+            from utils.run_logging import RUN_LOGGER, log_event
+
+            log_event(
+                RUN_LOGGER,
+                "permission_rule_refresh_failed",
+                level=logging.DEBUG,
+                exc_info=True,
+            )
         return True
     except Exception:  # noqa: BLE001 - persisting a project allow rule must not crash approval
         return False

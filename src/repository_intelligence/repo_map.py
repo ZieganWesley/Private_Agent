@@ -37,7 +37,16 @@ def build_repository_map(root_path: str = ".", db_path: str | None = None) -> st
             )
             index.conn.commit()
         except Exception:  # noqa: BLE001 - repo map storage is best-effort
-            pass
+            import logging
+
+            from utils.run_logging import RUN_LOGGER, log_event
+
+            log_event(
+                RUN_LOGGER,
+                "repo_map_storage_failed",
+                level=logging.DEBUG,
+                exc_info=True,
+            )
         return "\n".join(lines)
     finally:
         index.close()

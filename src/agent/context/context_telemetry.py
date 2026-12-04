@@ -285,7 +285,16 @@ def build_runtime_context_report(
             )
             report = alloc.telemetry or report
     except Exception:  # noqa: BLE001 - best-effort reporting
-        pass
+        import logging
+
+        from utils.run_logging import RUN_LOGGER, log_event
+
+        log_event(
+            RUN_LOGGER,
+            "context_telemetry_report_failed",
+            level=logging.DEBUG,
+            exc_info=True,
+        )
     return report
 
 

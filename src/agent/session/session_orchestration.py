@@ -82,7 +82,16 @@ def start_chat_surface(
 
         _interactive._DISABLED_COMMANDS = set(disabled_commands)
     except Exception:  # noqa: BLE001 - best effort global disabled set
-        pass
+        import logging
+
+        from utils.run_logging import RUN_LOGGER, log_event
+
+        log_event(
+            RUN_LOGGER,
+            "disabled_commands_set_failed",
+            level=logging.DEBUG,
+            exc_info=True,
+        )
     completer = CommandCompleter(
         workspace_root,
         commands=SLASH_COMMANDS,

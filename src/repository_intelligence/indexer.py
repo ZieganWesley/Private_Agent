@@ -101,7 +101,13 @@ def _git_version(root: Path) -> str:
         if out.returncode == 0:
             return out.stdout.strip()
     except Exception:  # noqa: BLE001 - git may be unavailable
-        pass
+        import logging
+
+        from utils.run_logging import RUN_LOGGER, log_event
+
+        log_event(
+            RUN_LOGGER, "git_revision_lookup_failed", level=logging.DEBUG, exc_info=True
+        )
     return ""
 
 

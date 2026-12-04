@@ -181,7 +181,7 @@ jobs:
 
       - name: Bandit
         run: |
-          bandit -r src -ll
+          bandit -r src -c .bandit
 
       - name: Pip Audit
         run: |

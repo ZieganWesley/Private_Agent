@@ -1,0 +1,5 @@
+[bandit]
+skips = B101,B404,B603,B607,B406
+# B101 assert_used: tests and internal invariants
+# B404/B603/B607 subprocess: sandbox product, commands are permission-gated
+# B406 xml: trusted local parsing only

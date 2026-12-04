@@ -85,7 +85,16 @@ class StatusBar:
             try:
                 return self._state_provider()
             except Exception:  # noqa: BLE001 - best effort
-                pass
+                import logging
+
+                from utils.run_logging import RUN_LOGGER, log_event
+
+                log_event(
+                    RUN_LOGGER,
+                    "status_bar_state_failed",
+                    level=logging.DEBUG,
+                    exc_info=True,
+                )
         return self._state
 
     def _render(self) -> Any:
