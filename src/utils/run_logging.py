@@ -11,7 +11,7 @@ from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from types import MappingProxyType
-from typing import Any
+from typing import Any, cast
 
 from rich.console import Console
 
@@ -112,8 +112,9 @@ class JsonLineFormatter(logging.Formatter):
         if event_fields:
             payload["fields"] = _safe_field_value(event_fields)
         if record.exc_info:
+            exc_type = record.exc_info[0]
             payload["exception"] = {
-                "type": record.exc_info[0].__name__,
+                "type": exc_type.__name__ if exc_type is not None else "Exception",
                 "message": _redact_text(str(record.exc_info[1]), redaction_values),
                 "traceback": _redact_text(
                     "".join(traceback.format_exception(*record.exc_info)),
@@ -317,9 +318,9 @@ def install_logging_console_adapter(adapter: LoggingConsoleAdapter):
         network,
         shell,
     )
-    originals = [(module, module.console) for module in modules]
+    originals = [(module, cast(Any, module).console) for module in modules]
     for module in modules:
-        module.console = adapter
+        cast(Any, module).console = adapter
     return originals
 
 
