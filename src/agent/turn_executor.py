@@ -281,10 +281,11 @@ async def _run_agent_cli_session(
         thinking_effort,
         permission_mode,
     ) = prepared
+    from .session.session_provider_selection import select_provider as _select_provider_phase
+
     provider_preference = _rt.ProviderPreference()
     while True:
-        choose_provider = _resolve_choose_provider()
-        selection = await choose_provider(
+        selected = await _select_provider_phase(
             verbose_startup=verbose_startup,
             preference=provider_preference,
             memory=memory,
@@ -297,63 +298,46 @@ async def _run_agent_cli_session(
             mode_label=mode_label,
             is_rag_active=is_rag_active,
             vectorstore=vectorstore,
+            rag_signature=rag_signature,
+            rag_last_check=rag_last_check,
+            rag_task=rag_task,
             session_id=session_id,
             skills_folder_input=skills_folder_input,
             docs_input=docs_input,
             non_interactive=non_interactive,
             interactive=interactive,
             input_provider=input_provider,
-            configuration=setup.configuration,
+            setup=setup,
         )
-        if selection is None:
+        if selected is None:
             if provider_preference.exit_requested:
                 return
             if non_interactive:
                 _rt.get_event_bus().subscribe(_rt.Event, _rt.json_output.emit_event)
                 return
             continue
-        (
-            vectorstore,
-            is_rag_active,
-            rag_signature,
-            rag_last_check,
-            rag_task,
-        ) = await _rt._finalize_selected_rag(
-            selection=selection,
-            rag_task=rag_task,
-            docs_input=docs_input,
-            vectorstore=vectorstore,
-            is_rag_active=is_rag_active,
-            rag_signature=rag_signature,
-            rag_last_check=rag_last_check,
-        )
-        confirmed = await _rt._confirm_provider_selection(
-            configuration=setup.configuration,
-            selection=selection,
-            permission_mode=permission_mode,
-            rag_path=docs_input,
-            rag_active=is_rag_active,
-            session_id=session_id,
-            input_provider=input_provider,
-        )
-        if confirmed is None:
+        if isinstance(selected, str):
             return "reconfigure"
-        (
-            provider_label,
-            provider_type,
-            selected_model,
-            capabilities,
-            llm,
-            llm_with_tools,
-            tools_list,
-        ) = confirmed
-        selected_local_runtime = selection.selected_local_runtime
-        include_private_context = selection.include_private_context
-        startup_memory_context = selection.startup_memory_context
-        chat_history = selection.chat_history
-        context_summary = selection.context_summary
-        session_summary_saved = selection.session_summary_saved
-        available_models = selection.available_models
+        selection = selected.selection
+        provider_label = selected.provider_label
+        provider_type = selected.provider_type
+        selected_model = selected.selected_model
+        capabilities = selected.capabilities
+        llm = selected.llm
+        llm_with_tools = selected.llm_with_tools
+        tools_list = selected.tools_list
+        selected_local_runtime = selected.selected_local_runtime
+        include_private_context = selected.include_private_context
+        startup_memory_context = selected.startup_memory_context
+        chat_history = selected.chat_history
+        context_summary = selected.context_summary
+        session_summary_saved = selected.session_summary_saved
+        available_models = selected.available_models
+        vectorstore = selected.vectorstore
+        is_rag_active = selected.is_rag_active
+        rag_signature = selected.rag_signature
+        rag_last_check = selected.rag_last_check
+        rag_task = selected.rag_task
         online_selection = provider_preference.online_selection
         model_selection_failed = False
         active_code_workspace: _rt.CodeTaskWorkspace | None = None
