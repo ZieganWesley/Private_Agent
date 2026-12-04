@@ -1039,7 +1039,7 @@ async def _initialize_rag_for_docs(
             return
         try:
             exc = completed.exception()
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001 — completed.exception() may raise on cancelled task
             exc = None
         if exc is not None:
             try:
@@ -1051,7 +1051,7 @@ async def _initialize_rag_for_docs(
                     level=40,  # logging.ERROR
                     exc_info=exc,
                 )
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001 — best-effort failure logging
                 pass
 
     rag_task.add_done_callback(_observe_rag_task)
