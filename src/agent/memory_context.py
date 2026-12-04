@@ -1033,6 +1033,28 @@ async def _initialize_rag_for_docs(
             return None
 
     rag_task = asyncio.create_task(_background_rag_init())
+
+    def _observe_rag_task(completed: Any) -> None:
+        if completed.cancelled():
+            return
+        try:
+            exc = completed.exception()
+        except Exception:  # noqa: BLE001
+            exc = None
+        if exc is not None:
+            try:
+                from utils.run_logging import RUN_LOGGER, log_event
+
+                log_event(
+                    RUN_LOGGER,
+                    "background_rag_init_failed",
+                    level=40,  # logging.ERROR
+                    exc_info=exc,
+                )
+            except Exception:  # noqa: BLE001
+                pass
+
+    rag_task.add_done_callback(_observe_rag_task)
     log_event(
         run_logger,
         "rag.initialization_scheduled",

@@ -152,6 +152,16 @@ async def finalize_selected_rag(
         rag_signature,
         rag_last_check,
     )
+    previous_task = getattr(runtime_module, "_ACTIVE_RAG_TASK", None)
+    if (
+        previous_task is not None
+        and previous_task is not rag_task
+        and not getattr(previous_task, "done", lambda: True)()
+    ):
+        previous_task.cancel()
+        import asyncio
+
+        await asyncio.gather(previous_task, return_exceptions=True)
     runtime_module._ACTIVE_RAG_TASK = None
     return result
 

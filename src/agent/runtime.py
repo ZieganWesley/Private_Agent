@@ -290,6 +290,36 @@ def knowledge_base_signature(*args: Any, **kwargs: Any) -> Any:
 
 _LAST_HEADLESS_RESPONSE: str = ""
 _TASK_LEASE_HEARTBEAT: asyncio.Task | None = None
+_BACKGROUND_TASKS: set[Any] = set()
+
+
+def _track_background_task(task: Any, label: str) -> Any:
+    """Keep a strong reference and observe failures of a background task."""
+    _BACKGROUND_TASKS.add(task)
+
+    def _done(completed: Any) -> None:
+        _BACKGROUND_TASKS.discard(completed)
+        global _TASK_LEASE_HEARTBEAT, _ACTIVE_RAG_TASK
+        if _TASK_LEASE_HEARTBEAT is completed:
+            _TASK_LEASE_HEARTBEAT = None
+        if _ACTIVE_RAG_TASK is completed:
+            _ACTIVE_RAG_TASK = None
+        if completed.cancelled():
+            return
+        try:
+            exc = completed.exception()
+        except Exception:  # noqa: BLE001 - never let the callback raise
+            exc = None
+        if exc is not None:
+            log_event(
+                RUN_LOGGER,
+                f"{label}_failed",
+                level=logging.ERROR,
+                exc_info=exc,
+            )
+
+    task.add_done_callback(_done)
+    return task
 
 
 def _local_location_refusal(name: str, args: Any, local_session: bool) -> str | None:
@@ -1445,7 +1475,7 @@ async def _build_session_setup(
         knowledge_base_signature_fn=knowledge_base_signature,
     )
     if rag_task is not None:
-        _ACTIVE_RAG_TASK = rag_task
+        _ACTIVE_RAG_TASK = _track_background_task(rag_task, "background_rag_init")
     configuration.complete_step(ConfigStep.RAG_RUNTIME)
     skills_folder_input = (
         skills_folder_default
@@ -1559,8 +1589,9 @@ async def _build_session_setup(
             "releases or expires.[/warning]"
         )
     network_consent_state: dict[str, bool] = {}
-    _TASK_LEASE_HEARTBEAT = asyncio.create_task(
-        _maintain_task_lease(memory, session_id)
+    _TASK_LEASE_HEARTBEAT = _track_background_task(
+        asyncio.create_task(_maintain_task_lease(memory, session_id)),
+        "_maintain_task_lease",
     )
     thinking_enabled = THINKING_TOGGLE_DEFAULT
     thinking_effort = THINKING_EFFORT_DEFAULT
