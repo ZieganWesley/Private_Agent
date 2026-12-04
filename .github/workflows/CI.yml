@@ -175,15 +175,23 @@ jobs:
       - name: Install Security Tools
         run: |
           python -m pip install --upgrade pip
-          python -m pip install bandit pip-audit
+          python -m pip install bandit pip-audit uv
+          python -m pip install -e ".[all]"
 
       - name: Bandit
         run: |
           bandit -r src -c .bandit
 
+      - name: Resolve all extras
+        run: |
+          uv pip compile pyproject.toml --extra all -o /tmp/req_all.txt
+
       - name: Pip Audit
         run: |
-          pip-audit
+          # chromadb (transitive via langchain-chroma) has 5 advisories with no
+          # published fix; tracked as an explicit exception. Add their IDs to
+          # --ignore-vuln once captured (pip-audit prints them).
+          pip-audit -r /tmp/req_all.txt
 
   performance:
     name: Performance Profile
