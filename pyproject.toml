@@ -115,4 +115,4 @@ ignore = ["E501"]
 
 [tool.mypy]
 python_version = "3.14"
-files = ["src/ui", "src/config", "src/core"]
+files = ["src/ui", "src/config", "src/core", "src/skills"]

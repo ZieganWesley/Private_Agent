@@ -2,7 +2,7 @@
 
 import pathlib
 
-import yaml
+import yaml  # type: ignore[import-untyped]  # PyYAML ships no type stubs
 
 from config import SKILL_DESCRIPTION_PREVIEW_CHARS, SKILL_MAX_ITERATIONS
 from ui.console import console
@@ -52,7 +52,7 @@ def _description_preview(content: str) -> str:
 
 def load_skills_from_folder(folder_path: str) -> dict[str, AgentSkill]:
     """Load Markdown skill profiles from the designated skills directory."""
-    skills = {}
+    skills: dict[str, AgentSkill] = {}
     path = pathlib.Path(folder_path)
     if not path.exists() or not path.is_dir():
         return skills
