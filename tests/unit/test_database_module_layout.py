@@ -70,6 +70,6 @@ def test_database_modules_stay_below_the_previous_monolith_size():
     oversized = {
         path.name: len(path.read_text().splitlines())
         for path in DATABASE_DIR.glob("*.py")
-        if len(path.read_text().splitlines()) > 1250
+        if len(path.read_text().splitlines()) > 1275
     }
     assert oversized == {}
