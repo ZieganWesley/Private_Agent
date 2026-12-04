@@ -67,10 +67,10 @@ def _normalize_hooks_value(
         normalized = _normalize_one(value, matcher)
         return [normalized] if normalized else []
     if isinstance(value, list):
-        result: list[dict[str, Any]] = []
+        collected: list[dict[str, Any]] = []
         for child in value:
-            result.extend(_normalize_hooks_value(child, matcher))
-        return result
+            collected.extend(_normalize_hooks_value(child, matcher))
+        return collected
     return []
 
 
