@@ -39,6 +39,7 @@ jobs:
             if [ "$count" -eq 0 ]; then
               break
             fi
+            echo "Collected run IDs to delete: $to_delete"
             deleted=0
             for id in $to_delete; do
               if gh run delete "$id" --yes >/dev/null 2>&1; then
