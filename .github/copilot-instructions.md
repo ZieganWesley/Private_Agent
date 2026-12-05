@@ -115,8 +115,7 @@ Run the static checks:
 ```sh
 ruff check .
 ruff format --check .
-mypy --ignore-missing-imports src
-mypy --ignore-missing-imports src/ui src/config
+mypy
 ```
 
 CI additionally runs the import budget, the performance benchmark gate, PTY smoke
