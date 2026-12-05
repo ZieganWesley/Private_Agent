@@ -5,3 +5,13 @@ repos:
       - id: ruff-check
         args: [--fix]
       - id: ruff-format
+
+  - repo: local
+    hooks:
+      - id: mypy
+        name: mypy
+        entry: mypy
+        language: system
+        # The checked packages live in [tool.mypy] files in pyproject.toml.
+        pass_filenames: false
+        types: [python]
