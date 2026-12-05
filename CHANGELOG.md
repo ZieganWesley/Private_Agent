@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.1 - 2026-12-05
+
+## Other Changes
+
+- Fix CI Security Audit: make pip-audit ignore count match advisories (#109)
+
+## Merged Pull Requests
+
+- #109
+
 ## v0.3.0 - 2026-12-05
 
 ## Features
