@@ -39,8 +39,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          # Release from the exact commit CI validated, or the pushed tag.
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          # Use only the trusted default-branch / pushed-tag commit. Do NOT
+          # check out github.event.workflow_run.head_sha here: this job runs
+          # with contents:write, and checking out an event-provided SHA would
+          # execute untrusted code in a privileged context (CWE-829 /
+          # actions/untrusted-checkout). The "Sync checkout to latest main"
+          # step below advances a workflow_run checkout to origin/main.
+          ref: ${{ github.sha }}
           fetch-depth: 0
           fetch-tags: true
 
