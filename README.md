@@ -130,6 +130,46 @@ python scripts/benchmark_rag.py --documents <folder> --queries <queries.json> --
 Measurement rules, recorded hotspots and deep profiling coverage:
 [docs/performance.md](docs/performance.md).
 
+## Built-in tools
+
+Every tool is permission-gated and (where applicable) sandboxed. Each tool
+exposes a non-empty description; `tests/unit/test_tools.py::test_every_registered_tool_exposes_non_empty_description`
+guards that in CI. Tool arguments are self-documenting via Pydantic schemas in
+`src/tools/schemas.py`.
+
+Categories:
+
+- **Filesystem / workspace**: `read_local_file`, `edit_local_file`,
+  `list_directory`, `search_workspace_files`, `search_workspace_text`,
+  `search_workspace_symbols`, `preview_workspace_patch`,
+  `preview_workspace_patch_hunks`, `apply_workspace_patch`,
+  `rename_workspace_file`, `delete_workspace_file`
+- **Git**: `inspect_workspace_git`, `create_git_branch`, `stage_git_changes`,
+  `commit_git_changes`, `create_pull_request`
+- **Shell / processes**: `run_shell_command`, `start_background_process`,
+  `get_background_process_status`, `stop_background_process`,
+  `list_background_processes`
+- **Web / network**: `web_search`, `fetch_webpage`, `download_web_file`,
+  `fetch_current_location`, `get_weather`
+- **Media**: `capture_webcam_image`, `load_workspace_image`,
+  `load_workspace_video`, `list_microphone_devices`, `record_microphone_audio`,
+  `transcribe_workspace_audio`, plus `download_media*`/`fetch_media`/`search_media`
+  aliases
+- **Memory / history**: `read_chat_history_from_sqlite`,
+  `search_chat_history_in_sqlite`, `delete_chat_history_from_sqlite`,
+  `delete_chat_history_entry_from_sqlite`
+- **Planning / tasks**: `create_task_plan`, `inspect_task_plan`, `update_todo_step`,
+  `revise_task_plan`, `read_table_schema`, `ask_user`
+- **RAG / repository intelligence**: `search_documents`, `index_repository`,
+  `find_symbol`, `find_definition`, `find_references`, `find_callers`,
+  `find_callees`, `find_dependencies`, `trace_execution_flow`,
+  `build_repository_graph`, `trace_impact`, `trace_architectural_path`,
+  `get_repository_graph`, `get_repository_map`, `record_architecture_decision`,
+  `recall_architecture`, `get_agent_metrics`
+- **Skills / capabilities**: `create_skill`, `enable_capability`
+- **Documents**: `create_docx`, `create_xlsx`, `create_pdf`
+- **Utilities**: `calculate`, `get_local_datetime`, `run_subagent`
+
 ## Documentation
 
 - [Installation](docs/installation.md) — install paths, extras, WSL, macOS, Termux.

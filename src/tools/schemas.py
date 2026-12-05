@@ -79,7 +79,7 @@ class StartBackgroundProcessInput(BaseModel):
 
 
 class BackgroundProcessIdInput(BaseModel):
-    process_id: str = Field(..., min_length=1, max_length=128)
+    process_id: str = Field(..., min_length=1, max_length=128, description="Identifier of the background process.")
 
 
 class ListBackgroundProcessesInput(BaseModel):
@@ -129,15 +129,15 @@ class SearchWorkspaceFilesInput(BaseModel):
         max_length=256,
         description="Workspace-relative glob pattern such as '**/*.py' or '*.toml'.",
     )
-    directory: str = Field(default=".", max_length=1024)
-    limit: int = Field(default=100, ge=1, le=200)
+    directory: str = Field(default=".", max_length=1024, description="Directory to start the search from.")
+    limit: int = Field(default=100, ge=1, le=200, description="Maximum number of matching paths to return.")
 
 
 class SearchWorkspaceTextInput(BaseModel):
-    query: str = Field(..., min_length=1, max_length=500)
-    directory: str = Field(default=".", max_length=1024)
-    pattern: str = Field(default="*", min_length=1, max_length=256)
-    limit: int = Field(default=50, ge=1, le=100)
+    query: str = Field(..., min_length=1, max_length=500, description="Literal text to search for in file contents.")
+    directory: str = Field(default=".", max_length=1024, description="Directory to start the search from.")
+    pattern: str = Field(default="*", min_length=1, max_length=256, description="Glob pattern to filter which files are searched.")
+    limit: int = Field(default=50, ge=1, le=100, description="Maximum number of matching lines to return.")
 
 
 class SearchWorkspaceSymbolsInput(BaseModel):
@@ -147,20 +147,20 @@ class SearchWorkspaceSymbolsInput(BaseModel):
         max_length=200,
         description="Exact case-insensitive symbol name to locate in source declarations.",
     )
-    directory: str = Field(default=".", max_length=1024)
+    directory: str = Field(default=".", max_length=1024, description="Directory to start the search from.")
     pattern: str = Field(
         default="*",
         min_length=1,
         max_length=256,
         description="Workspace-relative glob, for example '**/*.py'.",
     )
-    limit: int = Field(default=50, ge=1, le=200)
+    limit: int = Field(default=50, ge=1, le=200, description="Maximum number of matching symbols to return.")
 
 
 class PreviewWorkspacePatchInput(BaseModel):
-    file_path: str = Field(..., max_length=1024)
-    old_text: str = Field(..., min_length=1, max_length=50_000)
-    new_text: str = Field(..., max_length=50_000)
+    file_path: str = Field(..., max_length=1024, description="Path to the file to patch.")
+    old_text: str = Field(..., min_length=1, max_length=50_000, description="Exact text to find and replace.")
+    new_text: str = Field(..., max_length=50_000, description="Replacement text.")
 
 
 class ApplyWorkspacePatchInput(PreviewWorkspacePatchInput):
@@ -168,39 +168,39 @@ class ApplyWorkspacePatchInput(PreviewWorkspacePatchInput):
 
 
 class RenameWorkspaceFileInput(BaseModel):
-    source_path: str = Field(..., min_length=1, max_length=1024)
-    destination_path: str = Field(..., min_length=1, max_length=1024)
+    source_path: str = Field(..., min_length=1, max_length=1024, description="Existing file path to rename or move.")
+    destination_path: str = Field(..., min_length=1, max_length=1024, description="New file path.")
 
 
 class DeleteWorkspaceFileInput(BaseModel):
-    file_path: str = Field(..., min_length=1, max_length=1024)
+    file_path: str = Field(..., min_length=1, max_length=1024, description="Path to the file to delete.")
 
 
 class CreateGitBranchInput(BaseModel):
-    branch_name: str = Field(..., min_length=1, max_length=255)
-    directory: str = Field(default=".", max_length=1024)
+    branch_name: str = Field(..., min_length=1, max_length=255, description="Name of the new branch to create.")
+    directory: str = Field(default=".", max_length=1024, description="Repository directory.")
 
 
 class StageGitChangesInput(BaseModel):
-    paths: list[str] = Field(default_factory=lambda: ["."])
-    directory: str = Field(default=".", max_length=1024)
+    paths: list[str] = Field(default_factory=lambda: ["."], description="File paths to stage; defaults to the whole workspace.")
+    directory: str = Field(default=".", max_length=1024, description="Repository directory.")
 
 
 class CommitGitChangesInput(BaseModel):
-    message: str = Field(..., min_length=1, max_length=4096)
-    directory: str = Field(default=".", max_length=1024)
+    message: str = Field(..., min_length=1, max_length=4096, description="Commit message.")
+    directory: str = Field(default=".", max_length=1024, description="Repository directory.")
 
 
 class CreatePullRequestInput(BaseModel):
-    title: str = Field(..., min_length=1, max_length=255)
-    body: str = Field(default="", max_length=10000)
-    base: str | None = Field(default=None, max_length=255)
-    directory: str = Field(default=".", max_length=1024)
+    title: str = Field(..., min_length=1, max_length=255, description="Pull request title.")
+    body: str = Field(default="", max_length=10000, description="Pull request description body.")
+    base: str | None = Field(default=None, max_length=255, description="Base branch to merge into; defaults to the repository default.")
+    directory: str = Field(default=".", max_length=1024, description="Repository directory.")
 
 
 class InspectWorkspaceGitInput(BaseModel):
-    action: Literal["status", "diff", "log", "branches"]
-    directory: str = Field(default=".", max_length=1024)
+    action: Literal["status", "diff", "log", "branches"] = Field(..., description="Git inspection action to perform.")
+    directory: str = Field(default=".", max_length=1024, description="Repository directory.")
 
 
 class FetchWebpageInput(BaseModel):
@@ -252,14 +252,14 @@ class SearchSqliteHistoryInput(BaseModel):
         max_length=200,
         description="Optionally restrict results to one session.",
     )
-    limit: int = Field(default=10, ge=1, le=50)
+    limit: int = Field(default=10, ge=1, le=50, description="Maximum number of matching messages to return.")
 
 
 class DeleteSqliteHistoryEntryInput(BaseModel):
     entry_id: int = Field(
         ..., ge=1, description="Entry ID returned by local history search."
     )
-    session_id: str = Field(..., min_length=1, max_length=200)
+    session_id: str = Field(..., min_length=1, max_length=200, description="Session containing the entry.")
 
 
 ResearchReference = Annotated[
@@ -268,29 +268,32 @@ ResearchReference = Annotated[
 
 
 class TaskPlanStepInput(BaseModel):
-    step_id: str = Field(..., min_length=1, max_length=PLAN_MAX_STEP_ID_CHARS)
+    step_id: str = Field(..., min_length=1, max_length=PLAN_MAX_STEP_ID_CHARS, description="Unique identifier for the step.")
     description: str = Field(
-        ..., min_length=1, max_length=PLAN_MAX_STEP_DESCRIPTION_CHARS
+        ..., min_length=1, max_length=PLAN_MAX_STEP_DESCRIPTION_CHARS,
+        description="What the step accomplishes.",
     )
     dependencies: list[str] = Field(
-        default_factory=list, max_length=PLAN_MAX_STEP_DEPENDENCIES
+        default_factory=list, max_length=PLAN_MAX_STEP_DEPENDENCIES,
+        description="IDs of steps that must complete first.",
     )
-    validation: list[str] = Field(default_factory=list, max_length=PLAN_MAX_TEXT_ITEMS)
-    proof: list[str] = Field(default_factory=list, max_length=PLAN_MAX_TEXT_ITEMS)
-    risks: list[str] = Field(default_factory=list, max_length=PLAN_MAX_TEXT_ITEMS)
-    edge_cases: list[str] = Field(default_factory=list, max_length=PLAN_MAX_TEXT_ITEMS)
+    validation: list[str] = Field(default_factory=list, max_length=PLAN_MAX_TEXT_ITEMS, description="Checks that confirm the step.")
+    proof: list[str] = Field(default_factory=list, max_length=PLAN_MAX_TEXT_ITEMS, description="Evidence or artifacts produced.")
+    risks: list[str] = Field(default_factory=list, max_length=PLAN_MAX_TEXT_ITEMS, description="Known risks for the step.")
+    edge_cases: list[str] = Field(default_factory=list, max_length=PLAN_MAX_TEXT_ITEMS, description="Edge cases to handle.")
 
 
 class TaskPlanInput(BaseModel):
     """Fields shared by plan creation and revision; limits live in plan_limits."""
 
-    goal: str = Field(..., min_length=1, max_length=PLAN_MAX_GOAL_CHARS)
-    task_type: Literal["research", "coding", "other"]
-    steps: list[TaskPlanStepInput] = Field(..., min_length=1, max_length=PLAN_MAX_STEPS)
-    assumptions: list[str] = Field(default_factory=list, max_length=PLAN_MAX_TEXT_ITEMS)
-    constraints: list[str] = Field(default_factory=list, max_length=PLAN_MAX_TEXT_ITEMS)
+    goal: str = Field(..., min_length=1, max_length=PLAN_MAX_GOAL_CHARS, description="Overall objective of the task.")
+    task_type: Literal["research", "coding", "other"] = Field(..., description="Category of the task.")
+    steps: list[TaskPlanStepInput] = Field(..., min_length=1, max_length=PLAN_MAX_STEPS, description="Ordered steps to complete the task.")
+    assumptions: list[str] = Field(default_factory=list, max_length=PLAN_MAX_TEXT_ITEMS, description="Assumptions the plan relies on.")
+    constraints: list[str] = Field(default_factory=list, max_length=PLAN_MAX_TEXT_ITEMS, description="Constraints the plan must respect.")
     research_questions: list[str] = Field(
-        default_factory=list, max_length=PLAN_MAX_TEXT_ITEMS
+        default_factory=list, max_length=PLAN_MAX_TEXT_ITEMS,
+        description="Open questions to investigate.",
     )
     research_references: list[ResearchReference] = Field(
         default_factory=list,
@@ -335,13 +338,13 @@ class InspectTaskPlanInput(BaseModel):
 
 
 class UpdateTodoStepInput(BaseModel):
-    step_id: str = Field(..., min_length=1, max_length=64)
-    status: Literal["pending", "in_progress", "blocked", "reported_done"]
-    evidence: str = Field(default="", max_length=2000)
+    step_id: str = Field(..., min_length=1, max_length=64, description="ID of the step to update.")
+    status: Literal["pending", "in_progress", "blocked", "reported_done"] = Field(..., description="New status for the step.")
+    evidence: str = Field(default="", max_length=2000, description="Supporting evidence for the status change.")
 
 
 class ReviseTaskPlanInput(TaskPlanInput):
-    expected_revision: int = Field(..., ge=1)
+    expected_revision: int = Field(..., ge=1, description="Revision number the revision is based on.")
 
 
 class CreateSkillInput(BaseModel):
@@ -366,5 +369,5 @@ class CreateSkillInput(BaseModel):
 
 
 class AskUserInput(BaseModel):
-    question: str = Field(..., min_length=1, max_length=2000)
-    options: list[str] = Field(default_factory=list, max_length=10)
+    question: str = Field(..., min_length=1, max_length=2000, description="Question to ask the user.")
+    options: list[str] = Field(default_factory=list, max_length=10, description="Optional predefined answer choices.")

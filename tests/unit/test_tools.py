@@ -15,6 +15,7 @@ from agent import (
 from platform_support import detect_platform
 from sandbox import SandboxManager, evaluate_shell_command
 from tools import (
+    AVAILABLE_TOOLS,
     close_mcp_sandbox_dirs,
     close_outbound_http_clients,
     describe_tool_catalog,
@@ -1724,3 +1725,14 @@ async def test_tool_cancellation_is_not_swallowed(monkeypatch):
             {"name": tool.name, "args": {}, "id": "cancelled"},
             permission_mode="full",
         )
+
+
+def test_every_registered_tool_exposes_non_empty_description():
+    import tools
+
+    missing = [
+        name
+        for name, tool in tools.AVAILABLE_TOOLS.items()
+        if not str(getattr(tool, "description", "") or "").strip()
+    ]
+    assert not missing, f"Tools missing descriptions: {missing}"
