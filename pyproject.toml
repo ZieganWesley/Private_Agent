@@ -45,6 +45,7 @@ dev = [
     "pytest-asyncio==1.4.0",
     "ruff==0.16.10",
     "mypy==2.4.1",
+    "types-psutil==7.2.2.20261122",
 ]
 ollama = [
     "langchain-ollama==1.1.0",
@@ -128,4 +129,13 @@ files = [
     "src/providers",
     "src/agent",
     "src/database",
+    "src/sandbox",
+    "src/hardware",
+    "src/resources",
+    "src/diagnostics",
+    "src/cli.py",
+    "src/__main__.py",
+    "src/endpoint_legacy.py",
+    "src/plan_limits.py",
+    "src/platform_support.py",
 ]

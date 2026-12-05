@@ -43,8 +43,8 @@ jobs:
       - name: Ruff Format Check
         run: ruff format --check .
 
-      # Blocking for the packages listed under [tool.mypy] files in
-      # pyproject.toml; widen that list as more of src becomes typed.
+      # Blocking for every module listed under [tool.mypy] files in
+      # pyproject.toml, which covers all of src.
       - name: MyPy
         run: mypy
 

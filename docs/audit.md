@@ -120,12 +120,10 @@ Guard tests: `tests/unit/test_ui_boundaries.py`, `tests/unit/test_status.py`,
 - **Low** Ruff lint and format checks pass, and both run with mypy in
   pre-commit (`.pre-commit-config.yaml`); the full hook chain passes.
 - **Low** The full test suite passes: 1919 passed, 18 skipped, 0 failed.
-- **Low** MyPy is blocking for every package in `[tool.mypy] files` (`src/ui`,
-  `src/config`, `src/core`, `src/skills`, `src/utils`,
-  `src/repository_intelligence`, `src/code_tasks`, `src/rag`, `src/tools`,
-  `src/providers`, `src/agent`, `src/database`) and runs in CI without
-  `continue-on-error`; the remaining `src` modules become blocking once their
-  lazy-import typing issues are resolved.
+- **Low** MyPy is blocking for every module in `[tool.mypy] files`, which
+  covers all of `src`, and runs in CI without `continue-on-error`; the
+  `psutil` annotation relies on the `types-psutil` stub declared in the dev
+  extras.
 - **Low** Module size guardrails are updated for the split runtime modules.
 - **Low** The import budget gate fails on a near-doubling startup regression,
   using the median of five runs.

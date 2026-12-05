@@ -50,7 +50,7 @@ changes”.
 - [ ] Merged change follows Conventional Commits and includes `(#PR)` where possible.
 - [ ] All CI jobs green on `main` (lint, smoke, tests, audit, performance).
 - [ ] `ruff check .` and `ruff format --check .` clean.
-- [ ] `mypy` blocking scopes (`src/ui`, `src/config`) pass.
+- [ ] `mypy` (blocking over all of `src`) passes.
 - [ ] Import budget passes (`python scripts/check_import_budget.py`).
 - [ ] PTY smoke tests pass (`tests/integration/test_prod_ui_pty_smoke.py`,
       `test_prod_ui_pty_menus.py`, `test_prod_ui_pty_live_input.py`).

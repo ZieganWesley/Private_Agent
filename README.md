@@ -148,7 +148,7 @@ Measurement rules, recorded hotspots and deep profiling coverage:
 
 ## CI and releases
 
-CI runs lint, blocking MyPy over the packages in `[tool.mypy] files`, the import budget,
+CI runs lint, blocking MyPy over every module in `[tool.mypy] files` (all of `src`), the import budget,
 the smoke suite with import-time assertions, the full test suite, security scans
 (`bandit`, `pip-audit`) and the performance gate. CD derives the next version
 from Conventional Commits, writes `CHANGELOG.md` and release notes, builds and
