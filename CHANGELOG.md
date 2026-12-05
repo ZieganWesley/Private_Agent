@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.16 - 2026-12-05
+
+## Build & Maintenance
+
+- use REST API for run deletion (gh run delete has no --yes flag)
+- surface gh run delete errors instead of hiding them
+- explicitly preserve protected run 47560554223 from deletion
+
+## Merged Pull Requests
+
+- #117
+
 ## v0.3.15 - 2026-12-05
 
 ## Build & Maintenance
