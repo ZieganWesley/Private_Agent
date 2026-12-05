@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
+import numpy as np
 
 DEFAULT_RERANK_TIMEOUT_SECONDS = 5.0
 DEFAULT_RERANK_TOP_N = 20
@@ -233,20 +234,21 @@ def local_cosine_rerank(
     if not query_vec or not doc_vecs or len(doc_vecs) != len(documents):
         return list(documents)
 
-    def cosine(a: Iterable[float], b: Iterable[float]) -> float:
-        dot = sum(x * y for x, y in zip(a, b, strict=False))
-        na = sum(x * x for x in a) ** 0.5
-        nb = sum(x * x for x in b) ** 0.5
-        if na == 0 or nb == 0:
-            return 0.0
-        return dot / (na * nb)
+    query_array = np.asarray(query_vec, dtype=float)
+    query_norm = float(np.linalg.norm(query_array))
+    if query_norm == 0.0:
+        return list(documents)
 
-    scored = sorted(
-        zip(documents, doc_vecs, strict=False),
-        key=lambda item: cosine(query_vec, item[1]),
-        reverse=True,
-    )
-    return [document for document, _ in scored]
+    doc_matrix = np.asarray(doc_vecs, dtype=float)
+    if doc_matrix.ndim != 2 or doc_matrix.shape[0] != len(documents):
+        return list(documents)
+    doc_norms = np.linalg.norm(doc_matrix, axis=1)
+    safe_norms = np.where(doc_norms == 0.0, 1.0, doc_norms)
+    similarities = (doc_matrix @ query_array) / (safe_norms * query_norm)
+    similarities = np.where(doc_norms == 0.0, 0.0, similarities)
+
+    order = np.argsort(similarities)[::-1]
+    return [documents[index] for index in order.tolist()]
 
 
 def _rag_settings(config: Any) -> dict[str, Any]:
