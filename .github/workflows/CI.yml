@@ -31,7 +31,8 @@ jobs:
             to_delete=""
             count=0
             for id in $ids; do
-              if [ "$id" != "${{ github.run_id }}" ]; then
+              # Preserve the current run and the protected run 47560554223.
+              if [ "$id" != "${{ github.run_id }}" ] && [ "$id" != "47560554223" ]; then
                 to_delete="$to_delete $id"
                 count=$((count + 1))
               fi
