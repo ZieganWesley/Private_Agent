@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.3.14 - 2026-12-05
+
+## Build & Maintenance
+
+- pass -R repo to gh run list/delete (no checkout in cleanup job)
+- echo collected run IDs before deletion for verification
+- fix cleanup using invalid --page flag (gh run list has no --page)
+- collect all run IDs before deleting to avoid pagination shifts
+- simplify and harden cleanup script
+- make cleanup job non-blocking for downstream jobs
+- delete previous workflow runs before running CI
+
+## Merged Pull Requests
+
+- #114
+- #115
+- #116
+
 ## v0.3.13 - 2026-12-05
 
 ## Bug Fixes
