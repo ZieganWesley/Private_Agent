@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.3.9 - 2026-12-05
+
+## Bug Fixes
+
+- **ci:** harden CI and perf workflows — pin actions, drop caches, persist-credentials false
+
 ## v0.3.8 - 2026-12-05
 
 ## Bug Fixes
