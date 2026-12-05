@@ -12,9 +12,42 @@ permissions:
   contents: read
 
 jobs:
+  cleanup:
+    name: Remove previous workflow runs
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Delete previous runs of this workflow
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          page=1
+          while true; do
+            ids=$(gh run list --workflow "${{ github.workflow }}" --limit 100 --page "$page" --json databaseId -q '.[].databaseId' || true)
+            if [ -z "$ids" ]; then
+              break
+            fi
+            count=0
+            for id in $ids; do
+              count=$((count + 1))
+              if [ "$id" != "${{ github.run_id }}" ]; then
+                gh run delete "$id" --yes >/dev/null 2>&1 || true
+              fi
+            done
+            if [ "$count" -lt 100 ]; then
+              break
+            fi
+            page=$((page + 1))
+          done
+
   lint:
     name: Lint & Static Analysis
     runs-on: ubuntu-latest
+    needs: cleanup
+    if: ${{ needs.cleanup.result == 'success' || needs.cleanup.result == 'failure' }}
 
     steps:
       - name: Checkout
@@ -51,6 +84,8 @@ jobs:
 
   smoke:
     name: Core Smoke Test
+    needs: cleanup
+    if: ${{ needs.cleanup.result == 'success' || needs.cleanup.result == 'failure' }}
     strategy:
       fail-fast: false
       matrix:
@@ -94,6 +129,8 @@ jobs:
 
   test:
     name: Pytest
+    needs: cleanup
+    if: ${{ needs.cleanup.result == 'success' || needs.cleanup.result == 'failure' }}
     strategy:
       fail-fast: false
       matrix:
@@ -160,6 +197,8 @@ jobs:
 
   audit:
     name: Security Audit
+    needs: cleanup
+    if: ${{ needs.cleanup.result == 'success' || needs.cleanup.result == 'failure' }}
     runs-on: ubuntu-latest
 
     steps:
@@ -200,6 +239,8 @@ jobs:
 
   performance:
     name: Performance Profile
+    needs: cleanup
+    if: ${{ needs.cleanup.result == 'success' || needs.cleanup.result == 'failure' }}
     runs-on: ubuntu-latest
 
     steps:
