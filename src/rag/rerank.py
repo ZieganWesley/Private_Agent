@@ -18,7 +18,6 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
-import numpy as np
 
 DEFAULT_RERANK_TIMEOUT_SECONDS = 5.0
 DEFAULT_RERANK_TOP_N = 20
@@ -225,6 +224,8 @@ def local_cosine_rerank(
     if not documents:
         return []
     try:
+        import numpy as np
+
         query_vec = embeddings.embed_query(query)
         doc_vecs = embeddings.embed_documents(
             [_document_text(document) for document in documents]
