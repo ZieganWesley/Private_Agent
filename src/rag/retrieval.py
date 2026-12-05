@@ -5,6 +5,7 @@ import importlib
 import re
 import sqlite3
 import threading
+from functools import lru_cache
 from typing import Any
 
 from langchain_core.documents import Document
@@ -21,6 +22,7 @@ _FTS5_MIN_DOCUMENTS = 5_000
 _TOKEN_PATTERN = re.compile(r"\w+(?:[.'’\-]\w+)*", re.UNICODE)
 
 
+@lru_cache(maxsize=512)
 def _tokenize(text: str) -> list[str]:
     """Lowercase text and split it into word-like tokens without punctuation."""
     if not isinstance(text, str):
