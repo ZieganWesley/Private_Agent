@@ -1,5 +1,37 @@
 # Changelog
 
+## v0.3.13 - 2026-12-05
+
+## Bug Fixes
+
+- **mypy:** resolve attr-defined errors for runtime facade names
+- **rerank:** remove unused Iterable import
+- remove unused AVAILABLE_TOOLS import (ruff F401)
+
+## Performance
+
+- **rag:** make numpy import lazy in rerank and drop token cache to fix refresh regression
+- **rag:** cache tokenization results
+- **startup:** drop unused ui imports and lazy-load tool catalog/startup helpers
+- **tools:** cache parsed AST in calculator
+- **ui:** use bisect for slash-command completion prefix matching
+- **rag:** use numpy for cosine distance in semantic chunking
+- **rag:** use numpy for cosine rerank and make numpy a core dependency
+
+## Documentation
+
+- trim system prompt, document tool args, add tool description guard
+
+## Build & Maintenance
+
+- **session:** fix ruff import ordering after mypy ui imports
+- **schemas:** apply ruff formatting
+
+## Merged Pull Requests
+
+- #112
+- #113
+
 ## v0.3.12 - 2026-12-05
 
 ## Performance
