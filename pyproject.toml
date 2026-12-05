@@ -125,4 +125,5 @@ files = [
     "src/code_tasks",
     "src/rag",
     "src/tools",
+    "src/providers",
 ]
