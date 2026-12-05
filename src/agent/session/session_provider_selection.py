@@ -102,16 +102,20 @@ async def select_provider(
     if selection is None:
         return None
 
-    vectorstore, is_rag_active, rag_signature, rag_last_check, rag_task = (
-        await _rt._finalize_selected_rag(
-            selection=selection,
-            rag_task=rag_task,
-            docs_input=docs_input,
-            vectorstore=vectorstore,
-            is_rag_active=is_rag_active,
-            rag_signature=rag_signature,
-            rag_last_check=rag_last_check,
-        )
+    (
+        vectorstore,
+        is_rag_active,
+        rag_signature,
+        rag_last_check,
+        rag_task,
+    ) = await _rt._finalize_selected_rag(
+        selection=selection,
+        rag_task=rag_task,
+        docs_input=docs_input,
+        vectorstore=vectorstore,
+        is_rag_active=is_rag_active,
+        rag_signature=rag_signature,
+        rag_last_check=rag_last_check,
     )
 
     confirmed = await _rt._confirm_provider_selection(

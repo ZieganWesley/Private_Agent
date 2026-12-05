@@ -44,30 +44,153 @@ from .session.session_types import ProviderPreference, ProviderSelection
 
 
 if TYPE_CHECKING:
-    from agent.command_dispatch import dispatch_scroll_command, dispatch_session_command, handle_scroll_command, handle_session_command  # noqa: F401
-    from agent.interactive import format_help as _format_interactive_help, include_file_context, include_folder_context, load_custom_slash_commands, prompt_user_input  # noqa: F401
+    from agent.command_dispatch import (
+        dispatch_scroll_command,
+        dispatch_session_command,
+        handle_scroll_command,
+        handle_session_command,
+    )  # noqa: F401
+    from agent.interactive import (
+        format_help as _format_interactive_help,
+        include_file_context,
+        include_folder_context,
+        load_custom_slash_commands,
+        prompt_user_input,
+    )  # noqa: F401
     from agent.learning import _record_code_task_validation  # noqa: F401
-    from agent.model_selection import _discover_available_local_runtimes, _effective_context_window, _make_selected_local_chat_model, inspect_openai_compatible_model_capabilities, request_limits_for_model, request_limits_for_provider, select_online_model  # noqa: F401
-    from agent.tool_display import _append_captured_images_from_tool_results, _display_tool_error, _display_tool_request, _display_tool_result, _local_image_input_error, _redact_sensitive_values, _redact_tool_arguments, _tool_log_redactions, _tool_result_is_error  # noqa: F401
-    from code_tasks import CodeTaskWorkspace, checkpoint_code_task, finalize_code_task, run_project_unit_tests  # noqa: F401
+    from agent.model_selection import (
+        _discover_available_local_runtimes,
+        _effective_context_window,
+        _make_selected_local_chat_model,
+        inspect_openai_compatible_model_capabilities,
+        request_limits_for_model,
+        request_limits_for_provider,
+        select_online_model,
+    )  # noqa: F401
+    from agent.tool_display import (
+        _append_captured_images_from_tool_results,
+        _display_tool_error,
+        _display_tool_request,
+        _display_tool_result,
+        _local_image_input_error,
+        _redact_sensitive_values,
+        _redact_tool_arguments,
+        _tool_log_redactions,
+        _tool_result_is_error,
+    )  # noqa: F401
+    from code_tasks import (
+        CodeTaskWorkspace,
+        checkpoint_code_task,
+        finalize_code_task,
+        run_project_unit_tests,
+    )  # noqa: F401
     from skills import load_skills_from_folder, match_skill_by_relevancy  # noqa: F401
-    from tools import AVAILABLE_TOOLS, LOCAL_MEDIA_TOOL_NAMES, LOCAL_ONLY_NETWORK_TOOL_NAMES, MCP_TOOL_NAMES, MCP_TOOL_SOURCES, MCP_TOOL_TRANSPORTS, NETWORK_TOOL_NAMES, approved_tool_invocation, clear_schema_reads, close_mcp_sandbox_dirs, close_outbound_http_clients, describe_tool_catalog, get_tool_context, has_internet_connection, load_configured_mcp_tools, mark_internet_unavailable, mark_network_unavailable, mark_offline, note_network_failure, ollama_client_kwargs, record_network_failure, record_request_error, record_request_failure, reset_internet_check_cache, reset_internet_check_for_turn, set_offline, set_tool_context  # noqa: F401
+    from tools import (
+        AVAILABLE_TOOLS,
+        LOCAL_MEDIA_TOOL_NAMES,
+        LOCAL_ONLY_NETWORK_TOOL_NAMES,
+        MCP_TOOL_NAMES,
+        MCP_TOOL_SOURCES,
+        MCP_TOOL_TRANSPORTS,
+        NETWORK_TOOL_NAMES,
+        approved_tool_invocation,
+        clear_schema_reads,
+        close_mcp_sandbox_dirs,
+        close_outbound_http_clients,
+        describe_tool_catalog,
+        get_tool_context,
+        has_internet_connection,
+        load_configured_mcp_tools,
+        mark_internet_unavailable,
+        mark_network_unavailable,
+        mark_offline,
+        note_network_failure,
+        ollama_client_kwargs,
+        record_network_failure,
+        record_request_error,
+        record_request_failure,
+        reset_internet_check_cache,
+        reset_internet_check_for_turn,
+        set_offline,
+        set_tool_context,
+    )  # noqa: F401
     from tools.media import approve_local_capture, clear_captured_images  # noqa: F401
 
-from agent.command_dispatch import dispatch_scroll_command, dispatch_session_command, handle_scroll_command, handle_session_command
-from agent.interactive import format_help as _format_interactive_help, include_file_context, include_folder_context, load_custom_slash_commands, prompt_user_input
+from agent.command_dispatch import (
+    dispatch_scroll_command,
+    dispatch_session_command,
+    handle_scroll_command,
+    handle_session_command,
+)
+from agent.interactive import (
+    format_help as _format_interactive_help,
+    include_file_context,
+    include_folder_context,
+    load_custom_slash_commands,
+    prompt_user_input,
+)
 from agent.learning import _record_code_task_validation
-from agent.model_selection import _discover_available_local_runtimes, _effective_context_window, _make_selected_local_chat_model, inspect_openai_compatible_model_capabilities, request_limits_for_model, request_limits_for_provider, select_online_model
-from agent.tool_display import _display_tool_error, _display_tool_request, _display_tool_result, _redact_sensitive_values, _redact_tool_arguments, _tool_log_redactions, _tool_result_is_error
-from code_tasks import CodeTaskWorkspace, checkpoint_code_task, finalize_code_task, run_project_unit_tests
+from agent.model_selection import (
+    _discover_available_local_runtimes,
+    _effective_context_window,
+    _make_selected_local_chat_model,
+    inspect_openai_compatible_model_capabilities,
+    request_limits_for_model,
+    request_limits_for_provider,
+    select_online_model,
+)
+from agent.tool_display import (
+    _display_tool_error,
+    _display_tool_request,
+    _display_tool_result,
+    _redact_sensitive_values,
+    _redact_tool_arguments,
+    _tool_log_redactions,
+    _tool_result_is_error,
+)
+from code_tasks import (
+    CodeTaskWorkspace,
+    checkpoint_code_task,
+    finalize_code_task,
+    run_project_unit_tests,
+)
 from skills import load_skills_from_folder, match_skill_by_relevancy
-from tools import AVAILABLE_TOOLS, LOCAL_ONLY_NETWORK_TOOL_NAMES, MCP_TOOL_NAMES, MCP_TOOL_SOURCES, MCP_TOOL_TRANSPORTS, NETWORK_TOOL_NAMES, approved_tool_invocation, clear_schema_reads, close_mcp_sandbox_dirs, close_outbound_http_clients, describe_tool_catalog, get_tool_context, has_internet_connection, load_configured_mcp_tools, mark_internet_unavailable, mark_network_unavailable, mark_offline, note_network_failure, ollama_client_kwargs, record_network_failure, record_request_error, record_request_failure, reset_internet_check_cache, reset_internet_check_for_turn, set_offline, set_tool_context
+from tools import (
+    AVAILABLE_TOOLS,
+    LOCAL_ONLY_NETWORK_TOOL_NAMES,
+    MCP_TOOL_NAMES,
+    MCP_TOOL_SOURCES,
+    MCP_TOOL_TRANSPORTS,
+    NETWORK_TOOL_NAMES,
+    approved_tool_invocation,
+    clear_schema_reads,
+    close_mcp_sandbox_dirs,
+    close_outbound_http_clients,
+    describe_tool_catalog,
+    get_tool_context,
+    has_internet_connection,
+    load_configured_mcp_tools,
+    mark_internet_unavailable,
+    mark_network_unavailable,
+    mark_offline,
+    note_network_failure,
+    ollama_client_kwargs,
+    record_network_failure,
+    record_request_error,
+    record_request_failure,
+    reset_internet_check_cache,
+    reset_internet_check_for_turn,
+    set_offline,
+    set_tool_context,
+)
 
-LOCAL_MEDIA_TOOL_NAMES = _LazyProxy('tools', 'LOCAL_MEDIA_TOOL_NAMES')
-_append_captured_images_from_tool_results = _LazyProxy('agent.tool_display', '_append_captured_images_from_tool_results')
-_local_image_input_error = _LazyProxy('agent.tool_display', '_local_image_input_error')
-approve_local_capture = _LazyProxy('tools.media', 'approve_local_capture')
-clear_captured_images = _LazyProxy('tools.media', 'clear_captured_images')
+LOCAL_MEDIA_TOOL_NAMES = _LazyProxy("tools", "LOCAL_MEDIA_TOOL_NAMES")
+_append_captured_images_from_tool_results = _LazyProxy(
+    "agent.tool_display", "_append_captured_images_from_tool_results"
+)
+_local_image_input_error = _LazyProxy("agent.tool_display", "_local_image_input_error")
+approve_local_capture = _LazyProxy("tools.media", "approve_local_capture")
+clear_captured_images = _LazyProxy("tools.media", "clear_captured_images")
 
 
 OS_ISOLATED_TOOL_NAMES = frozenset(
@@ -182,6 +305,7 @@ async def _choose_provider(
     """Ask for a provider and model, initialise it and print the ready summary."""
     global _ACTIVE_RAG_TASK
     from . import runtime as _rt
+
     if configuration is not None:
         from ui.config_flow import ConfigStep
 
@@ -240,7 +364,9 @@ async def _choose_provider(
                 False,
             )
         )
-    if preference.online_preference is not None or _has_saved_online_config(_rt.APP_CONFIG):
+    if preference.online_preference is not None or _has_saved_online_config(
+        _rt.APP_CONFIG
+    ):
         default_choice = str(online_options[0][0])
     else:
         default_choice = "1" if local_runtimes else str(online_options[0][0])

@@ -281,7 +281,9 @@ async def _run_agent_cli_session(
         thinking_effort,
         permission_mode,
     ) = prepared
-    from .session.session_provider_selection import select_provider as _select_provider_phase
+    from .session.session_provider_selection import (
+        select_provider as _select_provider_phase,
+    )
     from .session.session_run_turns import run_turns as _run_turns_phase
 
     provider_preference = _rt.ProviderPreference()
@@ -389,13 +391,14 @@ async def run_agent_cli_async(
             if outcome != "reconfigure":
                 break
     finally:
-        from .session.session_shutdown_session import shutdown_session as _shutdown_session_phase
+        from .session.session_shutdown_session import (
+            shutdown_session as _shutdown_session_phase,
+        )
 
         await _shutdown_session_phase(
             original_mcp_tools=original_mcp_tools,
             original_workspace_root=original_workspace_root,
         )
-
 
 
 def run_agent_cli(

@@ -166,9 +166,7 @@ async def run_turns(
                     session_ui._footer.stop()
                     if _rt.SHOW_TURN_DIVIDER and chat_screen is None:
                         session_ui.console.rule(style="dim")
-                    if chat_screen is not None and hasattr(
-                        chat_screen, "read_line"
-                    ):
+                    if chat_screen is not None and hasattr(chat_screen, "read_line"):
                         user_input = (await chat_screen.read_line()).strip()
                         if user_input:
                             chat_screen.add_user(user_input)
@@ -200,12 +198,8 @@ async def run_turns(
             if user_input.startswith("/"):
                 _custom_command_name = user_input.split(None, 1)[0].lower()
             if _custom_command_name in custom_slash_commands:
-                _custom_command_args = user_input[
-                    len(_custom_command_name) :
-                ].strip()
-                _custom_command_content = custom_slash_commands[
-                    _custom_command_name
-                ]
+                _custom_command_args = user_input[len(_custom_command_name) :].strip()
+                _custom_command_content = custom_slash_commands[_custom_command_name]
                 if _custom_command_args:
                     _custom_command_content = (
                         _custom_command_content
@@ -317,9 +311,7 @@ async def run_turns(
                 pending_folder_context = ""
                 pending_folder_context_files = ()
                 pending_folder_context_bytes = 0
-                session_ui.print(
-                    "[success][Context][/success] Queued context cleared."
-                )
+                session_ui.print("[success][Context][/success] Queued context cleared.")
                 continue
             if user_input.lower().startswith("/context "):
                 session_ui.print(
@@ -406,9 +398,7 @@ async def run_turns(
                 else:
                     session_ui.print(expanded)
                 continue
-            if user_input.lower() == "/add" or user_input.lower().startswith(
-                "/add "
-            ):
+            if user_input.lower() == "/add" or user_input.lower().startswith("/add "):
                 folder_argument = user_input[len("/add") :].strip()
                 if not folder_argument:
                     session_ui.print(
@@ -498,8 +488,7 @@ async def run_turns(
                 if not (
                     approved_task
                     and approved_task["status"] == "active"
-                    and approved_task["approved_revision"]
-                    == approved_task["revision"]
+                    and approved_task["approved_revision"] == approved_task["revision"]
                     and approved_task["approved_digest"] == approved_task["digest"]
                 ):
                     session_ui.print(
@@ -629,9 +618,7 @@ async def run_turns(
                 continue
             if user_input.lower() == "/compact":
                 if not chat_history:
-                    session_ui.print(
-                        "[info][Context][/info] Nothing to compact yet."
-                    )
+                    session_ui.print("[info][Context][/info] Nothing to compact yet.")
                     continue
                 chat_history, context_summary = await _rt.compact_history(
                     llm,
@@ -654,7 +641,8 @@ async def run_turns(
                 if non_interactive:
                     if output == "json":
                         _rt.sys.stdout.write(
-                            _rt.json.dumps({"response": _rt._LAST_HEADLESS_RESPONSE}) + "\n"
+                            _rt.json.dumps({"response": _rt._LAST_HEADLESS_RESPONSE})
+                            + "\n"
                         )
                         _rt.sys.stdout.flush()
                     return "exit"
@@ -677,9 +665,7 @@ async def run_turns(
                 _rt._print_session_statistics()
                 return "exit"
             if _footer_action == "switch":
-                session_ui.print(
-                    "[info][Info] Returning to model selection...[/info]"
-                )
+                session_ui.print("[info][Info] Returning to model selection...[/info]")
                 model_selection_failed = True
                 break
             if not user_input:
@@ -696,8 +682,7 @@ async def run_turns(
                     and active_task["status"] == "active"
                     and active_task.get("approved_revision")
                     == active_task.get("revision")
-                    and active_task.get("approved_digest")
-                    == active_task.get("digest")
+                    and active_task.get("approved_digest") == active_task.get("digest")
                 ):
                     planning_only = False
             planning_mode_persistent = planning_only
@@ -753,9 +738,7 @@ async def run_turns(
                     )
                     tools_list = list(base_tools_list)
                     continue
-            elif (
-                active_code_workspace is None and capabilities["tools"] is not False
-            ):
+            elif active_code_workspace is None and capabilities["tools"] is not False:
                 tools_list = _rt.capability_packs.filter_tools_list(
                     base_tools_list, user_input
                 )
@@ -810,10 +793,7 @@ async def run_turns(
                         f"execution is disabled on this host: {isolation_warning}"
                     )
                     continue
-                if (
-                    provider_type == "online"
-                    and not online_selection["allow_tools"]
-                ):
+                if provider_type == "online" and not online_selection["allow_tools"]:
                     session_ui.print(
                         "[error]This online session has local tool access disabled. "
                         "Select Local or explicitly enable tools in a new Online session "
@@ -886,14 +866,14 @@ async def run_turns(
                     _tool_context = _rt.get_tool_context()
                     _tool_context.code_task = None
                     _rt.set_tool_context(_tool_context)
-                    with _rt.contextlib.suppress(ValueError, _rt.sqlite3.Error, OSError):
+                    with _rt.contextlib.suppress(
+                        ValueError, _rt.sqlite3.Error, OSError
+                    ):
                         await _rt.asyncio.to_thread(
                             memory.set_task_status,
                             _tool_context.task_id,
                             "cancelled",
-                            owner_id=getattr(
-                                _tool_context, "runtime_owner_id", None
-                            ),
+                            owner_id=getattr(_tool_context, "runtime_owner_id", None),
                         )
                 else:
                     workspace_digest = _rt.hashlib.sha256(
@@ -927,7 +907,9 @@ async def run_turns(
                 _tool_context = _rt.get_tool_context()
                 _tool_context.code_task = active_code_workspace
                 _rt.set_tool_context(_tool_context)
-                _rt.AVAILABLE_TOOLS["run_project_unit_tests"] = _rt.run_project_unit_tests
+                _rt.AVAILABLE_TOOLS["run_project_unit_tests"] = (
+                    _rt.run_project_unit_tests
+                )
                 _rt.AVAILABLE_TOOLS["checkpoint_code_task"] = _rt.checkpoint_code_task
                 _rt.AVAILABLE_TOOLS["finalize_code_task"] = _rt.finalize_code_task
                 tools_by_name = {tool.name: tool for tool in base_tools_list}
@@ -994,7 +976,6 @@ async def run_turns(
                     else None
                 )
                 if skill_embedder is not None:
-
                     active_skill = await _rt.asyncio.to_thread(
                         _rt.match_skill_by_relevancy,
                         user_input,
@@ -1002,7 +983,6 @@ async def run_turns(
                         skill_embedder,
                     )
                 else:
-
                     active_skill = _rt.match_skill_by_relevancy(
                         user_input, loaded_skills
                     )
@@ -1101,7 +1081,8 @@ async def run_turns(
                 vectorstore
                 and docs_input
                 and _rt.RAG_AUTO_REFRESH_SECONDS
-                and _rt.time.monotonic() - rag_last_check >= _rt.RAG_AUTO_REFRESH_SECONDS
+                and _rt.time.monotonic() - rag_last_check
+                >= _rt.RAG_AUTO_REFRESH_SECONDS
             ):
                 rag_last_check = _rt.time.monotonic()
                 try:
@@ -1129,9 +1110,7 @@ async def run_turns(
                         if refreshed is not None:
                             vectorstore = refreshed
                             rag_signature = current_signature
-                            session_ui.print(
-                                "[success][RAG][/success] Index updated."
-                            )
+                            session_ui.print("[success][RAG][/success] Index updated.")
                         else:
                             session_ui.print(
                                 "[warning][RAG] Update failed; keeping the "
@@ -1306,8 +1285,7 @@ async def run_turns(
                                         else ""
                                     ),
                                     (
-                                        "validation="
-                                        + _plan_field(step, "validation")
+                                        "validation=" + _plan_field(step, "validation")
                                         if step.get("validation")
                                         else ""
                                     ),
@@ -1322,8 +1300,7 @@ async def run_turns(
                                         else ""
                                     ),
                                     (
-                                        "edge_cases="
-                                        + _plan_field(step, "edge_cases")
+                                        "edge_cases=" + _plan_field(step, "edge_cases")
                                         if step.get("edge_cases")
                                         else ""
                                     ),
@@ -1347,7 +1324,9 @@ async def run_turns(
                 if tool_iteration_limit is not None and tool_call_limit is not None
                 else "Tool rounds and total tool-call count are uncapped. "
             )
-            _project_instructions = await _rt.asyncio.to_thread(_rt.project_instructions)
+            _project_instructions = await _rt.asyncio.to_thread(
+                _rt.project_instructions
+            )
             _project_instructions_block = (
                 f"\nProject instructions (from {_rt.PROJECT_INSTRUCTIONS_FILE}):\n"
                 f"{_project_instructions}\n"
@@ -1412,7 +1391,7 @@ async def run_turns(
                     _rt.console.print(
                         f"[warning][Context] Compaction failed ({type(exc).__name__}); trimming recent history.[/warning]"
                     )
-                    chat_history = chat_history[-_rt.MAX_HISTORY_MESSAGES:]
+                    chat_history = chat_history[-_rt.MAX_HISTORY_MESSAGES :]
             summary_message = _rt.summary_system_message(context_summary)
             if summary_message is not None:
                 system_prompts.append(summary_message)
@@ -1468,7 +1447,7 @@ async def run_turns(
             )
             messages, _context_meta = _rt.prepare_context_request(
                 system_prompts=system_prompts,
-                prompt_history=prompt_history[-_rt.MAX_HISTORY_MESSAGES:],
+                prompt_history=prompt_history[-_rt.MAX_HISTORY_MESSAGES :],
                 user_message=_rt.HumanMessage(content=enriched_input),
                 policy=_rt._CONTEXT_CACHE_STATE["policy"],
                 provider=provider_type,
@@ -1615,9 +1594,7 @@ async def run_turns(
                     tool_tasks = state.tool_tasks
                     blocked_tool_messages = state.blocked_tool_messages
                     declined_media_calls = state.declined_media_calls
-                    authorized_planning_searches = (
-                        state.authorized_planning_searches
-                    )
+                    authorized_planning_searches = state.authorized_planning_searches
                     tool_call_count = state.tool_call_count
                     response, stop = await _rt._execute_tool_batch(
                         response=response,
@@ -1784,9 +1761,7 @@ async def run_turns(
                     _steering_channel.stop()
                 _pending_user_input = _turn_control.finish_turn()
                 _rt.f_integration.finish_turn(_f_state)
-                session_ui.set_generation(
-                    getattr(response, "generation_stats", None)
-                )
+                session_ui.set_generation(getattr(response, "generation_stats", None))
                 session_ui.set_processing(False)
             if _rt.SHOW_TURN_STATS:
                 session_ui.turn_finished()
@@ -1810,7 +1785,7 @@ async def run_turns(
                 _LAST_HEADLESS_RESPONSE = full_output_content
             session_summary_saved = False
             _rt._SESSION_STATS.turns += 1
-            chat_history = chat_history[-_rt.MAX_HISTORY_MESSAGES:]
+            chat_history = chat_history[-_rt.MAX_HISTORY_MESSAGES :]
     except KeyboardInterrupt, _rt.asyncio.CancelledError:
         cleanup_code_task(finalize=False)
         _rt._acknowledge_interrupt()
