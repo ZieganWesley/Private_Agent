@@ -27,7 +27,7 @@ jobs:
           # gh run list has no --page flag; --limit makes gh paginate internally.
           # Loop passes so repos with more than --limit runs are fully cleared.
           while true; do
-            ids=$(gh run list --workflow "${{ github.workflow }}" --limit 1000 --json databaseId -q '.[].databaseId' || true)
+            ids=$(gh run list --workflow "${{ github.workflow }}" --limit 1000 -R "${{ github.repository }}" --json databaseId -q '.[].databaseId' || true)
             to_delete=""
             count=0
             for id in $ids; do
@@ -42,7 +42,7 @@ jobs:
             echo "Collected run IDs to delete: $to_delete"
             deleted=0
             for id in $to_delete; do
-              if gh run delete "$id" --yes >/dev/null 2>&1; then
+              if gh run delete "$id" --yes -R "${{ github.repository }}" >/dev/null 2>&1; then
                 deleted=1
               fi
             done
