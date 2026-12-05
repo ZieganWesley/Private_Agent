@@ -185,9 +185,12 @@ jobs:
       - name: Pip Audit
         run: |
           # chromadb (transitive via langchain-chroma) has 5 advisories with no
-          # published fix; tracked as an explicit exception. Add their IDs to
-          # --ignore-vuln once captured (pip-audit prints them).
-          pip-audit -r /tmp/req_all.txt
+          # published fix; tracked as an explicit exception.
+          pip-audit -r /tmp/req_all.txt \
+            --ignore-vuln PYSEC-2026-311 \
+            --ignore-vuln PYSEC-2026-3813 \
+            --ignore-vuln PYSEC-2026-3814 \
+            --ignore-vuln PYSEC-2026-3815
 
   performance:
     name: Performance Profile
