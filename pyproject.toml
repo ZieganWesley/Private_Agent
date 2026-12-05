@@ -123,4 +123,5 @@ files = [
     "src/utils",
     "src/repository_intelligence",
     "src/code_tasks",
+    "src/rag",
 ]

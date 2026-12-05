@@ -1,4 +1,5 @@
 import hashlib
+import importlib
 import json
 import os
 import pathlib
@@ -314,18 +315,16 @@ def _preserve_corrupt_index(index_path: pathlib.Path) -> pathlib.Path:
     return backup_path
 
 
-def _ensure_rag_dependencies():
+Chroma: Any = None
+
+
+def _ensure_rag_dependencies() -> None:
     global Chroma
     if Chroma is None:
         try:
-            from langchain_chroma import Chroma as _Chroma
-
-            Chroma = _Chroma
+            Chroma = importlib.import_module("langchain_chroma").Chroma
         except ImportError:  # noqa: BLE001 - optional dependency
             Chroma = None
-
-
-Chroma = None
 
 
 _CHUNK_CACHE: dict[str, tuple[dict, list]] = {}
@@ -487,7 +486,7 @@ def initialize_knowledge_base(
     )
 
     changed_docs = []
-    all_parsed_docs = []
+    all_parsed_docs: list[Document] = []
     updated_state = {}
     failed_sources = set()
     total_source_bytes = 0
@@ -545,9 +544,10 @@ def initialize_knowledge_base(
                     changed_docs.extend(cached_docs)
                 continue
 
+            pages: list[tuple[str, int | None]]
             if ext == ".pdf":
                 try:
-                    from pypdf import PdfReader
+                    PdfReader = importlib.import_module("pypdf").PdfReader
 
                     reader = PdfReader(str(file_path))
                     if len(reader.pages) > RAG_MAX_PDF_PAGES:
