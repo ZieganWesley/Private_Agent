@@ -43,8 +43,11 @@ jobs:
             echo "Collected run IDs to delete: $to_delete"
             deleted=0
             for id in $to_delete; do
-              if gh run delete "$id" --yes -R "${{ github.repository }}" >/dev/null 2>&1; then
+              if gh run delete "$id" --yes -R "${{ github.repository }}"; then
+                echo "Deleted run $id"
                 deleted=1
+              else
+                echo "FAILED to delete run $id (exit $?)" >&2
               fi
             done
             if [ "$deleted" -eq 0 ]; then
