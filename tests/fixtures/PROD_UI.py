@@ -228,9 +228,7 @@ class FolderPermissionReport:
 
 @dataclass
 class AgentConfig:
-    workspace: Path = Path(
-        "/home/example/Documents/Private_Agent/workspace"
-    )
+    workspace: Path = Path("/home/example/Documents/Private_Agent/workspace")
     rag_dir: Path = Path("/home/example/.config/private_agent/rag")
     runtime: str = "llama.cpp"
     endpoint: str = "http://127.0.0.1:9931"
