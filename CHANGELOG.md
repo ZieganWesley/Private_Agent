@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.10 - 2026-12-05
+
+## Build & Maintenance
+
+- **perf:** recalibrate perf baseline on current runner
+
+## Other Changes
+
+- Revert "chore(perf): recalibrate perf baseline on current runner"
+
 ## v0.3.9 - 2026-12-05
 
 ## Bug Fixes
