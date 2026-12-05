@@ -43,6 +43,22 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           fetch-depth: 0
 
+      - name: Sync checkout to latest main
+        if: github.event_name == 'workflow_run'
+        run: |
+          # The workflow_run event can carry a stale head SHA while main has
+          # advanced (e.g. a release commit landed in between). If the checked
+          # out commit is an ancestor of origin/main, fast-forward to the tip so
+          # the release is derived from the current branch state instead of a
+          # stale commit; otherwise keep the validated commit.
+          git fetch origin main
+          if git merge-base --is-ancestor HEAD origin/main; then
+            git reset --hard origin/main
+            echo "Synced checkout to origin/main: $(git rev-parse --short HEAD)"
+          else
+            echo "Checked-out commit is not an ancestor of origin/main; keeping it."
+          fi
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -143,18 +159,29 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          RELEASE_VERSION="${{ steps.plan.outputs.version }}"
+          # Idempotency: if this version is already released on origin, there is
+          # nothing to do (another run won the race).
+          if git ls-remote --tags origin "refs/tags/v${RELEASE_VERSION}" | grep -q .; then
+            echo "Version v${RELEASE_VERSION} is already released on origin; skipping commit."
+            exit 0
+          fi
           git add pyproject.toml CHANGELOG.md
           if git diff --cached --quiet; then
             echo "No metadata changes to commit."
             exit 0
           fi
-          git commit -m "chore(release): v${{ steps.plan.outputs.version }} [skip ci]"
-          # The runner checks out a specific (possibly stale) commit, while main
-          # may have advanced since. Fetch the latest main, rebase the release
-          # commit on top of it, and push with bounded retries so a concurrent
-          # update no longer rejects the push as non-fast-forward.
+          git commit -m "chore(release): v${RELEASE_VERSION} [skip ci]"
+          # The runner may be behind main. Fetch the latest main, rebase the
+          # release commit on top of it, and push with bounded retries. A rebase
+          # conflict means another run already advanced main; treat that as
+          # "already released" and exit successfully instead of failing.
           for attempt in 1 2 3 4 5; do
             git fetch origin main
+            if git ls-remote --tags origin "refs/tags/v${RELEASE_VERSION}" | grep -q .; then
+              echo "Version v${RELEASE_VERSION} released during retry; skipping push."
+              exit 0
+            fi
             if git rebase origin/main; then
               if git push origin HEAD:main; then
                 echo "Pushed release metadata on attempt ${attempt}."
@@ -162,6 +189,13 @@ jobs:
               fi
             else
               git rebase --abort || true
+              # If origin/main already contains a release at or beyond our
+              # version, another run won; skip instead of failing.
+              ORIGIN_VERSION=$(git show origin/main:pyproject.toml 2>/dev/null | grep -oP 'version\s*=\s*"\K[^"]+' || true)
+              if [ -n "$ORIGIN_VERSION" ] && [ "$ORIGIN_VERSION" = "$RELEASE_VERSION" ]; then
+                echo "Origin already at v${ORIGIN_VERSION}; skipping push."
+                exit 0
+              fi
               echo "Rebase failed on attempt ${attempt}; retrying..."
             fi
             sleep $((attempt * 2))
