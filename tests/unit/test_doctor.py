@@ -271,3 +271,34 @@ def test_runtime_suspends_footer_around_doctor():
     assert block.index("session_ui._footer.start()") > block.index(
         "doctor_interactive()"
     )
+
+
+def test_doctor_dry_run_prints_diff_without_writing(tmp_path, monkeypatch):
+    from diagnostics import doctor
+
+    path = tmp_path / "private_config.json"
+    path.write_text(
+        json.dumps({"agent": {"max_context_tokens": 9999}, "memory": {}}),
+        encoding="utf-8",
+    )
+
+    fake = _FakeConsole("n")
+    monkeypatch.setattr(doctor, "console", fake)
+    monkeypatch.setattr(
+        doctor,
+        "analyze_machine",
+        lambda: {
+            "cpu_count": 8,
+            "memory_gb": 16.0,
+            "platform": "x",
+            "python": "3",
+            "disk_free_gb": 10.0,
+            "home": "/tmp",
+        },
+    )
+
+    before = path.read_text()
+    assert doctor.doctor_dry_run(path) == 0
+    assert path.read_text() == before
+    joined = "\n".join(fake.output)
+    assert "max_context_tokens" in joined
