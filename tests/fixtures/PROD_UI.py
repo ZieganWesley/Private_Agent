@@ -229,9 +229,9 @@ class FolderPermissionReport:
 @dataclass
 class AgentConfig:
     workspace: Path = Path(
-        "/home/zieganwesley/Documents/PROGRAM_FILES/PYTHON/Private_Agent/workspace"
+        "/home/example/Documents/Private_Agent/workspace"
     )
-    rag_dir: Path = Path("/home/zieganwesley/.config/private_agent/rag")
+    rag_dir: Path = Path("/home/example/.config/private_agent/rag")
     runtime: str = "llama.cpp"
     endpoint: str = "http://127.0.0.1:9931"
     embedding_model: str = "embeddinggemma-300M-Q8_0"
