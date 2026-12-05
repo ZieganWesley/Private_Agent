@@ -826,8 +826,29 @@ async def _run_tool_call(name: Any, args: Any, tool_func: Any) -> Any:
     try:
         with approved_tool_invocation():
             if hasattr(tool_func, "ainvoke"):
-                return await tool_func.ainvoke(args)
-            return await asyncio.to_thread(tool_func.invoke, args)
+                coro = tool_func.ainvoke(args)
+            else:
+                coro = asyncio.to_thread(tool_func.invoke, args)
+            from tools.tool_timeouts import get_tool_timeout
+
+            timeout = get_tool_timeout(str(name or ""))
+            try:
+                return await asyncio.wait_for(coro, timeout=timeout)
+            except TimeoutError:
+                reference_id = uuid.uuid4().hex[:8]
+                log_event(
+                    RUN_LOGGER,
+                    "tool.timeout",
+                    level=logging.ERROR,
+                    reference_id=reference_id,
+                    tool=str(name or "unknown"),
+                    timeout_seconds=timeout,
+                )
+                return (
+                    f"Error executing tool {name}: timed out after "
+                    f"{timeout} seconds (reference {reference_id}; "
+                    "verify possible side effects before retrying)."
+                )
     except Exception as exc:  # noqa: BLE001 - a tool failure must not end the turn
         reference_id = uuid.uuid4().hex[:8]
         log_event(
