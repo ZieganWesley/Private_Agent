@@ -1,5 +1,95 @@
 # Changelog
 
+## v0.3.1 - 2026-12-05
+
+## Other Changes
+
+- Fix CI Security Audit: make pip-audit ignore count match advisories (#109)
+
+## Merged Pull Requests
+
+- #109
+
+## v0.3.0 - 2026-12-05
+
+## Features
+
+- **doctor:** --doctor --dry-run prints config diff without writing (C6)
+- **tools:** per-tool timeout table with safe default (C4)
+- **core:** C3 — plugin host with loader, lifecycle and budgets
+- **perf:** add keystroke-latency and populated-repaint workloads (step 8)
+
+## Bug Fixes
+
+- **audit:** raise Pillow bound and make audit job install the project (step 12)
+- **logging:** record swallowed exceptions at debug instead of bare pass (step 3)
+- **ui:** fill the highlighted completion before Enter submits
+
+## Refactors
+
+- **json:** C2 — version every headless JSON line (schema_version=1)
+- **async:** C1 — read approval prompts off the event loop
+- **types:** step 15 complete — widen mypy to all of src (0 errors)
+- **types:** step 15 sub-task — widen mypy to src/database (21 -> 0 errors)
+- **types:** step 15 sub-task — widen mypy to src/agent (68 -> 0 errors)
+- **types:** step 15 sub-task — widen mypy to src/providers (11 -> 0 errors)
+- **types:** step 15 sub-task — widen mypy to src/tools (15 -> 0 errors)
+- **types:** step 15 sub-task — widen mypy to src/rag (12 -> 0 errors)
+- **types:** step 15 sub-task — widen mypy to src/code_tasks (7 -> 0 errors)
+- **types:** step 15 sub-task — widen mypy to src/repository_intelligence (5 -> 0 errors)
+- **types:** step 15 sub-task — widen mypy to src/utils (2 -> 0 errors)
+- **types:** step 15 sub-task — widen mypy to src/skills (1 -> 0 errors)
+- **types:** step 15 sub-task — widen mypy to src/core (1 -> 0 errors)
+- **agent:** step 14 fourth extraction — shutdown_session phase
+- **agent:** step 14 third extraction — run_turns phase
+- **agent:** step 14 second extraction — select_provider phase
+- **agent:** step 14 first extraction — prepare_session phase
+- **agent:** complete step 13 — SessionRuntime dataclass, explicit imports, lazy proxies only for RAG/media
+- **agent:** remove runtime.__dict__ injection in turn_executor (step 13)
+- **config:** extract resolve_config_values body into resolver module (step 11)
+- **tui:** one stdin owner and typed steering seam (step 9)
+- **async:** give background tasks an owner (step 7)
+- **commands:** single command registry (step 6)
+- **database:** declare typed shared state on mixins (step 10, phase 1)
+- **agent:** single conversation-export formatter (step 2)
+- **config:** remove stale ruff extend-exclude for absent improvements dir
+
+## Documentation
+
+- record the true test baseline and the blocking mypy scope
+- rewrite docs for the current flow and lowercase all but GitHub files
+
+## Tests
+
+- **pty:** drive a bash command surface through the production UI (C5)
+- **ui:** ratcheting guard for new console.print in agent modules (step 4)
+
+## Build & Maintenance
+
+- **lint:** run mypy in pre-commit
+- **agent:** apply ruff format to five files left unformatted
+- **types:** make the mypy gate blocking for configured packages
+- **database:** ruff cleanup after mixin annotations
+- **ci:** make mypy a real gate via dev dependency (step 5)
+- **mission:** widen perf gate and profiling coverage
+
+## Other Changes
+
+- Fix CI Security Audit: ignore known chromadb advisories in pip-audit (#108)
+- Fix CI Security Audit: make .bandit parseable and clear B110
+- C11: mark runtime monolith remediation complete
+- C10: measure transcript Markdown/Group heights instead of heuristics
+- C9: per-repository indexing budgets
+- C8: per-hunk patch review for workspace patches
+- C7: emit structured session_start/session_resume JSON events
+
+## Merged Pull Requests
+
+- #105
+- #106
+- #107
+- #108
+
 ## v0.2.2 - 2026-12-03
 
 ## Other Changes
