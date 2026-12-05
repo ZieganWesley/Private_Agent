@@ -45,7 +45,7 @@ BASELINE_PATH = pathlib.Path(__file__).with_name("perf_baseline.json")
 GROWTH_LIMIT = 0.20
 # Bumped when the measurement methodology changes, so ratios recorded by an
 # older method are rejected instead of being read as a regression.
-BASELINE_FORMAT = 4
+BASELINE_FORMAT = 5
 CORPUS_FILES = 300
 CORPUS_SECTIONS = 8
 # Interleaved pairs per in-process benchmark: each pair times the calibration
@@ -114,12 +114,32 @@ print(token_count("offline token counting " * 200))
 
 
 def _calibration_workload() -> int:
-    """Fixed CPU-bound work with no I/O, imports or randomness."""
+    """Fixed CPU-bound work mixing arithmetic, string processing, tokenization,
+    and hashing so the calibration stresses the same kinds of operations as
+    the benchmark workloads (rag refresh, completion, scroll render, ...).
+
+    A pure-arithmetic calibration does not scale the same way as string/BM25
+    work across machines, which made the interleaved ratios machine-profile
+    dependent. Mixing in tokenization, counting and string building keeps the
+    calibration on the same code paths so machine speed cancels in the ratio.
+    """
+    import re
+
     total = 0
     for index in range(CALIBRATION_ITERATIONS):
         total += (index * index) % 977
+    # Tokenization + counting, representative of rag refresh / completion.
+    text = " ".join(f"token-{index % 97}" for index in range(CALIBRATION_PARTS))
+    tokens = re.findall(r"\w+", text)
+    counts: dict[str, int] = {}
+    for token in tokens:
+        counts[token] = counts.get(token, 0) + 1
     parts = [f"token-{index % 97}" for index in range(CALIBRATION_PARTS)]
-    return total + len(" ".join(parts).split())
+    joined = " ".join(parts)
+    total += len(joined.split())
+    total += sum(counts.values())
+    total += len(counts)
+    return total
 
 
 def _child_environment(home: pathlib.Path) -> dict[str, str]:
