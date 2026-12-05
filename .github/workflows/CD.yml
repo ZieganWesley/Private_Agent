@@ -37,7 +37,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           # Use only the trusted default-branch / pushed-tag commit. Do NOT
           # check out github.event.workflow_run.head_sha here: this job runs
@@ -48,6 +48,7 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 0
           fetch-tags: true
+          persist-credentials: false
 
       - name: Sync checkout to latest main
         if: github.event_name == 'workflow_run'
@@ -66,13 +67,14 @@ jobs:
           fi
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.14"
-          cache: pip
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@v6
+        uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+        with:
+          enable-cache: false
 
       - name: Determine release version
         id: version
@@ -162,10 +164,16 @@ jobs:
 
       - name: Commit release metadata
         if: steps.plan.outputs.has_changes == 'true'
+        env:
+          RELEASE_VERSION: ${{ steps.plan.outputs.version }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          RELEASE_VERSION="${{ steps.plan.outputs.version }}"
+          # Restore push credentials without persisting them in the checkout.
+          git remote set-url origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          RELEASE_VERSION="${RELEASE_VERSION}"
           # Idempotency: if this version is already released on origin, there is
           # nothing to do (another run won the race).
           if git ls-remote --tags origin "refs/tags/v${RELEASE_VERSION}" | grep -q .; then
@@ -214,14 +222,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: v${{ steps.plan.outputs.version }}
+          VERSION: ${{ steps.plan.outputs.version }}
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release edit "$TAG" \
-              --title "private-agent v${{ steps.plan.outputs.version }}" \
+              --title "private-agent v${VERSION}" \
               --notes-file dist/RELEASE_NOTES.md
             gh release upload "$TAG" dist/* --clobber
           else
             gh release create "$TAG" dist/* \
-              --title "private-agent v${{ steps.plan.outputs.version }}" \
+              --title "private-agent v${VERSION}" \
               --notes-file dist/RELEASE_NOTES.md
           fi
