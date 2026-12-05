@@ -24,23 +24,38 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          page=1
           while true; do
-            ids=$(gh run list --workflow "${{ github.workflow }}" --limit 100 --page "$page" --json databaseId -q '.[].databaseId' || true)
-            if [ -z "$ids" ]; then
+            # Collect every previous run ID across all pages first, so deleting
+            # runs cannot shift page boundaries and cause skips.
+            all_ids=""
+            page=1
+            while true; do
+              ids=$(gh run list --workflow "${{ github.workflow }}" --limit 100 --page "$page" --json databaseId -q '.[].databaseId' || true)
+              if [ -z "$ids" ]; then
+                break
+              fi
+              for id in $ids; do
+                if [ "$id" != "${{ github.run_id }}" ]; then
+                  all_ids="$all_ids $id"
+                fi
+              done
+              page=$((page + 1))
+            done
+            # Nothing left to delete.
+            if [ -z "${all_ids// /}" ]; then
               break
             fi
-            count=0
-            for id in $ids; do
-              count=$((count + 1))
-              if [ "$id" != "${{ github.run_id }}" ]; then
-                gh run delete "$id" --yes >/dev/null 2>&1 || true
+            # Delete this pass's collected runs; loop again if any were removed
+            # (a pass that removes nothing means the rest are undeletable).
+            deleted=0
+            for id in $all_ids; do
+              if gh run delete "$id" --yes >/dev/null 2>&1; then
+                deleted=1
               fi
             done
-            if [ "$count" -lt 100 ]; then
+            if [ "$deleted" -eq 0 ]; then
               break
             fi
-            page=$((page + 1))
           done
 
   lint:
