@@ -98,6 +98,9 @@ def _run_git_bounded(command: list[str], environment: dict[str, str]):
         stderr=subprocess.STDOUT,
         env=environment,
     )
+    stdout = process.stdout
+    if stdout is None:  # stdout=PIPE guarantees a pipe
+        raise RuntimeError("Git inspection failed: output pipe is unavailable.")
     output = bytearray()
     deadline = time.monotonic() + _GIT_INSPECTION_TIMEOUT_SECONDS
     truncated = False
@@ -108,7 +111,7 @@ def _run_git_bounded(command: list[str], environment: dict[str, str]):
             process.kill()
 
     with selectors.DefaultSelector() as selector:
-        selector.register(process.stdout, selectors.EVENT_READ)
+        selector.register(stdout, selectors.EVENT_READ)
         while True:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
@@ -121,7 +124,7 @@ def _run_git_bounded(command: list[str], environment: dict[str, str]):
                 if process.poll() is not None:
                     break
                 continue
-            chunk = os.read(process.stdout.fileno(), 4096)
+            chunk = os.read(stdout.fileno(), 4096)
             if not chunk:
                 break
             available = _MAX_SEARCH_OUTPUT_CHARS - len(output)

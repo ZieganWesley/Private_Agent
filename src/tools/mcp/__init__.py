@@ -5,7 +5,7 @@ import tempfile  # noqa: F401  (re-exported for test patching)
 
 from ui.console import console  # noqa: F401  (re-exported for test patching)
 
-_mcp_sandbox_dirs = []
+_mcp_sandbox_dirs: list[str] = []
 
 from ..network import (  # noqa: E402
     mcp_http_client_factory,

@@ -125,7 +125,7 @@ class ToolContext:
     skill_session_id: str | None = None
     code_task: Any = None
     runtime_owner_id: str | None = None
-    schema_read_tables: set | None = None
+    schema_read_tables: set[str] = field(default_factory=set)
     interactive: bool = True
     subagent_runner: Any = None
     enabled_packs: set = field(default_factory=set)
@@ -329,9 +329,9 @@ LOCAL_MEDIA_TOOL_NAMES = frozenset(
         "transcribe_workspace_audio",
     }
 )
-MCP_TOOL_NAMES = set()
-MCP_TOOL_SOURCES = {}
-MCP_TOOL_TRANSPORTS = {}
+MCP_TOOL_NAMES: set[str] = set()
+MCP_TOOL_SOURCES: dict[str, str] = {}
+MCP_TOOL_TRANSPORTS: dict[str, str] = {}
 
 
 def clear_schema_reads() -> None:

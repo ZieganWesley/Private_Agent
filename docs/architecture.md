@@ -87,8 +87,8 @@ module that now owns each exported name.
 CI (`.github/workflows/CI.yml`) runs lint, mypy (fully blocking for every
 package in `[tool.mypy] files`: `src/ui`, `src/config`, `src/core`,
 `src/skills`, `src/utils`, `src/repository_intelligence`,
-`src/code_tasks` and `src/rag`), smoke tests with the import budget, the
-full
+`src/code_tasks`, `src/rag` and `src/tools`), smoke tests with the import
+budget, the full
 test suite,
 security scans and the performance gate. CD (`.github/workflows/CD.yml`) derives
 the next version from Conventional Commits, writes `CHANGELOG.md` and release

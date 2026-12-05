@@ -36,7 +36,7 @@ from config import (
 from ui.console import console
 from utils.run_logging import RUN_LOGGER, log_event
 
-_outbound_http_clients = []
+_outbound_http_clients: list[httpx.Client | httpx.AsyncClient] = []
 _EXPLICIT_PRIVATE_NETWORKS = tuple(
     ipaddress.ip_network(network)
     for network in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7")
