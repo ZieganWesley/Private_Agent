@@ -12,9 +12,37 @@ permissions:
   contents: read
 
 jobs:
+  cleanup:
+    name: Remove previous workflow runs
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Delete previous runs of this workflow
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          page=1
+          while :; do
+            ids=$(gh run list --workflow "${{ github.workflow }}" --limit 100 --page "$page" --json databaseId -q '.[].databaseId' 2>/dev/null || true)
+            [ -z "$ids" ] && break
+            count=0
+            for id in $ids; do
+              count=$((count + 1))
+              if [ "$id" != "${{ github.run_id }}" ]; then
+                gh run delete "$id" --yes >/dev/null 2>&1 || true
+              fi
+            done
+            [ "$count" -lt 100 ] && break
+            page=$((page + 1))
+          done
+
   lint:
     name: Lint & Static Analysis
     runs-on: ubuntu-latest
+    needs: cleanup
 
     steps:
       - name: Checkout
@@ -51,6 +79,7 @@ jobs:
 
   smoke:
     name: Core Smoke Test
+    needs: cleanup
     strategy:
       fail-fast: false
       matrix:
@@ -94,6 +123,7 @@ jobs:
 
   test:
     name: Pytest
+    needs: cleanup
     strategy:
       fail-fast: false
       matrix:
@@ -160,6 +190,7 @@ jobs:
 
   audit:
     name: Security Audit
+    needs: cleanup
     runs-on: ubuntu-latest
 
     steps:
@@ -200,6 +231,7 @@ jobs:
 
   performance:
     name: Performance Profile
+    needs: cleanup
     runs-on: ubuntu-latest
 
     steps:
