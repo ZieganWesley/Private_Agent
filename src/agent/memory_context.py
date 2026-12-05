@@ -1053,7 +1053,10 @@ async def _initialize_rag_for_docs(
                     exc_info=exc,
                 )
             except Exception:  # noqa: BLE001 — best-effort failure logging
-                pass
+                RUN_LOGGER.debug(
+                    "background_rag_init_failure_logging_failed",
+                    exc_info=True,
+                )
 
     rag_task.add_done_callback(_observe_rag_task)
     log_event(
