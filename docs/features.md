@@ -138,6 +138,21 @@ today and links to the docs that own each detail.
 - Struck-through, dimmed disabled commands in completions and help.
 - Details: [ui.md](ui.md) and [ui-architecture.md](ui-architecture.md).
 
+## Headless JSON output
+
+- `private-agent -p "<prompt>" --output json` writes events and the final
+  `response` as JSON objects on stdout for scripts and CI; `--output text`
+  stays the default.
+- Every JSON object carries `schema_version: 1` (`ui/json_output.py`). Read
+  it first and refuse a stream you do not understand; new keys are additive
+  and keep the version, so the number changes only when an existing key
+  changes meaning or is removed.
+- Human startup and `[Turn]` ribbon lines can still be printed alongside, so
+  a reader should parse the lines that begin with `{`.
+- Events today: `turn_started`, `iteration_finished`, `turn_finished`, the
+  final `response`, and the bus events (such as tool results) written by the
+  same module.
+
 ## Operations
 
 - `private-agent --doctor` diagnostics and `--list-sessions` inventory.

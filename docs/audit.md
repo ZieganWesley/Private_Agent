@@ -82,7 +82,8 @@ output.
   suppressed and Tab skipping them; every other disabled command is omitted
   from slash suggestions, and help strikes it through with the reason.
 - Startup output and the JSON event writer share the same model/permission
-  ribbon values.
+  ribbon values, and every JSON event line carries a `schema_version` so a
+  headless reader can refuse a stream it does not understand.
 
 Fixes applied:
 

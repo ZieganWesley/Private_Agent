@@ -5093,6 +5093,11 @@ async def test_f_runtime_integration_emits_timeline_and_json(
     out = capsys.readouterr().out
     assert "turn_started" in out
     assert "turn_finished" in out
+    # Every headless JSON object is versioned, including the final response.
+    lines = [json.loads(line) for line in out.splitlines() if line.startswith("{")]
+    assert lines
+    assert all(line["schema_version"] == 1 for line in lines)
+    assert any("response" in line for line in lines)
 
     import sqlite3
 

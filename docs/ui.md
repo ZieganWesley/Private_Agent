@@ -73,6 +73,8 @@ live in [ui-architecture.md](ui-architecture.md).
 - Help groups are de-duplicated before printing.
 - Startup output and the JSON event writer share the same model/permission
   ribbon values.
+- Every JSON event line carries `schema_version` (`ui/json_output.py`); a
+  headless reader must refuse an unknown version, and new keys stay additive.
 - Guard tests: `tests/unit/test_ui_boundaries.py`,
   `tests/unit/test_status.py`, `tests/unit/test_thinking_availability.py`,
   `tests/unit/test_chat_screen_input.py`, and the PTY smoke tests

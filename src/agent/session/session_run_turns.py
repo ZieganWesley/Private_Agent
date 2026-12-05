@@ -645,8 +645,9 @@ async def run_turns(
                 if non_interactive:
                     if output == "json":
                         _rt.sys.stdout.write(
-                            _rt.json.dumps({"response": _rt._LAST_HEADLESS_RESPONSE})
-                            + "\n"
+                            _rt.json_output.event_line(
+                                {"response": _rt._LAST_HEADLESS_RESPONSE}
+                            )
                         )
                         _rt.sys.stdout.flush()
                     return "exit"
