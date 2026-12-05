@@ -24,11 +24,12 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          set -euo pipefail
           page=1
-          while :; do
-            ids=$(gh run list --workflow "${{ github.workflow }}" --limit 100 --page "$page" --json databaseId -q '.[].databaseId' 2>/dev/null || true)
-            [ -z "$ids" ] && break
+          while true; do
+            ids=$(gh run list --workflow "${{ github.workflow }}" --limit 100 --page "$page" --json databaseId -q '.[].databaseId' || true)
+            if [ -z "$ids" ]; then
+              break
+            fi
             count=0
             for id in $ids; do
               count=$((count + 1))
@@ -36,7 +37,9 @@ jobs:
                 gh run delete "$id" --yes >/dev/null 2>&1 || true
               fi
             done
-            [ "$count" -lt 100 ] && break
+            if [ "$count" -lt 100 ]; then
+              break
+            fi
             page=$((page + 1))
           done
 
