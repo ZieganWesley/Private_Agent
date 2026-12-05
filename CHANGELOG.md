@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.3.12 - 2026-12-05
+
+## Performance
+
+- re-baseline perf_baseline.json to format 6 from CI measurements
+- improve calibration (file I/O + hashing) and same-process startup timing
+
 ## v0.3.11 - 2026-12-05
 
 ## Performance
