@@ -45,7 +45,7 @@ BASELINE_PATH = pathlib.Path(__file__).with_name("perf_baseline.json")
 GROWTH_LIMIT = 0.20
 # Bumped when the measurement methodology changes, so ratios recorded by an
 # older method are rejected instead of being read as a regression.
-BASELINE_FORMAT = 5
+BASELINE_FORMAT = 6
 CORPUS_FILES = 300
 CORPUS_SECTIONS = 8
 # Interleaved pairs per in-process benchmark: each pair times the calibration
@@ -86,6 +86,27 @@ CALIBRATION_PARTS = 360_000
 
 _STARTUP_CODE = "import agent.runtime"
 
+_STARTUP_CALIBRATION_CODE = """
+import json
+import sys
+import time
+
+sys.path.insert(0, {scripts_directory!r})
+sys.path.insert(0, {src_directory!r})
+
+started = time.perf_counter()
+import agent.runtime  # noqa: E402
+import_seconds = time.perf_counter() - started
+
+from perf_check import _calibration_workload  # noqa: E402
+
+started = time.perf_counter()
+_calibration_workload()
+calibration_seconds = time.perf_counter() - started
+
+print(json.dumps({{"import": import_seconds, "calibration": calibration_seconds}}))
+"""
+
 _CALIBRATION_CODE = """
 import sys
 
@@ -113,6 +134,29 @@ print(token_count("offline token counting " * 200))
 """
 
 
+_CALIBRATION_CORPUS: list[pathlib.Path] | None = None
+
+
+def _ensure_calibration_corpus() -> list[pathlib.Path]:
+    """Create a small on-disk corpus so calibration stresses file I/O and
+    hashing like the RAG refresh benchmark does."""
+    global _CALIBRATION_CORPUS
+    if _CALIBRATION_CORPUS is not None:
+        return _CALIBRATION_CORPUS
+    directory = pathlib.Path(tempfile.mkdtemp(prefix="perf-cal-corpus-"))
+    files: list[pathlib.Path] = []
+    for index in range(64):
+        path = directory / f"cal-{index:03d}.md"
+        path.write_text(
+            f"# Document {index}\n\n"
+            + ("Paragraph about indexing and retrieval. " * 40 + "\n\n") * 6,
+            encoding="utf-8",
+        )
+        files.append(path)
+    _CALIBRATION_CORPUS = files
+    return files
+
+
 def _calibration_workload() -> int:
     """Fixed CPU-bound work mixing arithmetic, string processing, tokenization,
     and hashing so the calibration stresses the same kinds of operations as
@@ -123,6 +167,7 @@ def _calibration_workload() -> int:
     dependent. Mixing in tokenization, counting and string building keeps the
     calibration on the same code paths so machine speed cancels in the ratio.
     """
+    import hashlib
     import re
 
     total = 0
@@ -139,6 +184,11 @@ def _calibration_workload() -> int:
     total += len(joined.split())
     total += sum(counts.values())
     total += len(counts)
+    # File I/O + hashing, representative of the RAG refresh workload.
+    for path in _ensure_calibration_corpus():
+        content = path.read_text(encoding="utf-8")
+        total += len(content.split())
+        total += int(hashlib.sha256(content.encode("utf-8")).hexdigest(), 16) % 1000
     return total
 
 
@@ -433,13 +483,33 @@ def _calibration_sample() -> float:
 
 
 def measure_startup_ratio(pairs: int = STARTUP_PAIRS) -> tuple[float, float, float]:
-    """Return ``(ratio, import seconds, calibration seconds)`` per child pair."""
+    """Return ``(ratio, import seconds, calibration seconds)`` per child pair.
+
+    Both timings are taken inside a single child process, so interpreter
+    startup is excluded from the ratio instead of being measured twice in
+    separate processes.
+    """
     ratios = []
     imports = []
     calibrations = []
+    code = _STARTUP_CALIBRATION_CODE.format(
+        scripts_directory=str(pathlib.Path(__file__).parent),
+        src_directory=str(ROOT / "src"),
+    )
     for _ in range(max(1, pairs)):
-        calibration_seconds = measure_process_calibration(runs=1)
-        import_seconds = measure_startup_import(runs=1)
+        with tempfile.TemporaryDirectory() as home:
+            environment = _child_environment(pathlib.Path(home))
+            completed = subprocess.run(
+                [sys.executable, "-c", code],
+                check=True,
+                capture_output=True,
+                env=environment,
+                text=True,
+                timeout=180,
+            )
+        payload = json.loads(completed.stdout.strip().splitlines()[-1])
+        import_seconds = float(payload["import"])
+        calibration_seconds = float(payload["calibration"])
         ratios.append(ratio(import_seconds, calibration_seconds))
         imports.append(import_seconds)
         calibrations.append(calibration_seconds)
