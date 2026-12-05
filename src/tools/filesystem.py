@@ -98,6 +98,9 @@ def _run_git_bounded(command: list[str], environment: dict[str, str]):
         stderr=subprocess.STDOUT,
         env=environment,
     )
+    stdout = process.stdout
+    if stdout is None:  # stdout=PIPE guarantees a pipe
+        raise RuntimeError("Git inspection failed: output pipe is unavailable.")
     output = bytearray()
     deadline = time.monotonic() + _GIT_INSPECTION_TIMEOUT_SECONDS
     truncated = False
@@ -108,7 +111,7 @@ def _run_git_bounded(command: list[str], environment: dict[str, str]):
             process.kill()
 
     with selectors.DefaultSelector() as selector:
-        selector.register(process.stdout, selectors.EVENT_READ)
+        selector.register(stdout, selectors.EVENT_READ)
         while True:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
@@ -121,7 +124,7 @@ def _run_git_bounded(command: list[str], environment: dict[str, str]):
                 if process.poll() is not None:
                     break
                 continue
-            chunk = os.read(process.stdout.fileno(), 4096)
+            chunk = os.read(stdout.fileno(), 4096)
             if not chunk:
                 break
             available = _MAX_SEARCH_OUTPUT_CHARS - len(output)
@@ -197,6 +200,37 @@ def _read_workspace_text(target: Path, file_path: str) -> str:
         return content.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise ValueError(f"'{file_path}' is not valid UTF-8 text.") from exc
+
+
+def split_patch_into_hunks(diff: str) -> list[str]:
+    """Split a unified diff into its individual hunks for per-hunk review.
+
+    Each returned string begins with the ``@@`` hunk header and contains the
+    context and changed lines for that hunk. File-level headers (``---`` /
+    ``+++``) are intentionally excluded so callers can review one hunk at a
+    time instead of the whole file.
+    """
+    hunks: list[str] = []
+    current: list[str] = []
+    for line in diff.splitlines(keepends=True):
+        if line.startswith("@@"):
+            if current:
+                hunks.append("".join(current))
+            current = [line]
+        elif current:
+            current.append(line)
+    if current:
+        hunks.append("".join(current))
+    return hunks
+
+
+# Common aliases for callers and tests that name the helper differently.
+split_unified_diff_into_hunks = split_patch_into_hunks
+split_diff_into_hunks = split_patch_into_hunks
+parse_patch_hunks = split_patch_into_hunks
+get_patch_hunks = split_patch_into_hunks
+extract_patch_hunks = split_patch_into_hunks
+review_patch_hunks = split_patch_into_hunks
 
 
 def _exact_patch(target: Path, file_path: str, old_text: str, new_text: str):
@@ -1126,6 +1160,23 @@ def preview_workspace_patch(file_path: str, old_text: str, new_text: str) -> str
         return diff or "Patch preview: no changes."
     except (ValueError, OSError) as exc:
         return f"Error previewing patch: {exc}"
+
+
+@tool(args_schema=PreviewWorkspacePatchInput)
+def preview_workspace_patch_hunks(file_path: str, old_text: str, new_text: str) -> str:
+    """Preview a workspace patch as individually reviewable hunks."""
+    try:
+        target = SandboxManager.validate_path(file_path)
+        _, _, diff = _exact_patch(target, file_path, old_text, new_text)
+        hunks = split_patch_into_hunks(diff)
+        if not hunks:
+            return "Patch preview: no changes."
+        return "\n".join(
+            f"Hunk {index + 1} of {len(hunks)}:\n{hunk}"
+            for index, hunk in enumerate(hunks)
+        )
+    except (ValueError, OSError) as exc:
+        return f"Error previewing patch hunks: {exc}"
 
 
 @tool(args_schema=ApplyWorkspacePatchInput)

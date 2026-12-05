@@ -252,7 +252,9 @@ class MissionController:
             raise ValueError("Mission completion needs a summary and evidence.")
         steps = self._steps()
         incomplete = [
-            step.get("step_id") for step in steps if step.get("status") != "completed"
+            str(step.get("step_id"))
+            for step in steps
+            if step.get("status") != "completed"
         ]
         if incomplete:
             raise ValueError(

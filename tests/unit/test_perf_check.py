@@ -49,6 +49,8 @@ def _sample(rag_ratio, rag_seconds):
             "completion": 0.005,
             "tool_calculation": 0.02,
             "sandbox_validation": 0.03,
+            "keystroke_latency": 0.004,
+            "populated_repaint": 0.004,
         },
         "calibration_seconds": {"child_process": 0.2, "in_process": 0.1},
         "reference_seconds": {
@@ -58,6 +60,8 @@ def _sample(rag_ratio, rag_seconds):
             "completion": 0.001,
             "tool_calculation": 0.002,
             "sandbox_validation": 0.002,
+            "keystroke_latency": 0.001,
+            "populated_repaint": 0.001,
             "offline_token_count": 1.0,
         },
         "offline_token_count": 601,

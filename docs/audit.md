@@ -8,7 +8,11 @@ code quality, with the fixes applied and the remaining follow-ups.
 - **High** The agent runtime was split into `agent/provider_selection.py`,
   `agent/turn_executor.py` and `agent/command_dispatch.py`, with session
   helpers under `agent/session/`; `agent/runtime.py` remains the orchestrator
-  and stays within the module size guardrail.
+  and stays within the module size guardrail. C11 complete: the `runtime.__dict__`
+  copy and `install_lazy_globals` are gone; only five media/RAG lazy proxies remain
+  (`LOCAL_MEDIA_TOOL_NAMES`, `approve_local_capture`, `clear_captured_images`,
+  `_append_captured_images_from_tool_results`, `_local_image_input_error`), and
+  `ruff --select F821 --ignore-noqa src/agent` is clean.
 - **High** Context history is hard-capped to `MAX_HISTORY_MESSAGES` and stored
   messages are truncated to `MAX_CONTEXT_TOKENS * 4` chars.
 - **Medium** Heavy optional imports (RAG, media, skills, learning) are lazy, so
@@ -82,7 +86,8 @@ output.
   suppressed and Tab skipping them; every other disabled command is omitted
   from slash suggestions, and help strikes it through with the reason.
 - Startup output and the JSON event writer share the same model/permission
-  ribbon values.
+  ribbon values, and every JSON event line carries a `schema_version` so a
+  headless reader can refuse a stream it does not understand.
 
 Fixes applied:
 
@@ -117,11 +122,13 @@ Guard tests: `tests/unit/test_ui_boundaries.py`, `tests/unit/test_status.py`,
 
 ## Code Quality
 
-- **Low** Ruff lint and format checks pass.
-- **Low** The full test suite passes: 1918 passed, 18 skipped, 0 failed.
-- **Low** MyPy is blocking for `src/ui` and `src/config`; the wider `src`
-  report stays informational until its lazy-import and sqlite typing issues are
-  resolved.
+- **Low** Ruff lint and format checks pass, and both run with mypy in
+  pre-commit (`.pre-commit-config.yaml`); the full hook chain passes.
+- **Low** The full test suite passes: 1919 passed, 18 skipped, 0 failed.
+- **Low** MyPy is blocking for every module in `[tool.mypy] files`, which
+  covers all of `src`, and runs in CI without `continue-on-error`; the
+  `psutil` annotation relies on the `types-psutil` stub declared in the dev
+  extras.
 - **Low** Module size guardrails are updated for the split runtime modules.
 - **Low** The import budget gate fails on a near-doubling startup regression,
   using the median of five runs.
@@ -141,8 +148,9 @@ Guard tests: `tests/unit/test_ui_boundaries.py`, `tests/unit/test_status.py`,
 
 Developer view:
 
-- Broaden blocking MyPy scope from `src/ui` and `src/config` to the rest of
-  `src` once lazy `__getattr__` imports and sqlite row typing are covered.
+- Broaden blocking MyPy from the ten configured packages to the rest of
+  `src` (`agent`, `database`, `rag`, `tools`, `providers`, …) once lazy
+  `__getattr__` imports and sqlite row typing are covered.
 - Extend deep profiling to more sandbox and code-task paths, keeping the
   deterministic metrics in `tests/unit/deep_profiling_baseline.json`.
 - Add structured debug events around tool execution and model selection without

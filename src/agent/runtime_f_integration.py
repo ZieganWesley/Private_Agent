@@ -29,8 +29,13 @@ def rebuild_tools(base_tools_list, user_input, llm):
     return tools_list, llm_with_tools
 
 
-def gate_capability(tool_call, permission_mode, console, state):
-    """Approve an enable_capability call; append a blocked message if denied."""
+async def gate_capability(tool_call, permission_mode, console, state):
+    """Approve an enable_capability call; append a blocked message if denied.
+
+    The approval prompt is read off the event loop (see
+    ``agent.permissions.read_prompt``), so a pending answer does not stall
+    the turn that requested the capability.
+    """
     import sys
 
     from langchain_core.messages import ToolMessage
@@ -39,7 +44,9 @@ def gate_capability(tool_call, permission_mode, console, state):
     from tools import get_tool_context
 
     interactive = get_tool_context().interactive and sys.stdin.isatty()
-    allowed, reason = approve_capability(name, permission_mode, console, interactive)
+    allowed, reason = await approve_capability(
+        name, permission_mode, console, interactive
+    )
     if not allowed:
         state.blocked_tool_messages.append(
             ToolMessage(content=reason, tool_call_id=str(tool_call.get("id") or ""))
@@ -49,12 +56,13 @@ def gate_capability(tool_call, permission_mode, console, state):
     return allowed
 
 
-def approve_capability(name, permission_mode, console, interactive):
+async def approve_capability(name, permission_mode, console, interactive):
     """Return (allowed, reason) for an enable_capability request.
 
     Only read-only packs escalate freely. A mutating pack needs the same
     approval funnel as its tools, so a mid-turn model call cannot hand itself
     the filesystem; full mode already carries the user's session-wide consent.
+    The prompt is read off the event loop, so the answer does not stall it.
     """
     if name not in capability_packs.MUTATING_PACKS:
         return True, ""
@@ -64,7 +72,7 @@ def approve_capability(name, permission_mode, console, interactive):
         return False, f"Switching to {name} requires interactive approval."
     from .permissions import prompt_tool_approval
 
-    approved = prompt_tool_approval(
+    approved = await prompt_tool_approval(
         console=console,
         name=f"enable_capability ({name})",
         description=f"switch the session to {name} capability",

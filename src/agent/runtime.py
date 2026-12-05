@@ -1,4 +1,4 @@
-# ruff: noqa: F401, F821, I001
+# ruff: noqa: F401, F821, I001, E402
 import asyncio
 import contextlib
 import hashlib
@@ -13,7 +13,7 @@ import sys
 import time
 import uuid
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, TYPE_CHECKING
 from langchain_core.messages import (
     AIMessage,
     AIMessageChunk,
@@ -118,7 +118,7 @@ from .session.session_orchestration import (
     start_chat_surface as _start_chat_surface,
 )
 from .steering_session import begin_steering_turn
-from .lazy_imports import install_lazy_globals
+from .lazy_imports import _LazyProxy
 from .memory_context import (
     _build_learned_context,
     _build_relevant_episode_context,
@@ -193,7 +193,12 @@ from .session.session_summary import (
     _print_session_statistics,
     _summarize_and_save_session,
 )
-from .session.session_types import ProviderPreference, ProviderSelection, SessionSetup
+from .session.session_types import (
+    ProviderPreference,
+    ProviderSelection,
+    SessionRuntime,
+    SessionSetup,
+)
 from .streaming import (
     _invoke_with_status,
     _visible_chunk_text,
@@ -290,6 +295,36 @@ def knowledge_base_signature(*args: Any, **kwargs: Any) -> Any:
 
 _LAST_HEADLESS_RESPONSE: str = ""
 _TASK_LEASE_HEARTBEAT: asyncio.Task | None = None
+_BACKGROUND_TASKS: set[Any] = set()
+
+
+def _track_background_task(task: Any, label: str) -> Any:
+    """Keep a strong reference and observe failures of a background task."""
+    _BACKGROUND_TASKS.add(task)
+
+    def _done(completed: Any) -> None:
+        _BACKGROUND_TASKS.discard(completed)
+        global _TASK_LEASE_HEARTBEAT, _ACTIVE_RAG_TASK
+        if _TASK_LEASE_HEARTBEAT is completed:
+            _TASK_LEASE_HEARTBEAT = None
+        if _ACTIVE_RAG_TASK is completed:
+            _ACTIVE_RAG_TASK = None
+        if completed.cancelled():
+            return
+        try:
+            exc = completed.exception()
+        except Exception:  # noqa: BLE001 - never let the callback raise
+            exc = None
+        if exc is not None:
+            log_event(
+                RUN_LOGGER,
+                f"{label}_failed",
+                level=logging.ERROR,
+                exc_info=exc,
+            )
+
+    task.add_done_callback(_done)
+    return task
 
 
 def _local_location_refusal(name: str, args: Any, local_session: bool) -> str | None:
@@ -431,8 +466,6 @@ async def _preflight_tool_calls(
             continue
         state.tool_call_count += 1
         _SESSION_STATS.record_tool_call(str(tool_call.get("name") or "unknown"))
-        with contextlib.suppress(Exception):
-            session_ui.record_tool_call()
         network_authorized = False
         media_capture_authorized = False
         # Planning mode no longer limits the model to one planner call per
@@ -538,7 +571,7 @@ async def _preflight_tool_calls(
                 )
             )
             continue
-        if call_name == "enable_capability" and not f_integration.gate_capability(
+        if call_name == "enable_capability" and not await f_integration.gate_capability(
             tool_call, turn_permission_mode, console, state
         ):
             continue
@@ -556,8 +589,6 @@ async def _preflight_tool_calls(
             )
             # The authorization probe above is the single connectivity check
             # for this action; do not probe again just to repaint the ribbon.
-            with contextlib.suppress(Exception):
-                session_ui.set_internet(allowed=network_authorized)
             if not network_authorized:
                 state.blocked_tool_messages.append(
                     ToolMessage(
@@ -599,13 +630,14 @@ async def _preflight_tool_calls(
                     )[:10],
                 },
             }
-        if get_tool_context().task_id:
+        task_id = get_tool_context().task_id
+        if task_id:
             state.task_action_seen = True
             state.tool_tasks.append(
                 _execute_task_tool_call(
                     memory,
-                    get_tool_context().task_id,
-                    get_tool_context().runtime_owner_id,
+                    task_id,
+                    get_tool_context().runtime_owner_id or "",
                     execution_tool_call,
                     **execution_options,
                 )
@@ -794,8 +826,29 @@ async def _run_tool_call(name: Any, args: Any, tool_func: Any) -> Any:
     try:
         with approved_tool_invocation():
             if hasattr(tool_func, "ainvoke"):
-                return await tool_func.ainvoke(args)
-            return await asyncio.to_thread(tool_func.invoke, args)
+                coro = tool_func.ainvoke(args)
+            else:
+                coro = asyncio.to_thread(tool_func.invoke, args)
+            from tools.tool_timeouts import get_tool_timeout
+
+            timeout = get_tool_timeout(str(name or ""))
+            try:
+                return await asyncio.wait_for(coro, timeout=timeout)
+            except TimeoutError:
+                reference_id = uuid.uuid4().hex[:8]
+                log_event(
+                    RUN_LOGGER,
+                    "tool.timeout",
+                    level=logging.ERROR,
+                    reference_id=reference_id,
+                    tool=str(name or "unknown"),
+                    timeout_seconds=timeout,
+                )
+                return (
+                    f"Error executing tool {name}: timed out after "
+                    f"{timeout} seconds (reference {reference_id}; "
+                    "verify possible side effects before retrying)."
+                )
     except Exception as exc:  # noqa: BLE001 - a tool failure must not end the turn
         reference_id = uuid.uuid4().hex[:8]
         log_event(
@@ -826,11 +879,9 @@ async def execute_tool_call(
     max_output_chars: int = MAX_TOOL_OUTPUT_CHARS,
 ) -> ToolMessage:
     tool_started = time.monotonic()
-    name, args, call_id = (
-        tool_call.get("name"),
-        tool_call.get("args", {}),
-        tool_call.get("id"),
-    )
+    name = str(tool_call.get("name") or "")
+    args = tool_call.get("args", {})
+    call_id = tool_call.get("id")
     safe_args = _redact_tool_arguments(args)
     log_event(
         RUN_LOGGER,
@@ -890,8 +941,8 @@ async def execute_tool_call(
         and not media_capture_authorized
     ):
         result = "Error: Explicit media capture authorization was not provided."
-    elif _local_location_refusal(name, args, local_media_allowed):
-        result = _local_location_refusal(name, args, local_media_allowed)
+    elif refusal := _local_location_refusal(name, args, local_media_allowed):
+        result = refusal
     elif name in NETWORK_TOOL_NAMES and (
         not ENABLE_WEB_RESEARCH
         or WEB_RESEARCH_CONSENT == "never"
@@ -953,7 +1004,7 @@ async def execute_tool_call(
             )
         else:
             description = getattr(tool_func, "description", "") if tool_func else ""
-            approved = _prompt_tool_approval(
+            approved = await _prompt_tool_approval(
                 console=console,
                 name=name,
                 description=description,
@@ -1125,7 +1176,7 @@ async def _prepare_session(
             "[error]Private Agent requires an interactive terminal. "
             "Run it from a terminal session.[/error]"
         )
-        return
+        return None
     try:
         return await _build_session_setup(
             verbose_startup=verbose_startup,
@@ -1445,7 +1496,7 @@ async def _build_session_setup(
         knowledge_base_signature_fn=knowledge_base_signature,
     )
     if rag_task is not None:
-        _ACTIVE_RAG_TASK = rag_task
+        _ACTIVE_RAG_TASK = _track_background_task(rag_task, "background_rag_init")
     configuration.complete_step(ConfigStep.RAG_RUNTIME)
     skills_folder_input = (
         skills_folder_default
@@ -1559,8 +1610,9 @@ async def _build_session_setup(
             "releases or expires.[/warning]"
         )
     network_consent_state: dict[str, bool] = {}
-    _TASK_LEASE_HEARTBEAT = asyncio.create_task(
-        _maintain_task_lease(memory, session_id)
+    _TASK_LEASE_HEARTBEAT = _track_background_task(
+        asyncio.create_task(_maintain_task_lease(memory, session_id)),
+        "_maintain_task_lease",
     )
     thinking_enabled = THINKING_TOGGLE_DEFAULT
     thinking_effort = THINKING_EFFORT_DEFAULT
@@ -1582,7 +1634,7 @@ async def _build_session_setup(
                     "permission mode; choosing interactively."
                 )
             _permission_mode = _select_permission_mode(interactive=interactive)
-    permission_mode = _enforce_full_mode_impl(
+    permission_mode = await _enforce_full_mode_impl(
         _permission_mode, console, lambda: interactive and not non_interactive
     )
     configuration.complete_step(ConfigStep.SESSION_PERMISSIONS)
@@ -1638,123 +1690,157 @@ async def _discard_session_startup() -> None:
         memory.close()
 
 
-_LAZY_TOOL_NAMES = {
-    "AVAILABLE_TOOLS",
-    "LOCAL_MEDIA_TOOL_NAMES",
-    "LOCAL_ONLY_NETWORK_TOOL_NAMES",
-    "MCP_TOOL_NAMES",
-    "MCP_TOOL_SOURCES",
-    "MCP_TOOL_TRANSPORTS",
-    "NETWORK_TOOL_NAMES",
-    "approved_tool_invocation",
-    "clear_schema_reads",
-    "close_mcp_sandbox_dirs",
-    "close_outbound_http_clients",
-    "describe_tool_catalog",
-    "get_tool_context",
-    "has_internet_connection",
-    "load_configured_mcp_tools",
-    "ollama_client_kwargs",
-    "set_tool_context",
-    "approve_local_capture",
-}
-_LAZY_MEDIA_NAMES = {"approve_local_capture", "clear_captured_images"}
-_LAZY_INTERACTIVE_NAMES = {
-    "_format_interactive_help",
-    "include_file_context",
-    "include_folder_context",
-    "load_custom_slash_commands",
-    "prompt_user_input",
-}
-_LAZY_COMMAND_DISPATCH_NAMES = {
-    "handle_session_command",
-    "handle_scroll_command",
-    "dispatch_session_command",
-    "dispatch_scroll_command",
-}
-_LAZY_MODEL_SELECTION_NAMES = {
-    "_discover_available_local_runtimes",
-    "_effective_context_window",
-    "_make_selected_local_chat_model",
-    "inspect_openai_compatible_model_capabilities",
-    "request_limits_for_model",
-    "request_limits_for_provider",
-    "select_online_model",
-}
-_LAZY_TASK_COMMAND_NAMES = {"_run_task_management"}
-_LAZY_TOOL_DISPLAY_NAMES = {
-    "_append_captured_images_from_tool_results",
-    "_display_tool_error",
-    "_display_tool_request",
-    "_display_tool_result",
-    "_local_image_input_error",
-    "_redact_sensitive_values",
-    "_redact_tool_arguments",
-    "_tool_log_redactions",
-    "_tool_result_is_error",
-}
-
-
-def __getattr__(name: str):
-    if name in _LAZY_TOOL_NAMES:
-        import tools as _tools
-
-        attr = getattr(_tools, name)
-        globals()[name] = attr
-        return attr
-    if name in _LAZY_MEDIA_NAMES:
-        from tools import media as _media
-
-        attr = getattr(_media, name)
-        globals()[name] = attr
-        return attr
-    if name == "_format_interactive_help":
-        from . import interactive as _interactive
-
-        attr = _interactive.format_help
-        globals()[name] = attr
-        return attr
-    if name in _LAZY_INTERACTIVE_NAMES:
-        from . import interactive as _interactive
-
-        attr = getattr(_interactive, name)
-        globals()[name] = attr
-        return attr
-    if name in _LAZY_COMMAND_DISPATCH_NAMES:
-        from . import command_dispatch as _command_dispatch
-
-        attr = getattr(_command_dispatch, name)
-        globals()[name] = attr
-        return attr
-    if name in _LAZY_MODEL_SELECTION_NAMES:
-        from . import model_selection as _model_selection
-
-        attr = getattr(_model_selection, name)
-        globals()[name] = attr
-        return attr
-    if name in _LAZY_TASK_COMMAND_NAMES:
-        from . import task_commands as _task_commands
-
-        attr = getattr(_task_commands, name)
-        globals()[name] = attr
-        return attr
-    if name in _LAZY_TOOL_DISPLAY_NAMES:
-        from . import tool_display as _tool_display
-
-        attr = getattr(_tool_display, name)
-        globals()[name] = attr
-        return attr
-    if name == "_run_memory_maintenance":
-        from . import memory_context as _memory_context
-
-        attr = _memory_context._run_memory_maintenance
-        globals()[name] = attr
-        return attr
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-
-
 # Default for monkeypatch/attribute access; config-level value is resolved
 # dynamically by thinking_availability.
 THINKING_OVERRIDE = False
 
-install_lazy_globals(globals())
+
+if TYPE_CHECKING:
+    from agent.command_dispatch import (
+        dispatch_scroll_command,
+        dispatch_session_command,
+        handle_scroll_command,
+        handle_session_command,
+    )  # noqa: F401
+    from agent.interactive import (
+        format_help as _format_interactive_help,
+        include_file_context,
+        include_folder_context,
+        load_custom_slash_commands,
+        prompt_user_input,
+    )  # noqa: F401
+    from agent.learning import _record_code_task_validation  # noqa: F401
+    from agent.model_selection import (
+        _discover_available_local_runtimes,
+        _effective_context_window,
+        _make_selected_local_chat_model,
+        inspect_openai_compatible_model_capabilities,
+        request_limits_for_model,
+        request_limits_for_provider,
+        select_online_model,
+    )  # noqa: F401
+    from agent.tool_display import (
+        _append_captured_images_from_tool_results,
+        _display_tool_error,
+        _display_tool_request,
+        _display_tool_result,
+        _local_image_input_error,
+        _redact_sensitive_values,
+        _redact_tool_arguments,
+        _tool_log_redactions,
+        _tool_result_is_error,
+    )  # noqa: F401
+    from code_tasks import (
+        CodeTaskWorkspace,
+        checkpoint_code_task,
+        finalize_code_task,
+        run_project_unit_tests,
+    )  # noqa: F401
+    from skills import load_skills_from_folder, match_skill_by_relevancy  # noqa: F401
+    from tools import (
+        AVAILABLE_TOOLS,
+        LOCAL_ONLY_NETWORK_TOOL_NAMES,
+        MCP_TOOL_NAMES,
+        MCP_TOOL_SOURCES,
+        MCP_TOOL_TRANSPORTS,
+        NETWORK_TOOL_NAMES,
+        approved_tool_invocation,
+        clear_schema_reads,
+        close_mcp_sandbox_dirs,
+        close_outbound_http_clients,
+        describe_tool_catalog,
+        get_tool_context,
+        has_internet_connection,
+        load_configured_mcp_tools,
+        mark_internet_unavailable,
+        mark_network_unavailable,
+        mark_offline,
+        note_network_failure,
+        ollama_client_kwargs,
+        record_network_failure,
+        record_request_error,
+        record_request_failure,
+        reset_internet_check_cache,
+        reset_internet_check_for_turn,
+        set_offline,
+        set_tool_context,
+    )  # noqa: F401
+    from tools.media import approve_local_capture, clear_captured_images  # noqa: F401
+
+from agent.command_dispatch import (
+    dispatch_scroll_command,
+    dispatch_session_command,
+    handle_scroll_command,
+    handle_session_command,
+)
+from agent.interactive import (
+    format_help as _format_interactive_help,
+    include_file_context,
+    include_folder_context,
+    load_custom_slash_commands,
+    prompt_user_input,
+)
+from agent.learning import _record_code_task_validation
+from agent.model_selection import (
+    _discover_available_local_runtimes,
+    _effective_context_window,
+    _make_selected_local_chat_model,
+    inspect_openai_compatible_model_capabilities,
+    request_limits_for_model,
+    request_limits_for_provider,
+    select_online_model,
+)
+from agent.tool_display import (
+    _display_tool_error,
+    _display_tool_request,
+    _display_tool_result,
+    _redact_sensitive_values,
+    _redact_tool_arguments,
+    _tool_log_redactions,
+    _tool_result_is_error,
+)
+from code_tasks import (
+    CodeTaskWorkspace,
+    checkpoint_code_task,
+    finalize_code_task,
+    run_project_unit_tests,
+)
+from skills import load_skills_from_folder, match_skill_by_relevancy
+from tools import (
+    AVAILABLE_TOOLS,
+    LOCAL_ONLY_NETWORK_TOOL_NAMES,
+    MCP_TOOL_NAMES,
+    MCP_TOOL_SOURCES,
+    MCP_TOOL_TRANSPORTS,
+    NETWORK_TOOL_NAMES,
+    approved_tool_invocation,
+    clear_schema_reads,
+    close_mcp_sandbox_dirs,
+    close_outbound_http_clients,
+    describe_tool_catalog,
+    get_tool_context,
+    has_internet_connection,
+    load_configured_mcp_tools,
+    mark_internet_unavailable,
+    mark_network_unavailable,
+    mark_offline,
+    note_network_failure,
+    ollama_client_kwargs,
+    record_network_failure,
+    record_request_error,
+    record_request_failure,
+    reset_internet_check_cache,
+    reset_internet_check_for_turn,
+    set_offline,
+    set_tool_context,
+)
+
+LOCAL_MEDIA_TOOL_NAMES = _LazyProxy("tools", "LOCAL_MEDIA_TOOL_NAMES")
+_append_captured_images_from_tool_results = _LazyProxy(
+    "agent.tool_display", "_append_captured_images_from_tool_results"
+)
+_local_image_input_error = _LazyProxy("agent.tool_display", "_local_image_input_error")
+approve_local_capture = _LazyProxy("tools.media", "approve_local_capture")
+clear_captured_images = _LazyProxy("tools.media", "clear_captured_images")
+from agent.memory_context import _run_memory_maintenance
+from agent.task_commands import _run_task_management

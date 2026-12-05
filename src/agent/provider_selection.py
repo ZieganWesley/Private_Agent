@@ -1,9 +1,9 @@
-# ruff: noqa: F821, I001
+# ruff: noqa: F401, F821, I001, E402
 import asyncio
 import importlib.util
 import logging
 import re
-from typing import Any
+from typing import Any, cast, TYPE_CHECKING
 from ui.startup import ready_header
 
 from config import (
@@ -20,9 +20,11 @@ from config import (
 from utils.run_logging import RUN_LOGGER, log_event
 from sandbox import SandboxManager
 from .console import console
-from .lazy_imports import install_lazy_globals
+from .lazy_imports import _LazyProxy
 from .memory_context import (
     _build_startup_memory_context,
+    initialize_knowledge_base,
+    knowledge_base_signature,
 )
 from .providers.provider_fallback import (
     _bind_tools,
@@ -40,7 +42,155 @@ from .providers import (
 from .session.session_state import SESSION_INFO as _SESSION_INFO
 from .session.session_types import ProviderPreference, ProviderSelection
 
-install_lazy_globals(globals())
+
+if TYPE_CHECKING:
+    from agent.command_dispatch import (
+        dispatch_scroll_command,
+        dispatch_session_command,
+        handle_scroll_command,
+        handle_session_command,
+    )  # noqa: F401
+    from agent.interactive import (
+        format_help as _format_interactive_help,
+        include_file_context,
+        include_folder_context,
+        load_custom_slash_commands,
+        prompt_user_input,
+    )  # noqa: F401
+    from agent.learning import _record_code_task_validation  # noqa: F401
+    from agent.model_selection import (
+        _discover_available_local_runtimes,
+        _effective_context_window,
+        _make_selected_local_chat_model,
+        inspect_openai_compatible_model_capabilities,
+        request_limits_for_model,
+        request_limits_for_provider,
+        select_online_model,
+    )  # noqa: F401
+    from agent.tool_display import (
+        _append_captured_images_from_tool_results,
+        _display_tool_error,
+        _display_tool_request,
+        _display_tool_result,
+        _local_image_input_error,
+        _redact_sensitive_values,
+        _redact_tool_arguments,
+        _tool_log_redactions,
+        _tool_result_is_error,
+    )  # noqa: F401
+    from code_tasks import (
+        CodeTaskWorkspace,
+        checkpoint_code_task,
+        finalize_code_task,
+        run_project_unit_tests,
+    )  # noqa: F401
+    from skills import load_skills_from_folder, match_skill_by_relevancy  # noqa: F401
+    from tools import (
+        AVAILABLE_TOOLS,
+        LOCAL_ONLY_NETWORK_TOOL_NAMES,
+        MCP_TOOL_NAMES,
+        MCP_TOOL_SOURCES,
+        MCP_TOOL_TRANSPORTS,
+        NETWORK_TOOL_NAMES,
+        approved_tool_invocation,
+        clear_schema_reads,
+        close_mcp_sandbox_dirs,
+        close_outbound_http_clients,
+        describe_tool_catalog,
+        get_tool_context,
+        has_internet_connection,
+        load_configured_mcp_tools,
+        mark_internet_unavailable,
+        mark_network_unavailable,
+        mark_offline,
+        note_network_failure,
+        ollama_client_kwargs,
+        record_network_failure,
+        record_request_error,
+        record_request_failure,
+        reset_internet_check_cache,
+        reset_internet_check_for_turn,
+        set_offline,
+        set_tool_context,
+    )  # noqa: F401
+    from tools.media import approve_local_capture, clear_captured_images  # noqa: F401
+
+from agent.command_dispatch import (
+    dispatch_scroll_command,
+    dispatch_session_command,
+    handle_scroll_command,
+    handle_session_command,
+)
+from agent.interactive import (
+    format_help as _format_interactive_help,
+    include_file_context,
+    include_folder_context,
+    load_custom_slash_commands,
+    prompt_user_input,
+)
+from agent.learning import _record_code_task_validation
+from agent.model_selection import (
+    _discover_available_local_runtimes,
+    _effective_context_window,
+    _make_selected_local_chat_model,
+    inspect_openai_compatible_model_capabilities,
+    request_limits_for_model,
+    request_limits_for_provider,
+    select_online_model,
+)
+from agent.tool_display import (
+    _display_tool_error,
+    _display_tool_request,
+    _display_tool_result,
+    _redact_sensitive_values,
+    _redact_tool_arguments,
+    _tool_log_redactions,
+    _tool_result_is_error,
+)
+from code_tasks import (
+    CodeTaskWorkspace,
+    checkpoint_code_task,
+    finalize_code_task,
+    run_project_unit_tests,
+)
+from skills import load_skills_from_folder, match_skill_by_relevancy
+from tools import (
+    AVAILABLE_TOOLS,
+    LOCAL_ONLY_NETWORK_TOOL_NAMES,
+    MCP_TOOL_NAMES,
+    MCP_TOOL_SOURCES,
+    MCP_TOOL_TRANSPORTS,
+    NETWORK_TOOL_NAMES,
+    approved_tool_invocation,
+    clear_schema_reads,
+    close_mcp_sandbox_dirs,
+    close_outbound_http_clients,
+    describe_tool_catalog,
+    get_tool_context,
+    has_internet_connection,
+    load_configured_mcp_tools,
+    mark_internet_unavailable,
+    mark_network_unavailable,
+    mark_offline,
+    note_network_failure,
+    ollama_client_kwargs,
+    record_network_failure,
+    record_request_error,
+    record_request_failure,
+    reset_internet_check_cache,
+    reset_internet_check_for_turn,
+    set_offline,
+    set_tool_context,
+)
+
+LOCAL_MEDIA_TOOL_NAMES = _LazyProxy("tools", "LOCAL_MEDIA_TOOL_NAMES")
+_append_captured_images_from_tool_results = _LazyProxy(
+    "agent.tool_display", "_append_captured_images_from_tool_results"
+)
+_local_image_input_error = _LazyProxy("agent.tool_display", "_local_image_input_error")
+approve_local_capture = _LazyProxy("tools.media", "approve_local_capture")
+clear_captured_images = _LazyProxy("tools.media", "clear_captured_images")
+
 
 OS_ISOLATED_TOOL_NAMES = frozenset(
     {
@@ -153,28 +303,8 @@ async def _choose_provider(
 ) -> ProviderSelection | None:
     """Ask for a provider and model, initialise it and print the ready summary."""
     global _ACTIVE_RAG_TASK
-    # Keep monkeypatched runtime attributes in sync (tests patch agent.*).
     from . import runtime as _rt
 
-    for _name in (
-        "APP_CONFIG",
-        "PREFERRED_MODEL",
-        "console",
-        "sys",
-        "_discover_available_local_runtimes",
-        "select_online_model",
-        "prompt_user_input",
-        "_confirm_provider_selection",
-        "_finalize_selected_rag",
-        "_start_chat_surface",
-        "_discard_session_startup",
-        "_prepare_session",
-    ):
-        if hasattr(_rt, _name):
-            globals()[_name] = getattr(_rt, _name)
-    for _name in getattr(_rt, "_LAZY_MODEL_SELECTION_NAMES", ()):
-        if hasattr(_rt, _name):
-            globals()[_name] = getattr(_rt, _name)
     if configuration is not None:
         from ui.config_flow import ConfigStep
 
@@ -210,7 +340,7 @@ async def _choose_provider(
             else "Online — manual details (session preference)"
         )
         online_options.append((next_choice, label, preference.online_preference))
-    elif _has_saved_online_config(APP_CONFIG):
+    elif _has_saved_online_config(_rt.APP_CONFIG):
         online_options.extend(
             [
                 (
@@ -233,7 +363,9 @@ async def _choose_provider(
                 False,
             )
         )
-    if preference.online_preference is not None or _has_saved_online_config(APP_CONFIG):
+    if preference.online_preference is not None or _has_saved_online_config(
+        _rt.APP_CONFIG
+    ):
         default_choice = str(online_options[0][0])
     else:
         default_choice = "1" if local_runtimes else str(online_options[0][0])
@@ -289,8 +421,8 @@ async def _choose_provider(
             )
     elif (
         len(local_runtimes) == 1
-        and not always_ask_provider(APP_CONFIG)
-        and auto_select_single_provider(APP_CONFIG)
+        and not always_ask_provider(_rt.APP_CONFIG)
+        and auto_select_single_provider(_rt.APP_CONFIG)
     ):
         provider_choice = "1"
         console.print(
@@ -321,7 +453,7 @@ async def _choose_provider(
         selected_local_runtime = None
         selected_online_preference = selected_online_option[2]
         if preference.online_selection is None:
-            preference.online_selection = select_online_model(
+            preference.online_selection = _rt.select_online_model(
                 selected_online_preference
             )
         if preference.online_selection is None:
@@ -378,9 +510,9 @@ async def _choose_provider(
         selected_local_runtime = local_runtime
         provider_type = "local"
         available_models = list(local_runtime.models)
-        if PREFERRED_MODEL in available_models:
-            available_models.remove(PREFERRED_MODEL)
-            available_models.insert(0, PREFERRED_MODEL)
+        if _rt.PREFERRED_MODEL in available_models:
+            available_models.remove(_rt.PREFERRED_MODEL)
+            available_models.insert(0, _rt.PREFERRED_MODEL)
         model_preference = requested_model() or preselected_model or ""
         flagged_model = pick_default_model(available_models, model_preference)
         if model_preference and flagged_model in available_models:
@@ -392,9 +524,9 @@ async def _choose_provider(
                 "no chat models. Choose another runtime or online mode.[/warning]"
             )
             return None
-        if PREFERRED_MODEL and PREFERRED_MODEL not in available_models:
+        if _rt.PREFERRED_MODEL and _rt.PREFERRED_MODEL not in available_models:
             console.print(
-                f"[warning]Configured preferred model '{PREFERRED_MODEL}' is not "
+                f"[warning]Configured preferred model '{_rt.PREFERRED_MODEL}' is not "
                 f"installed in {local_runtime.name}.[/warning]"
             )
         requested_exact = next(
@@ -421,7 +553,7 @@ async def _choose_provider(
                         model_name
                         + (
                             " (configured, preferred)"
-                            if PREFERRED_MODEL and model_name == PREFERRED_MODEL
+                            if _rt.PREFERRED_MODEL and model_name == _rt.PREFERRED_MODEL
                             else ""
                         ),
                     )
@@ -433,13 +565,13 @@ async def _choose_provider(
                 prompt="Select model choice",
             )
             try:
-                selected_model = available_models[int(_model_choice) - 1]
+                selected_model = available_models[int(_model_choice or "") - 1]
             except TypeError, ValueError, IndexError:
                 selected_model = available_models[0]
         console.print(
             f"[success][Info] Initializing local model client for: {selected_model}[/success]"
         )
-        capabilities = inspect_openai_compatible_model_capabilities(
+        capabilities = _rt.inspect_openai_compatible_model_capabilities(
             local_runtime, selected_model
         )
         if capabilities["tools"] is False:
@@ -448,7 +580,7 @@ async def _choose_provider(
                     candidate
                     for candidate in available_models
                     if candidate != selected_model
-                    and inspect_openai_compatible_model_capabilities(
+                    and _rt.inspect_openai_compatible_model_capabilities(
                         local_runtime, candidate
                     )["tools"]
                     is True
@@ -461,7 +593,7 @@ async def _choose_provider(
                     f"using compatible local model {tool_capable_model} for agent tasks.[/warning]"
                 )
                 selected_model = tool_capable_model
-                capabilities = inspect_openai_compatible_model_capabilities(
+                capabilities = _rt.inspect_openai_compatible_model_capabilities(
                     local_runtime, selected_model
                 )
         try:
@@ -508,7 +640,7 @@ async def _choose_provider(
                         for candidate in available_models
                         if candidate != selected_model
                         and (
-                            inspect_openai_compatible_model_capabilities(
+                            _rt.inspect_openai_compatible_model_capabilities(
                                 local_runtime, candidate
                             )
                         )["tools"]
@@ -527,7 +659,7 @@ async def _choose_provider(
                         f"[warning][Model fallback] Switching to tool-capable model {fallback_model}.[/warning]"
                     )
                     selected_model = fallback_model
-                    capabilities = inspect_openai_compatible_model_capabilities(
+                    capabilities = _rt.inspect_openai_compatible_model_capabilities(
                         local_runtime, selected_model
                     )
                     llm = _make_selected_local_chat_model(
@@ -571,7 +703,7 @@ async def _choose_provider(
             input_fn=_input,
             loaded_skills=loaded_skills,
             rag_index_path=RAG_INDEX_PATH,
-            app_config=APP_CONFIG,
+            app_config=_rt.APP_CONFIG,
             initialize_knowledge_base_fn=initialize_knowledge_base,
             knowledge_base_signature_fn=knowledge_base_signature,
             previous_task=_ACTIVE_RAG_TASK,
@@ -620,7 +752,8 @@ async def _choose_provider(
         )
     )
     include_private_context = (
-        provider_type == "local" or preference.online_selection["share_context"]
+        provider_type == "local"
+        or cast("dict[str, Any]", preference.online_selection)["share_context"]
     )
     startup_memory_context = (
         await asyncio.to_thread(

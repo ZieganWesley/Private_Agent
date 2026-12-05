@@ -45,7 +45,7 @@ pytest tests/integration/test_prod_ui_pty_smoke.py -q
   `tests/unit/deep_profiling_baseline.json` — deep RAG/tools/sandbox
   profiling coverage with recorded deterministic metrics.
 
-Current baseline on this machine: 1918 passed, 18 skipped, 0 failed (~116 s).
+Current baseline on this machine: 1919 passed, 18 skipped, 0 failed (~130 s).
 
 ## PTY smoke coverage
 
@@ -70,9 +70,12 @@ an assertion.
 
 `.github/workflows/CI.yml` runs:
 
+- the pre-commit hook chain (`ruff check`, `ruff format`, `mypy`) on the same
+  source tree
+
 - `ruff check .` and `ruff format --check .`
-- `mypy --ignore-missing-imports src` (report only) and
-  `mypy --ignore-missing-imports src/ui src/config` (blocking)
+- `mypy` — blocking for every module in `[tool.mypy] files`, which covers
+  all of `src`
 - `python scripts/check_import_budget.py` — core import must stay within 1.5 s
   (median of five runs), which also acts as the startup budget assertion
 - the smoke job, which asserts the import-time budget before running the suite

@@ -1,5 +1,16 @@
 """Task plans, leases, actions, steps and validation records."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import sqlite3
+    import threading
+    from collections.abc import Callable
+    from contextlib import AbstractContextManager
+    from typing import Any
+
 import hashlib
 import json
 import logging
@@ -23,11 +34,25 @@ from plan_limits import (
     PLAN_MAX_TEXT_ITEMS,
 )
 
+from .records import require_record
+
 _LOGGER = logging.getLogger("private_agent.database.memory")
 
 
 class TaskMixin:
     """Task plans, leases, actions, steps and validation records."""
+
+    conn: sqlite3.Connection
+    _lock: threading.Lock
+    _episode_fts_enabled: bool
+    SCHEMA_TABLE_ALLOWLIST: Any
+    _decode_episode_plan: Callable[..., Any]  # type: ignore[no-redef, attr-defined]
+    _decode_resume_capsule: Callable[..., Any]  # type: ignore[no-redef, attr-defined]
+    _decode_task_plan: Callable[..., Any]  # type: ignore[no-redef, attr-defined]
+    _record_task_event: Callable[..., Any]  # type: ignore[no-redef, attr-defined]
+    _refresh_task_resume_capsule: Callable[..., Any]  # type: ignore[no-redef, attr-defined]
+    _sanitize_episode_text: Callable[..., Any]  # type: ignore[no-redef, attr-defined]
+    _write_transaction: Callable[[], AbstractContextManager[None]]
 
     @staticmethod
     def _plan_digest(plan: dict) -> tuple[str, str]:
@@ -39,8 +64,8 @@ class TaskMixin:
         )
         return plan_json, hashlib.sha256(plan_json.encode("utf-8")).hexdigest()
 
-    @staticmethod
-    def _decode_episode_plan(
+    @staticmethod  # type: ignore[no-redef]
+    def _decode_episode_plan(  # type: ignore[no-redef]
         plan_json: str | None,
         episode_id: int,
     ) -> dict | None:
@@ -64,8 +89,8 @@ class TaskMixin:
             return None
         return plan
 
-    @staticmethod
-    def _decode_task_plan(plan_json: str, task_id: str, revision: int) -> dict:
+    @staticmethod  # type: ignore[no-redef]
+    def _decode_task_plan(plan_json: str, task_id: str, revision: int) -> dict:  # type: ignore[no-redef]
         try:
             plan = json.loads(plan_json)
         except (json.JSONDecodeError, TypeError, UnicodeDecodeError) as exc:
@@ -307,7 +332,7 @@ class TaskMixin:
                 {"goal": goal, "task_type": task_type},
             )
             self._refresh_task_resume_capsule(task_id)
-        return self.get_task(task_id)
+        return require_record(self.get_task(task_id), kind="Task", key=task_id)
 
     def revise_task_plan(
         self,
@@ -395,7 +420,7 @@ class TaskMixin:
                 {"previous_revision": expected_revision},
             )
             self._refresh_task_resume_capsule(task_id)
-        return self.get_task(task_id)
+        return require_record(self.get_task(task_id), kind="Task", key=task_id)
 
     def list_tasks(self, limit: int = 50) -> list[dict]:
         limit = max(1, min(int(limit), 100))
@@ -621,7 +646,7 @@ class TaskMixin:
                 {"scope": scope, "digest": digest},
             )
             self._refresh_task_resume_capsule(task_id)
-        return self.get_task(task_id)
+        return require_record(self.get_task(task_id), kind="Task", key=task_id)
 
     def acquire_task_lease(
         self,
@@ -773,7 +798,7 @@ class TaskMixin:
                 raise ValueError("Todo step not found in the active plan.")
             if status in {"in_progress", "reported_done"}:
                 plan_steps = json.loads(plan[1]).get("steps", [])
-                dependencies = next(
+                dependencies: list[str] = next(
                     (
                         item.get("dependencies", [])
                         for item in plan_steps
@@ -820,7 +845,7 @@ class TaskMixin:
                 {"step_id": step_id, "status": status, "evidence": evidence},
             )
             self._refresh_task_resume_capsule(task_id)
-        return self.get_task(task_id)
+        return require_record(self.get_task(task_id), kind="Task", key=task_id)
 
     def verify_task_step(
         self,
@@ -876,7 +901,7 @@ class TaskMixin:
                 {"step_id": step_id, "evidence": evidence},
             )
             self._refresh_task_resume_capsule(task_id)
-        return self.get_task(task_id)
+        return require_record(self.get_task(task_id), kind="Task", key=task_id)
 
     def record_task_validation(
         self,
@@ -925,7 +950,7 @@ class TaskMixin:
                 {"evidence": evidence},
             )
             self._refresh_task_resume_capsule(task_id)
-        return self.get_task(task_id)
+        return require_record(self.get_task(task_id), kind="Task", key=task_id)
 
     def set_task_status(
         self,
@@ -1001,7 +1026,7 @@ class TaskMixin:
                 task_id, task[0], status, {"previous_status": task[1]}
             )
             self._refresh_task_resume_capsule(task_id)
-        return self.get_task(task_id)
+        return require_record(self.get_task(task_id), kind="Task", key=task_id)
 
     def complete_task(
         self,
@@ -1160,7 +1185,7 @@ class TaskMixin:
                 task_id, task[0], "completed", {"verified_steps_only": True}
             )
             self._refresh_task_resume_capsule(task_id)
-        completed = self.get_task(task_id)
+        completed = require_record(self.get_task(task_id), kind="Task", key=task_id)
         completed["episode_id"] = episode_cursor.lastrowid
         return completed
 
@@ -1190,7 +1215,7 @@ class TaskMixin:
                 "user_rated",
                 {"rating": rating, "rating_is_subjective": True},
             )
-        return self.get_task(task_id)
+        return require_record(self.get_task(task_id), kind="Task", key=task_id)
 
     def delete_task_records(self, task_id: str) -> dict:
         """Delete a non-active task and its linked learning, episode, and skill metadata."""

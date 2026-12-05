@@ -466,22 +466,8 @@ class ChatScreenUI:
             estimate = 1
         elif isinstance(item, Tree):
             estimate = 5
-        elif isinstance(item, Group):
-            estimate = sum(
-                self._estimate_lines(child, effective_width)
-                for child in item.renderables
-            )
-        elif isinstance(item, Markdown):
-            raw = getattr(item, "markup", "")
-            lines = raw.splitlines() or [" "]
-            estimate = max(
-                3,
-                sum(
-                    max(1, (len(line) + effective_width - 1) // effective_width)
-                    for line in lines
-                )
-                + 1,
-            )
+        elif isinstance(item, (Group, Markdown)):
+            estimate = max(1, self._rendered_height(item, effective_width))
         else:
             estimate = max(1, self._rendered_height(item, effective_width))
 
@@ -900,6 +886,14 @@ class ChatScreenUI:
             if self._console_prompt_depth == 0:
                 self._capture_console = self._capture_before_prompt
                 self.resume_live()
+
+    def pause(self) -> None:
+        """Alias for :meth:`pause_live` (steering input contract)."""
+        self.pause_live()
+
+    def resume(self) -> None:
+        """Alias for :meth:`resume_live` (steering input contract)."""
+        self.resume_live()
 
     def pause_live(self) -> None:
         """Leave the alternate screen while a blocking console prompt is shown."""

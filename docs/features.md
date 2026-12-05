@@ -138,6 +138,36 @@ today and links to the docs that own each detail.
 - Struck-through, dimmed disabled commands in completions and help.
 - Details: [ui.md](ui.md) and [ui-architecture.md](ui-architecture.md).
 
+## Headless JSON output
+
+- `private-agent -p "<prompt>" --output json` writes events and the final
+  `response` as JSON objects on stdout for scripts and CI; `--output text`
+  stays the default.
+- Every JSON object carries `schema_version: 1` (`ui/json_output.py`). Read
+  it first and refuse a stream you do not understand; new keys are additive
+  and keep the version, so the number changes only when an existing key
+  changes meaning or is removed.
+- Human startup and `[Turn]` ribbon lines can still be printed alongside, so
+  a reader should parse the lines that begin with `{`.
+- Events today: `session_start`/`session_resume`, `turn_started`,
+  `iteration_finished`, `turn_finished`, the final `response`, and the bus
+  events (such as tool results) written by the same module.
+
+## Plugins
+
+- `src/core/plugins.py` defines the contract only: `PluginManifest`,
+  `PluginContext`, `ResourceBudget` and the `Plugin` lifecycle protocol.
+  There is no discovery or code loading; hosts receive already constructed
+  plugins.
+- `src/core/plugin_host.py` provides `PluginHost`: explicit registration,
+  config validation (`load`/`load_all`), lifecycle (`initialize`/
+  `initialize_all`/`shutdown`/`shutdown_all`) with failure isolation, permission
+  checks, resource-budget enforcement (`acquire_call`, `record_output`) and
+  lifecycle hooks (`add_lifecycle_hook`). A failed plugin is marked `failed`
+  and disabled while siblings continue.
+- Sandbox knobs live in `PluginSandboxConfig` (filesystem/network/roots);
+  the host never grants capabilities beyond a manifest's permissions.
+
 ## Operations
 
 - `private-agent --doctor` diagnostics and `--list-sessions` inventory.

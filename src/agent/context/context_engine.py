@@ -136,7 +136,16 @@ class ContextEngine:
             try:
                 return adapter(text=text, budget_tokens=budget)
             except Exception:  # noqa: BLE001 - optional best-effort context feature
-                pass
+                import logging
+
+                from utils.run_logging import RUN_LOGGER, log_event
+
+                log_event(
+                    RUN_LOGGER,
+                    "context_adapt_source_failed",
+                    level=logging.DEBUG,
+                    exc_info=True,
+                )
         return adapt_source(name, text=str(text or ""), budget_tokens=budget)
 
     def build_sources(
@@ -282,14 +291,32 @@ class ContextEngine:
             if isinstance(agent, dict) and "context_engine_enabled" in agent:
                 eng_enabled = bool(agent.get("context_engine_enabled"))
         except Exception:  # noqa: BLE001 - optional best-effort context feature
-            pass
+            import logging
+
+            from utils.run_logging import RUN_LOGGER, log_event
+
+            log_event(
+                RUN_LOGGER,
+                "context_profile_load_failed",
+                level=logging.DEBUG,
+                exc_info=True,
+            )
         profile = CONTEXT_ENGINE_PROFILE
         try:
             agent = cfg.get("agent", {}) if isinstance(cfg, dict) else {}
             if isinstance(agent, dict) and agent.get("context_engine_profile"):
                 profile = str(agent.get("context_engine_profile"))
         except Exception:  # noqa: BLE001 - optional best-effort context feature
-            pass
+            import logging
+
+            from utils.run_logging import RUN_LOGGER, log_event
+
+            log_event(
+                RUN_LOGGER,
+                "context_engine_profile_failed",
+                level=logging.DEBUG,
+                exc_info=True,
+            )
         return cls(
             enabled=eng_enabled,
             profile=profile,
@@ -423,7 +450,16 @@ def is_enabled(config: dict[str, Any] | None = None) -> bool:
         if isinstance(agent, dict) and "context_engine_enabled" in agent:
             return bool(agent.get("context_engine_enabled"))
     except Exception:  # noqa: BLE001 - optional best-effort context feature
-        pass
+        import logging
+
+        from utils.run_logging import RUN_LOGGER, log_event
+
+        log_event(
+            RUN_LOGGER,
+            "context_enabled_check_failed",
+            level=logging.DEBUG,
+            exc_info=True,
+        )
     return bool(CONTEXT_ENGINE_ENABLED)
 
 

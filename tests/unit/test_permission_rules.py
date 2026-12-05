@@ -1,3 +1,9 @@
+import asyncio
+import threading
+from types import SimpleNamespace
+
+import pytest
+
 from agent.permissions import (
     evaluate_permission_rules,
     permission_rule_matches,
@@ -90,39 +96,52 @@ def _console(answer: str = "yes", printed: list | None = None):
     )
 
 
-def test_full_mode_requires_a_typed_confirmation():
+@pytest.mark.asyncio
+async def test_full_mode_requires_a_typed_confirmation():
     from agent.permissions import enforce_full_mode_confirmation
 
     assert (
-        enforce_full_mode_confirmation("full", _console("yes"), lambda: True) == "full"
+        await enforce_full_mode_confirmation("full", _console("yes"), lambda: True)
+        == "full"
     )
     # A single keypress is not the deliberate confirmation full mode needs.
-    assert enforce_full_mode_confirmation("full", _console("y"), lambda: True) == "auto"
-    assert enforce_full_mode_confirmation("full", _console(""), lambda: True) == "auto"
+    assert (
+        await enforce_full_mode_confirmation("full", _console("y"), lambda: True)
+        == "auto"
+    )
+    assert (
+        await enforce_full_mode_confirmation("full", _console(""), lambda: True)
+        == "auto"
+    )
 
 
-def test_full_mode_confirmation_is_refused_without_a_terminal():
+@pytest.mark.asyncio
+async def test_full_mode_confirmation_is_refused_without_a_terminal():
     from agent.permissions import enforce_full_mode_confirmation
 
     printed: list = []
     console = _console("yes", printed)
 
-    assert enforce_full_mode_confirmation("full", console, lambda: False) == "auto"
+    assert (
+        await enforce_full_mode_confirmation("full", console, lambda: False) == "auto"
+    )
     assert any("interactive confirmation" in message for message in printed)
 
 
-def test_full_mode_confirmation_warning_names_what_it_grants():
+@pytest.mark.asyncio
+async def test_full_mode_confirmation_warning_names_what_it_grants():
     from agent.permissions import enforce_full_mode_confirmation
 
     printed: list = []
-    enforce_full_mode_confirmation("full", _console("no", printed), lambda: True)
+    await enforce_full_mode_confirmation("full", _console("no", printed), lambda: True)
 
     warning = " ".join(printed)
     assert "shell commands" in warning
     assert "without another prompt" in warning
 
 
-def test_non_full_modes_are_returned_without_asking():
+@pytest.mark.asyncio
+async def test_non_full_modes_are_returned_without_asking():
     from agent.permissions import enforce_full_mode_confirmation
 
     prompts: list = []
@@ -131,9 +150,68 @@ def test_non_full_modes_are_returned_without_asking():
         prompts.append("asked")
         raise AssertionError("non-full modes must not prompt")
 
-    from types import SimpleNamespace
-
     console = SimpleNamespace(input=fail_if_asked, print=lambda *a, **k: None)
     for mode in ("auto", "manual", "monitored"):
-        assert enforce_full_mode_confirmation(mode, console, lambda: True) == mode
+        assert await enforce_full_mode_confirmation(mode, console, lambda: True) == mode
     assert prompts == []
+
+
+@pytest.mark.asyncio
+async def test_tool_approval_keeps_its_y_n_prompt():
+    """The async seam keeps the documented y/N/a/p choices and registers ``a``."""
+    from agent.permissions import prompt_tool_approval
+
+    prompts: list[str] = []
+    allowed: list[str] = []
+    console = SimpleNamespace(
+        input=lambda prompt: (prompts.append(prompt), "a")[1],
+        print=lambda *a, **k: None,
+    )
+
+    approved = await prompt_tool_approval(
+        console=console,
+        name="edit_local_file",
+        description="edit a note",
+        safe_args={"file_path": "notes.txt"},
+        on_always_allow_session=allowed.append,
+    )
+
+    assert approved is True
+    assert allowed == ["edit_local_file"]
+    assert prompts and "Approve tool 'edit_local_file'" in prompts[0]
+    assert "Run? [y/N/a (session)/p (project)]" in prompts[0]
+
+
+@pytest.mark.asyncio
+async def test_tool_approval_prompt_does_not_block_the_event_loop():
+    """A pending approval must leave the event loop free to keep working.
+
+    The read blocks on a worker thread; a heartbeat coroutine on the loop can
+    only release it if the loop never waited on the prompt itself.
+    """
+    from agent.permissions import prompt_tool_approval
+
+    answered = threading.Event()
+
+    def blocking_input(prompt: str) -> str:
+        # Stand in for a user reading the prompt.
+        assert answered.wait(timeout=5), "the approval prompt blocked the event loop"
+        return "y"
+
+    console = SimpleNamespace(input=blocking_input, print=lambda *a, **k: None)
+
+    async def heartbeat() -> None:
+        await asyncio.sleep(0.05)
+        answered.set()
+
+    approved, _ = await asyncio.gather(
+        prompt_tool_approval(
+            console=console,
+            name="edit_local_file",
+            description="",
+            safe_args={"file_path": "notes.txt"},
+        ),
+        heartbeat(),
+    )
+
+    assert approved is True

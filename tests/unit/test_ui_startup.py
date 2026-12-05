@@ -6,7 +6,6 @@ import io
 
 from rich.console import Console
 
-from agent import runtime
 from agent.interactive import (
     SESSION_COMMANDS,
     SLASH_COMMANDS,
@@ -166,7 +165,9 @@ def test_every_advertised_command_has_a_live_session_dispatch():
     advertised = advertised_commands()
     handlers = {**SLASH_COMMANDS, **SESSION_COMMANDS}
     help_text = format_help()
-    session_source = inspect.getsource(runtime._run_agent_cli_session)
+    from agent.session import session_run_turns as _srt
+
+    session_source = inspect.getsource(_srt.run_turns)
 
     assert advertised
     for command in advertised:

@@ -1,9 +1,11 @@
 """Hybrid vector and lexical document retrieval."""
 
 import heapq
+import importlib
 import re
 import sqlite3
 import threading
+from typing import Any
 
 from langchain_core.documents import Document
 
@@ -138,7 +140,7 @@ class HybridRAGRetriever:
 
     def __init__(
         self,
-        vectorstore: object,
+        vectorstore: Any,
         documents: list[Document],
         *,
         reranker: HttpReranker | None = None,
@@ -153,13 +155,12 @@ class HybridRAGRetriever:
             self.keyword_backend = "fts5"
             return
 
+        BM25Okapi: Any = None
         try:
-            from rank_bm25 import BM25Okapi
-
+            BM25Okapi = importlib.import_module("rank_bm25").BM25Okapi
             _rank_bm25_available = True
         except ImportError:
             _rank_bm25_available = False
-            BM25Okapi = None
 
         if _rank_bm25_available:
             try:

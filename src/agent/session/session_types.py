@@ -64,3 +64,17 @@ class ProviderPreference:
     online_preference: bool | None = None
     online_selection: dict[str, Any] | None = field(default=None)
     exit_requested: bool = False
+
+
+@dataclass
+class SessionRuntime:
+    """Runtime state bundle for an active agent session."""
+
+    memory: Any
+    capabilities: dict[str, Any] = field(default_factory=dict)
+    llm: Any = None
+    tools: list[Any] = field(default_factory=list)
+    permission_mode: str = "manual"
+    console: Any = None
+    session_id: str = ""
+    provider: str = ""

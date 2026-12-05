@@ -171,16 +171,12 @@ class ContextBudget:
                 src_min[n] = max(0, int(self.min_tokens.get(n, 0)))
             else:
                 src_min[n] = max(src_min[n], int(self.min_tokens.get(n, 0)))
+            source_max = self.max_tokens.get(n, None)
             if n not in src_max:
-                src_max[n] = self.max_tokens.get(n, None)
-            else:
-                if self.max_tokens.get(n, None) is not None:
-                    cur = src_max[n]
-                    src_max[n] = (
-                        min(cur, self.max_tokens[n])
-                        if cur is not None
-                        else self.max_tokens[n]
-                    )
+                src_max[n] = source_max
+            elif source_max is not None:
+                cur = src_max[n]
+                src_max[n] = min(cur, source_max) if cur is not None else source_max
             if n not in src_priority:
                 src_priority[n] = int(self.priorities.get(n, 0))
 
@@ -310,10 +306,10 @@ class ContextBudget:
                     i = 0
                     guard2 = 0
                     while remaining > 0 and guard2 < T + 5:
-                        n = order[i % len(order)] if order else None
-                        if n is None:
+                        pick = order[i % len(order)] if order else None
+                        if pick is None:
                             break
-                        alloc[n] = alloc.get(n, 0) + 1
+                        alloc[pick] = alloc.get(pick, 0) + 1
                         remaining -= 1
                         i += 1
                         guard2 += 1

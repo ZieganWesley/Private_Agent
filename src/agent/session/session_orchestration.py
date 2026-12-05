@@ -78,11 +78,20 @@ def start_chat_surface(
                 {"/thinking", "/think", "/effort", "/think-status"}
             )
     try:
-        from agent import interactive as _interactive
+        from agent.commands import registry as _registry
 
-        _interactive._DISABLED_COMMANDS = set(disabled_commands)
+        _registry.set_disabled_commands(disabled_commands)
     except Exception:  # noqa: BLE001 - best effort global disabled set
-        pass
+        import logging
+
+        from utils.run_logging import RUN_LOGGER, log_event
+
+        log_event(
+            RUN_LOGGER,
+            "disabled_commands_set_failed",
+            level=logging.DEBUG,
+            exc_info=True,
+        )
     completer = CommandCompleter(
         workspace_root,
         commands=SLASH_COMMANDS,
@@ -143,6 +152,16 @@ async def finalize_selected_rag(
         rag_signature,
         rag_last_check,
     )
+    previous_task = getattr(runtime_module, "_ACTIVE_RAG_TASK", None)
+    if (
+        previous_task is not None
+        and previous_task is not rag_task
+        and not getattr(previous_task, "done", lambda: True)()
+    ):
+        previous_task.cancel()
+        import asyncio
+
+        await asyncio.gather(previous_task, return_exceptions=True)
     runtime_module._ACTIVE_RAG_TASK = None
     return result
 

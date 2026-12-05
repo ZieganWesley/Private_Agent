@@ -1,10 +1,12 @@
-# ruff: noqa: F821
+# ruff: noqa: F401, F821, E402
 """Chat-model construction, capability inspection and online model picking."""
 
 from __future__ import annotations
 
+import importlib
+
 try:
-    import ollama
+    ollama: Any = importlib.import_module("ollama")
 except Exception:  # noqa: BLE001 - optional dependency
     ollama = None
 
@@ -470,12 +472,11 @@ class _LazyProxy:
         return repr(self._load())
 
 
-for _name, _attr in {
-    "_public_only_async_client": "_public_only_async_client",
-    "check_internet_connection": "check_internet_connection",
-    "ollama_client_kwargs": "ollama_client_kwargs",
-    "ollama_langchain_client_kwargs": "ollama_langchain_client_kwargs",
-    "public_only_sync_client": "public_only_sync_client",
-    "track_ollama_http_clients": "track_ollama_http_clients",
-}.items():
-    globals()[_name] = _LazyProxy("tools", _attr)
+from tools import (
+    _public_only_async_client,
+    check_internet_connection,
+    ollama_client_kwargs,
+    ollama_langchain_client_kwargs,
+    public_only_sync_client,
+    track_ollama_http_clients,
+)

@@ -1,6 +1,7 @@
 """Optional, session-scoped local camera and microphone tools."""
 
 import base64
+import importlib
 import io
 import math
 import os
@@ -92,7 +93,7 @@ class MicrophoneInput(BaseModel):
 def list_microphone_devices() -> str:
     """List available local microphone input devices and their device indexes."""
     try:
-        import sounddevice as sd
+        sd = importlib.import_module("sounddevice")
     except ImportError:
         return (
             "Microphone capture is optional. Install media support with "
@@ -233,7 +234,7 @@ def _normalize_video_frame(cv2, frame) -> bytes | None:
 def load_workspace_video(file_path: str) -> str:
     """Sample a bounded number of frames from an approved local workspace video."""
     try:
-        import cv2
+        cv2 = importlib.import_module("cv2")
     except ImportError:
         return (
             "Video sampling is optional. Install media support with "
@@ -344,7 +345,7 @@ def _load_local_whisper_model():
             "Configured local Whisper model path is not an existing directory."
         )
     try:
-        import faster_whisper
+        faster_whisper = importlib.import_module("faster_whisper")
     except ImportError as exc:
         raise RuntimeError(
             "Offline transcription support is unavailable. Install media dependencies "
@@ -415,7 +416,7 @@ def capture_webcam_image(device_index: int = DEFAULT_CAMERA_DEVICE_INDEX) -> str
     """Capture one still frame from a local webcam for the vision-capable local model."""
     capture = None
     try:
-        import cv2
+        cv2 = importlib.import_module("cv2")
     except ImportError:
         return (
             "Camera capture is optional. Install media support with "
@@ -475,8 +476,8 @@ def capture_webcam_image(device_index: int = DEFAULT_CAMERA_DEVICE_INDEX) -> str
 def load_workspace_image(file_path: str) -> str:
     """Load a bounded workspace image for one approved local vision-model request."""
     try:
-        import cv2
-        import numpy as np
+        cv2 = importlib.import_module("cv2")
+        np = importlib.import_module("numpy")
     except ImportError:
         return (
             "Image loading is optional. Install media support with "
@@ -507,7 +508,10 @@ def load_workspace_image(file_path: str) -> str:
             )
         if not image_bytes:
             return "Error: Image file is empty."
-        from PIL import Image
+        # Tests patch the PIL parent module; real Pillow exposes the submodule.
+        Image = getattr(importlib.import_module("PIL"), "Image", None)
+        if Image is None:
+            Image = importlib.import_module("PIL.Image").Image
 
         try:
             with Image.open(io.BytesIO(image_bytes)) as image_header:
@@ -577,7 +581,7 @@ def record_microphone_audio(
 ) -> str:
     """Record a short local microphone clip and transcribe it with a configured offline Whisper model."""
     try:
-        import sounddevice as sd
+        sd = importlib.import_module("sounddevice")
     except ImportError:
         return (
             "Microphone capture is optional. Install media support with "

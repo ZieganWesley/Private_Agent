@@ -71,6 +71,7 @@ _register(
     {
         "apply_workspace_patch",
         "preview_workspace_patch",
+        "preview_workspace_patch_hunks",
         "edit_local_file",
         "rename_workspace_file",
         "delete_workspace_file",
@@ -257,7 +258,16 @@ def enable_capability(name: str) -> str:
 
         get_tool_context().enabled_packs.add(name)
     except Exception:  # noqa: BLE001 - context may be unavailable in tests
-        pass
+        import logging
+
+        from utils.run_logging import RUN_LOGGER, log_event
+
+        log_event(
+            RUN_LOGGER,
+            "capability_context_unavailable",
+            level=logging.DEBUG,
+            exc_info=True,
+        )
     return f"Enabled capability: {name}"
 
 

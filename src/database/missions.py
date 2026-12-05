@@ -2,11 +2,21 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import sqlite3
+    import threading
+    from collections.abc import Callable
+    from contextlib import AbstractContextManager
+
 import json
 import logging
 import time
 import uuid
 from typing import Any
+
+from .records import require_record
 
 _LOGGER = logging.getLogger("private_agent.database.missions")
 MISSION_STATUSES = {
@@ -25,6 +35,18 @@ DEFAULT_LEASE_SECONDS = 300.0
 
 class MissionMixin:
     """Mission state for the /mission controller."""
+
+    conn: sqlite3.Connection
+    _lock: threading.Lock
+    _episode_fts_enabled: bool
+    SCHEMA_TABLE_ALLOWLIST: Any
+    _decode_episode_plan: Callable[..., Any]  # type: ignore[no-redef, attr-defined]
+    _decode_resume_capsule: Callable[..., Any]  # type: ignore[no-redef, attr-defined]
+    _decode_task_plan: Callable[..., Any]  # type: ignore[no-redef, attr-defined]
+    _record_task_event: Callable[..., Any]  # type: ignore[no-redef, attr-defined]
+    _refresh_task_resume_capsule: Callable[..., Any]  # type: ignore[no-redef, attr-defined]
+    _sanitize_episode_text: Callable[..., Any]  # type: ignore[no-redef, attr-defined]
+    _write_transaction: Callable[[], AbstractContextManager[None]]
 
     def _ensure_mission_tables(self) -> None:
         with self._lock, self.conn:
@@ -154,7 +176,9 @@ class MissionMixin:
             "created",
             {"goal": goal, "status": status},
         )
-        return self.get_mission(mission_id)
+        return require_record(
+            self.get_mission(mission_id), kind="Mission", key=mission_id
+        )
 
     def get_mission(self, mission_id: str) -> dict | None:
         self._ensure_mission_tables()

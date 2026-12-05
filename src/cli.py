@@ -170,6 +170,13 @@ def main():
         help="Run dependency, environment and machine-resource diagnostics.",
     )
     parser.add_argument(
+        "--dry-run",
+        dest="dry_run",
+        action="store_true",
+        help="With --doctor, print the config diff the doctor would apply "
+        "without writing it.",
+    )
+    parser.add_argument(
         "--debug",
         action="store_true",
         help="Enable a redacted per-session JSONL debug log under "
@@ -198,6 +205,10 @@ def main():
     if args.list_sessions:
         raise SystemExit(list_saved_sessions())
     if args.doctor:
+        if args.dry_run:
+            from diagnostics.doctor import doctor_dry_run
+
+            raise SystemExit(doctor_dry_run())
         from diagnostics.doctor import doctor_interactive
 
         raise SystemExit(doctor_interactive())

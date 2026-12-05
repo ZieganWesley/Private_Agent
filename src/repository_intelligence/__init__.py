@@ -26,6 +26,7 @@ __all__ = [
     "build_repository_map",
     "ArchitectureMemory",
     "AgentMetrics",
+    "IndexBudget",
     "classify_memory",
     "rank_memories",
 ]
@@ -73,6 +74,14 @@ def __getattr__(name: str):
         from .metrics import AgentMetrics
 
         return AgentMetrics
+    if name in {"IndexBudget", "IndexBudgetConfig", "RepositoryIndexBudget"}:
+        from .indexer import IndexBudget
+
+        return IndexBudget
+    if name in {"index_budget", "get_index_budget"}:
+        from .indexer import index_budget
+
+        return index_budget
     if name in {"classify_memory", "rank_memories"}:
         from .memory_ranking import classify_memory, rank_memories
 

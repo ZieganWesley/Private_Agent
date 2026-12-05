@@ -244,7 +244,13 @@ def _resolve_search_url(url: str) -> str:
             if "uddg" in query and query["uddg"]:
                 return urllib.parse.unquote(query["uddg"][0])
     except Exception:  # noqa: BLE001 - best-effort redirect resolution
-        pass
+        import logging
+
+        from utils.run_logging import RUN_LOGGER, log_event
+
+        log_event(
+            RUN_LOGGER, "redirect_resolution_failed", level=logging.DEBUG, exc_info=True
+        )
     return url.rstrip(".,;:")
 
 

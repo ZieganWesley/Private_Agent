@@ -1,5 +1,6 @@
 """Interactive CLI command/file completion and explicit file context."""
 
+import asyncio
 import os
 import pathlib
 import re
@@ -24,85 +25,22 @@ from .command_dispatch import (  # noqa: F401
     dispatch_scroll_command,
     dispatch_session_command,
     export_conversation,
+    format_conversation_export,
     handle_scroll_command,
     handle_session_command,
 )
 
-_DISABLED_COMMANDS: set[str] = set()
-
-
-SLASH_COMMANDS = {
-    "/help": "Show available commands and file-context syntax.",
-    "/commands": "List all available slash commands.",
-    "/doctor": "Run dependency, environment and machine-resource diagnostics.",
-    "/expand": "Show the full output of the most recent tool call.",
-    "/last": "Show the full output of the most recent tool call (/last [N]).",
-    "/list_tools": "List available tools, descriptions, and permission boundaries.",
-    "/maintenance": (
-        "Review episodes, manage user-confirmed learning, and maintain SQLite/RAG."
-    ),
-    "/context": "Show or clear queued folder context before the next request.",
-    "/plan": "Plan the next task and save its todo checklist in SQLite for review.",
-    "/code": "Require an approved coding plan before the next request edits or runs commands.",
-    "/add": "Add a workspace folder's text files to the next request's context.",
-    "/skills": "List available skills or select one for your next request.",
-    "/status": "Show current provider, model, permissions, workspace, and context state.",
-    "/undo": "Restore the files the last agent turn changed and rewind that turn.",
-    "/tasks": "Inspect, approve, resume, pause, or cancel SQLite task plans.",
-    "/steer": "Send an instruction during a running turn or active mission.",
-    "/stop": "Stop the active mission or abort the current turn.",
-    "/pause": "Pause the active mission and stop its current turn.",
-    "/resume": "Resume a paused mission from its current step.",
-    "/mission": "Run an agentic loop until the mission is verified complete.",
-    "/thinking": "Enable or disable model thinking: /thinking on|off.",
-    "/think": "Alias for /thinking on|off.",
-    "/effort": "Set thinking effort: /effort low|medium|high.",
-    "/up": "Scroll the live conversation up one block.",
-    "/down": "Scroll the live conversation down one block.",
-    "/top": "Scroll the live conversation to its oldest block.",
-    "/bottom": "Return the live conversation to the newest block.",
-    "/think-status": "Show requested/effective thinking state.",
-    "/hardware-status": "Show hardware details exposed by the selected local runtime.",
-    "/summarize": "Summarize this session now and store it in SQLite memory.",
-    "/compact": "Compact the context window into a short working summary.",
-    "/new": "Start a new conversation, clearing chat history.",
-    "/retry": "Resend the previous user request.",
-    "/export": "Export the current conversation to a Markdown file.",
-}
-
-SESSION_COMMANDS = {
-    "exit": "End the session and save its summary.",
-    "switch": "Return to model selection.",
-}
-
-# Footer commands map to the concrete branch that handles them in the session
-# loop. Keeping this authoritative list here lets the regression test prove a
-# command is dispatched, not merely described in the help registry.
-FOOTER_COMMAND_ACTIONS: dict[str, str] = {
-    "/help": "help",
-    "/commands": "help",
-    "/status": "status",
-    "/thinking": "thinking",
-    "/think": "thinking",
-    "/effort": "effort",
-    "/think-effort": "effort",
-    "/top": "scroll",
-    "/bottom": "scroll",
-    "/up": "scroll",
-    "/down": "scroll",
-    "switch": "switch",
-    "exit": "exit",
-}
-
-
-def resolve_footer_command(text: str) -> str | None:
-    """Return the session-loop action for a footer command, if any."""
-    stripped = (text or "").strip()
-    if not stripped:
-        return None
-    name = stripped.split(None, 1)[0].lower()
-    return FOOTER_COMMAND_ACTIONS.get(name)
-
+# Command catalogue: single source of truth in agent.commands.registry.
+from .commands.registry import (  # noqa: F401
+    _DISABLED_COMMANDS,
+    COMMANDS,
+    FOOTER_COMMAND_ACTIONS,
+    SESSION_COMMANDS,
+    SLASH_COMMANDS,
+    get_disabled_commands,
+    resolve_footer_command,
+    set_disabled_commands,
+)
 
 _FILE_REFERENCE = re.compile(r"(?<!\S)@(?P<path>\"[^\"]+\"|'[^']+'|\S+)")
 _MAX_COMPLETIONS = 200
@@ -210,7 +148,7 @@ def help_renderable(grouped: bool = True):
     )
 
 
-def _help_command_line(command: str, description: str) -> str:
+def _help_command_line(command: str, description: str | None) -> str:
     """Render one help command entry, striking disabled thinking commands."""
     if command in _DISABLED_COMMANDS:
         return (
@@ -401,23 +339,17 @@ def _resize_refresh_hook(on_resize: Callable[[], None]) -> Callable[[], None]:
 
     def _pre_run() -> None:
         app = get_app()
-        original = app._on_resize
         last_size = app.output.get_size()
 
-        def _on_resize() -> None:
+        async def _watch_resize() -> None:
             nonlocal last_size
-            original()
-            size = app.output.get_size()
-            if size == last_size:
-                return
-            last_size = size
-
-            async def _refresh() -> None:
+            while True:
+                await asyncio.sleep(0.1)
+                size = app.output.get_size()
+                if size == last_size:
+                    continue
+                last_size = size
                 await run_in_terminal(on_resize)
-
-            app.create_background_task(_refresh())
-
-        app._on_resize = _on_resize
 
         # A resize can land between the initial paint and prompt_toolkit taking
         # over the terminal, before its WINCH handler is attached.
@@ -425,6 +357,7 @@ def _resize_refresh_hook(on_resize: Callable[[], None]) -> Callable[[], None]:
             await run_in_terminal(on_resize)
 
         app.create_background_task(_initial_refresh())
+        app.create_background_task(_watch_resize())
 
     return _pre_run
 
@@ -440,14 +373,14 @@ async def prompt_user_input(
 ) -> str:
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         return console.input(prompt_message, markup=False)
-    session = PromptSession(
+    session: PromptSession[str] = PromptSession(
         completer=AgentCompleter(workspace_root, skills),
         complete_while_typing=True,
         enable_history_search=True,
         history=history,
         key_bindings=build_prompt_key_bindings(),
     )
-    kwargs = {}
+    kwargs: dict[str, Any] = {}
     if bottom_toolbar:
         kwargs["bottom_toolbar"] = bottom_toolbar
     if on_resize is not None:
@@ -622,21 +555,3 @@ def include_folder_context(
         + "\n\n".join(blocks)
     )
     return context, tuple(included_files), total_bytes
-
-
-def format_conversation_export(chat_history) -> str:
-    """Render chat history as Markdown for export."""
-    lines = ["# Conversation export", ""]
-    for message in chat_history or []:
-        role = getattr(message, "type", None) or getattr(message, "role", "message")
-        content = getattr(message, "content", "")
-        if isinstance(content, list):
-            content = " ".join(
-                part.get("text", "") if isinstance(part, dict) else str(part)
-                for part in content
-            )
-        lines.append(f"## {str(role).title()}")
-        lines.append("")
-        lines.append(str(content))
-        lines.append("")
-    return "\n".join(lines)

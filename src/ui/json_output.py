@@ -6,11 +6,27 @@ import json
 import sys
 from typing import Any
 
+# Bumped only when an emitted key changes meaning or is removed. New keys are
+# additive and keep the version, so an older reader keeps working.
+JSON_SCHEMA_VERSION = 1
+
+
+def event_line(event: Any) -> str:
+    """Return one versioned JSON line, trailing newline included.
+
+    Every headless line of the stream — event, response or bus payload — goes
+    through this helper, so a consumer can always read ``schema_version``
+    first and refuse a stream it does not understand.
+    """
+    payload = event if isinstance(event, dict) else _to_dict(event)
+    # The writer owns the version: a payload key cannot relabel the stream.
+    record = {**payload, "schema_version": JSON_SCHEMA_VERSION}
+    return json.dumps(record, default=str) + "\n"
+
 
 def emit_event(event: Any) -> None:
-    """Emit an event as a JSON line to stdout."""
-    payload = event if isinstance(event, dict) else _to_dict(event)
-    sys.stdout.write(json.dumps(payload, default=str) + "\n")
+    """Emit an event as one versioned JSON line to stdout."""
+    sys.stdout.write(event_line(event))
     sys.stdout.flush()
 
 

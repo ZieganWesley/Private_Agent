@@ -65,3 +65,40 @@ def test_scripted_turn_prints_one_turn_line_with_ribbon_last(monkeypatch):
     ribbons = [line for line in lines if "Model: m" in line]
     assert len(ribbons) == 1, f"expected one ribbon per turn: {ribbons}"
     assert ribbons[0] in lines[-1], f"ribbon not last: {lines[-1]!r}"
+
+
+# Allowlist of src/agent modules that currently call console.print directly.
+# Ratchet: new modules must route through SessionUI; shrinking this list is fine.
+_CONSOLE_PRINT_ALLOWLIST = {
+    "src/agent/command_dispatch.py",
+    "src/agent/learning.py",
+    "src/agent/memory_context.py",
+    "src/agent/model_selection.py",
+    "src/agent/permissions.py",
+    "src/agent/prompts.py",
+    "src/agent/provider_selection.py",
+    "src/agent/providers/core.py",
+    "src/agent/providers/provider_fallback.py",
+    "src/agent/providers/provider_resume.py",
+    "src/agent/runtime.py",
+    "src/agent/session/session_summary.py",
+    "src/agent/session/session_run_turns.py",
+    "src/agent/session/session_shutdown_session.py",
+    "src/agent/streaming.py",
+    "src/agent/task_commands.py",
+    "src/agent/task_lease.py",
+    "src/agent/text_planning.py",
+    "src/agent/tool_display.py",
+    "src/agent/turn_executor.py",
+}
+
+
+def test_no_new_console_print_in_agent():
+    offenders = []
+    for path in Path("src/agent").rglob("*.py"):
+        if "__pycache__" in path.parts:
+            continue
+        text = path.read_text(encoding="utf-8")
+        if "console.print" in text and str(path) not in _CONSOLE_PRINT_ALLOWLIST:
+            offenders.append(str(path))
+    assert not offenders, f"new console.print in agent modules: {offenders}"

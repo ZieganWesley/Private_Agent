@@ -1,5 +1,16 @@
 """Task action journaling, leases and restart reconciliation."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import sqlite3
+    import threading
+    from collections.abc import Callable
+    from contextlib import AbstractContextManager
+    from typing import Any
+
 import hashlib
 import json
 import logging
@@ -16,7 +27,19 @@ _LOGGER = logging.getLogger("private_agent.database.memory")
 class TaskActionMixin:
     """Task action journaling, leases and restart reconciliation."""
 
-    def _record_task_event(
+    conn: sqlite3.Connection
+    _lock: threading.Lock
+    _episode_fts_enabled: bool
+    SCHEMA_TABLE_ALLOWLIST: Any
+    _decode_episode_plan: Callable[..., Any]  # type: ignore[no-redef, attr-defined]
+    _decode_resume_capsule: Callable[..., Any]  # type: ignore[no-redef, attr-defined]
+    _decode_task_plan: Callable[..., Any]  # type: ignore[no-redef, attr-defined]
+    _record_task_event: Callable[..., Any]  # type: ignore[no-redef, attr-defined]
+    _refresh_task_resume_capsule: Callable[..., Any]  # type: ignore[no-redef, attr-defined]
+    _sanitize_episode_text: Callable[..., Any]  # type: ignore[no-redef, attr-defined]
+    _write_transaction: Callable[[], AbstractContextManager[None]]
+
+    def _record_task_event(  # type: ignore[no-redef]
         self,
         task_id: str,
         revision: int,
@@ -40,7 +63,7 @@ class TaskActionMixin:
             ),
         )
 
-    def _refresh_task_resume_capsule(self, task_id: str) -> None:
+    def _refresh_task_resume_capsule(self, task_id: str) -> None:  # type: ignore[no-redef]
         task = self.conn.execute(
             "SELECT goal, current_revision, status, checkpoint_at "
             "FROM agent_tasks WHERE task_id = ?",
@@ -148,8 +171,8 @@ class TaskActionMixin:
             (capsule_json, task_id),
         )
 
-    @staticmethod
-    def _decode_resume_capsule(
+    @staticmethod  # type: ignore[no-redef]
+    def _decode_resume_capsule(  # type: ignore[no-redef]
         capsule_json: str | None,
         task_id: str,
     ) -> dict | None:

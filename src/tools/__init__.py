@@ -125,7 +125,7 @@ class ToolContext:
     skill_session_id: str | None = None
     code_task: Any = None
     runtime_owner_id: str | None = None
-    schema_read_tables: set | None = None
+    schema_read_tables: set[str] = field(default_factory=set)
     interactive: bool = True
     subagent_runner: Any = None
     enabled_packs: set = field(default_factory=set)
@@ -329,9 +329,9 @@ LOCAL_MEDIA_TOOL_NAMES = frozenset(
         "transcribe_workspace_audio",
     }
 )
-MCP_TOOL_NAMES = set()
-MCP_TOOL_SOURCES = {}
-MCP_TOOL_TRANSPORTS = {}
+MCP_TOOL_NAMES: set[str] = set()
+MCP_TOOL_SOURCES: dict[str, str] = {}
+MCP_TOOL_TRANSPORTS: dict[str, str] = {}
 
 
 def clear_schema_reads() -> None:
@@ -393,6 +393,7 @@ def describe_tool_catalog() -> list[dict[str, str]]:
             "search_workspace_symbols",
             "inspect_workspace_git",
             "preview_workspace_patch",
+            "preview_workspace_patch_hunks",
         }:
             permission = (
                 "no approval required; reads local SQLite history"
@@ -670,6 +671,7 @@ from .filesystem import (
     inspect_workspace_git,
     list_directory,
     preview_workspace_patch,
+    preview_workspace_patch_hunks,
     read_local_file,
     rename_workspace_file,
     search_workspace_files,
@@ -739,6 +741,7 @@ AVAILABLE_TOOLS = {
     "create_pull_request": create_pull_request,
     "edit_local_file": edit_local_file,
     "preview_workspace_patch": preview_workspace_patch,
+    "preview_workspace_patch_hunks": preview_workspace_patch_hunks,
     "apply_workspace_patch": apply_workspace_patch,
     "rename_workspace_file": rename_workspace_file,
     "delete_workspace_file": delete_workspace_file,

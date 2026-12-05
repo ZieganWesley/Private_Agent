@@ -78,7 +78,7 @@ Run the checks CI enforces:
 ```sh
 ruff check .
 ruff format --check .
-mypy --ignore-missing-imports src/ui src/config
+mypy
 python scripts/check_import_budget.py
 python scripts/perf_check.py --check
 pytest -q

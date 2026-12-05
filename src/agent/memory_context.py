@@ -10,7 +10,7 @@ import sqlite3
 import sys
 import time
 from collections.abc import Callable
-from typing import Any
+from typing import Any, cast
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from rich.panel import Panel
@@ -95,7 +95,8 @@ def _build_startup_memory_context(
     episode_sections = []
     for episode in episodes:
         if episode.get("topic"):
-            plan = episode.get("plan") or {}
+            raw_plan = episode.get("plan")
+            plan: dict[str, Any] = raw_plan if isinstance(raw_plan, dict) else {}
             plan_preview = "; ".join(
                 f"{step.get('step_id')}: {step.get('description', '')[:120]}"
                 for step in plan.get("steps", [])[:3]
@@ -169,8 +170,8 @@ def _build_startup_memory_context(
         )
     omitted_episode_count = episode_count
     omitted_skill_count = registered_skill_count
-    selected_episodes = []
-    selected_skills = []
+    selected_episodes: list[str] = []
+    selected_skills: list[str] = []
 
     def render() -> str:
         parts = [
@@ -286,7 +287,7 @@ def _is_coding_guidance_request(text: str) -> bool:
 
 def dedupe_rag_documents(documents: Any) -> list:
     """Deduplicate retrieved documents by (source, chunk, content)."""
-    seen: set[tuple[Any, Any, str]] = set()
+    seen: set[tuple[Any, Any, Any]] = set()
     out: list = []
     for doc in documents or []:
         meta = getattr(doc, "metadata", None) or {}
@@ -689,7 +690,7 @@ async def _run_memory_maintenance(
 
                     embedding = remembered_embedding_route()
                     rerank = remembered_rerank_route()
-                    reindex_options = (
+                    reindex_options: dict[str, Any] = (
                         {
                             "embedding_provider": "none",
                             "embedding_model": "",
@@ -859,10 +860,11 @@ def _prune_memory_retention(
     )
     removed_files = 0
     unsafe_files = []
-    if retention["skill_paths"]:
+    skill_paths = cast("list[str]", retention["skill_paths"])
+    if skill_paths:
         if skills_directory:
             skill_root = pathlib.Path(skills_directory).expanduser().resolve()
-            for raw_path in retention["skill_paths"]:
+            for raw_path in skill_paths:
                 candidate = pathlib.Path(raw_path).expanduser()
                 try:
                     candidate.resolve(strict=False).relative_to(skill_root)
@@ -873,8 +875,7 @@ def _prune_memory_retention(
                     unsafe_files.append(f"{raw_path}: {type(exc).__name__}: {exc}")
         else:
             unsafe_files.extend(
-                f"{path}: no skills directory is configured"
-                for path in retention["skill_paths"]
+                f"{path}: no skills directory is configured" for path in skill_paths
             )
     if any(retention[key] for key in ("conversation", "episodes", "skills")):
         console.print(
@@ -1033,6 +1034,28 @@ async def _initialize_rag_for_docs(
             return None
 
     rag_task = asyncio.create_task(_background_rag_init())
+
+    def _observe_rag_task(completed: Any) -> None:
+        if completed.cancelled():
+            return
+        try:
+            exc = completed.exception()
+        except Exception:  # noqa: BLE001 — completed.exception() may raise on cancelled task
+            exc = None
+        if exc is not None:
+            try:
+                from utils.run_logging import RUN_LOGGER, log_event
+
+                log_event(
+                    RUN_LOGGER,
+                    "background_rag_init_failed",
+                    level=40,  # logging.ERROR
+                    exc_info=exc,
+                )
+            except Exception:  # noqa: BLE001 — best-effort failure logging
+                pass
+
+    rag_task.add_done_callback(_observe_rag_task)
     log_event(
         run_logger,
         "rag.initialization_scheduled",

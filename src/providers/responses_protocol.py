@@ -21,9 +21,8 @@ def tool_definitions(tools: Iterable[Any] | None) -> list[dict[str, Any]]:
         name = description = None
         parameters: Any = None
         if isinstance(tool, dict):
-            source = (
-                tool.get("function") if isinstance(tool.get("function"), dict) else tool
-            )
+            function = tool.get("function")
+            source: dict[str, Any] = function if isinstance(function, dict) else tool
             name = source.get("name")
             description = source.get("description")
             parameters = (
@@ -230,35 +229,35 @@ class ResponsesStreamState:
                 ]
             return []
         if kind == "response.function_call_arguments.delta":
-            call = self._call_for(event.get("item_id"))
+            streamed_call = self._call_for(event.get("item_id"))
             delta = event.get("delta")
-            if isinstance(delta, str) and delta and call is not None:
-                call["arguments"] += delta
+            if isinstance(delta, str) and delta and streamed_call is not None:
+                streamed_call["arguments"] += delta
                 return [
                     {
                         "type": "tool_call_delta",
                         "index": self.order.index(str(event.get("item_id"))),
-                        "id": call.get("id"),
+                        "id": streamed_call.get("id"),
                         "arguments": delta,
                     }
                 ]
             return []
         if kind == "response.function_call_arguments.done":
-            call = self._call_for(event.get("item_id"))
+            done_call = self._call_for(event.get("item_id"))
             arguments = event.get("arguments")
-            if call is not None and isinstance(arguments, str):
-                call["arguments"] = arguments
+            if done_call is not None and isinstance(arguments, str):
+                done_call["arguments"] = arguments
             return []
         if kind == "response.output_item.done":
             item = event.get("item")
             if isinstance(item, dict) and item.get("type") == "function_call":
                 key = str(item.get("id") or item.get("call_id") or "")
-                call = self.calls.get(key) or self._call_for(key)
-                if call is not None:
+                completed_call = self.calls.get(key) or self._call_for(key)
+                if completed_call is not None:
                     if isinstance(item.get("name"), str):
-                        call["name"] = item["name"]
+                        completed_call["name"] = item["name"]
                     if isinstance(item.get("arguments"), str):
-                        call["arguments"] = item["arguments"]
+                        completed_call["arguments"] = item["arguments"]
             return []
         if kind == "response.completed":
             response = event.get("response")

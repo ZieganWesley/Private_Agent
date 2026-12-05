@@ -62,7 +62,10 @@ class ArchitectureMemory:
             (root, title, decision, tradeoffs, rejected, constraints, time.time()),
         )
         self.conn.commit()
-        return int(cur.lastrowid)
+        rowid = cur.lastrowid
+        if rowid is None:
+            raise RuntimeError("SQLite did not report a row id for the insert")
+        return int(rowid)
 
     def record_fact(
         self, root: str = ".", kind: str = "architecture", content: str = ""
@@ -73,7 +76,10 @@ class ArchitectureMemory:
             (root, kind, content, time.time()),
         )
         self.conn.commit()
-        return int(cur.lastrowid)
+        rowid = cur.lastrowid
+        if rowid is None:
+            raise RuntimeError("SQLite did not report a row id for the insert")
+        return int(rowid)
 
     def recall(self, root: str = ".", query: str = "") -> list[dict[str, Any]]:
         cur = self.conn.cursor()

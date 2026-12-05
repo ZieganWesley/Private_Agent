@@ -2,6 +2,7 @@
 
 import pathlib
 import urllib.parse
+from typing import Any
 
 from ui.console import console
 
@@ -73,7 +74,7 @@ async def load_configured_mcp_tools(server_name: str, server_config: dict) -> li
             raise ValueError(
                 f"MCP stdio server '{server_name}' env must contain string values."
             )
-    normalized_config = dict(server_config)
+    normalized_config: Any = dict(server_config)
     supported_schemes = {"http", "https"}
     if transport in {"sse", "streamable_http"}:
         url = server_config.get("url")

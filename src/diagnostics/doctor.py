@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import contextlib
+import copy
+import difflib
 import json
 import os
 import platform
@@ -529,6 +531,80 @@ def run_doctor() -> int:
         )
         return 1
     return 0
+
+
+def doctor_dry_run(path: Path | None = None) -> int:
+    """Print the config diff the doctor would apply, without writing it.
+
+    Computes the recommended profile for the current machine and shows a unified
+    diff between the existing configuration file and the file that would result
+    from applying those recommendations. Nothing is written to disk.
+    """
+    target = _config_path() if path is None else Path(path)
+    console_obj = console
+
+    current_text = ""
+    if target.exists() and target.is_file():
+        try:
+            current_text = target.read_text(encoding="utf-8")
+        except OSError:
+            current_text = ""
+
+    try:
+        current_config = json.loads(current_text) if current_text.strip() else {}
+    except json.JSONDecodeError, ValueError:
+        current_config = {}
+    if not isinstance(current_config, dict):
+        current_config = {}
+
+    info = analyze_machine()
+    recommended = recommend_config(info)
+    settings = recommended.get("settings", {})
+
+    proposed_config = copy.deepcopy(current_config)
+    agent_section = proposed_config.get("agent")
+    if not isinstance(agent_section, dict):
+        agent_section = {}
+        proposed_config["agent"] = agent_section
+    memory_section = proposed_config.get("memory")
+    if not isinstance(memory_section, dict):
+        memory_section = {}
+        proposed_config["memory"] = memory_section
+    memory_keys = {"max_memory_context_tokens"}
+    for key, value in settings.items():
+        if key in memory_keys:
+            memory_section[key] = value
+        else:
+            agent_section[key] = value
+
+    proposed_text = json.dumps(proposed_config, indent=4)
+    if proposed_text and not proposed_text.endswith("\n"):
+        proposed_text += "\n"
+    if not current_text.endswith("\n") and current_text:
+        current_text = current_text + "\n"
+
+    diff = list(
+        difflib.unified_diff(
+            current_text.splitlines(keepends=True),
+            proposed_text.splitlines(keepends=True),
+            fromfile=str(target),
+            tofile=f"{target} (proposed)",
+        )
+    )
+    if not diff:
+        console_obj.print(
+            "No changes; configuration already matches the recommendation."
+        )
+        return 0
+    for line in diff:
+        console_obj.print(line, end="", markup=False)
+    return 0
+
+
+# Backwards/alternative names for callers and tests.
+run_doctor_dry_run = doctor_dry_run
+doctor_dry_run_report = doctor_dry_run
+dry_run_doctor = doctor_dry_run
 
 
 def doctor_interactive() -> int:

@@ -1,5 +1,12 @@
 """SQLite-backed conversation history and episodic memory."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    pass
+
 from .connection import ConnectionMixin
 from .conversations import ConversationMixin
 from .episodes import EpisodeMixin

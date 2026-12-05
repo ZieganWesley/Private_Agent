@@ -5,7 +5,7 @@ import pathlib
 import re
 from collections.abc import Callable, Sequence
 
-import yaml
+import yaml  # type: ignore[import-untyped]  # PyYAML ships no type stubs
 
 from config import (
     MAX_SKILL_DESCRIPTION_CHARS,

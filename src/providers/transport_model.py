@@ -81,12 +81,19 @@ class TransportChatModel:
 
     def _invoke(self, messages: Iterable[BaseMessage]) -> TransportResult:
         instructions, prompt = _flatten(messages)
+        client = self._client()
         if self.api_mode == "completions":
             if instructions:
                 prompt = f"{instructions}\n\n{prompt}" if prompt else instructions
-            result = self._client().complete(prompt, model=self.model_name)
+            if not isinstance(client, CompletionsClient):
+                raise RuntimeError(
+                    "The completions transport needs a completions client."
+                )
+            result = client.complete(prompt, model=self.model_name)
         else:
-            result = self._client().respond(
+            if not isinstance(client, ResponsesClient):
+                raise RuntimeError("The responses transport needs a responses client.")
+            result = client.respond(
                 prompt,
                 model=self.model_name,
                 instructions=instructions,
@@ -174,12 +181,12 @@ class TransportChatModel:
                         ],
                     )
                 elif event_type == "final":
-                    result = event.get("result")
-                    usage = getattr(result, "usage", None) or {}
+                    final_result = event.get("result")
+                    usage = getattr(final_result, "usage", None) or {}
                     yield AIMessageChunk(
                         content="",
                         response_metadata={
-                            "model": getattr(result, "model", None),
+                            "model": getattr(final_result, "model", None),
                         },
                         usage_metadata={
                             "input_tokens": int(usage.get("input_tokens", 0) or 0),

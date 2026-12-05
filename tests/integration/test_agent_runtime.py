@@ -5093,6 +5093,11 @@ async def test_f_runtime_integration_emits_timeline_and_json(
     out = capsys.readouterr().out
     assert "turn_started" in out
     assert "turn_finished" in out
+    # Every headless JSON object is versioned, including the final response.
+    lines = [json.loads(line) for line in out.splitlines() if line.startswith("{")]
+    assert lines
+    assert all(line["schema_version"] == 1 for line in lines)
+    assert any("response" in line for line in lines)
 
     import sqlite3
 
@@ -5224,7 +5229,7 @@ async def test_enable_capability_rebinds_and_runs_the_new_tool_in_the_same_turn(
     monkeypatch.setattr(
         agent,
         "_enforce_full_mode_impl",
-        lambda mode, console, is_interactive: mode,
+        AsyncMock(return_value="full"),
     )
     import agent.runtime_f_integration as f_integration
 
@@ -5284,7 +5289,7 @@ async def test_capability_packs_do_not_leak_between_turns(
     monkeypatch.setattr(
         agent,
         "_enforce_full_mode_impl",
-        lambda mode, console, is_interactive: mode,
+        AsyncMock(return_value="full"),
     )
     import agent.runtime_f_integration as f_integration
     from tools import get_tool_context

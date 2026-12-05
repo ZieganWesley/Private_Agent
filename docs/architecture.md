@@ -84,8 +84,10 @@ module that now owns each exported name.
 
 ## Delivery
 
-CI (`.github/workflows/CI.yml`) runs lint, mypy (fully blocking for `src/ui`
-and `src/config`), smoke tests with the import budget, the full test suite,
+CI (`.github/workflows/CI.yml`) runs lint, mypy (fully blocking for every
+module in `[tool.mypy] files`, which covers all of `src`), smoke tests
+with the import budget, the full
+test suite,
 security scans and the performance gate. CD (`.github/workflows/CD.yml`) derives
 the next version from Conventional Commits, writes `CHANGELOG.md` and release
 notes, builds and verifies distributions, publishes the GitHub Release, and

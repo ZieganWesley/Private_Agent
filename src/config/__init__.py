@@ -15,7 +15,13 @@ try:
 
     asyncio.iscoroutinefunction = inspect.iscoroutinefunction  # type: ignore[assignment]
 except Exception:  # noqa: BLE001 - defensive compatibility shim
-    pass
+    import logging
+
+    from utils.run_logging import RUN_LOGGER, log_event
+
+    log_event(
+        RUN_LOGGER, "config_compat_shim_failed", level=logging.DEBUG, exc_info=True
+    )
 
 from .defaults import (
     DEFAULT_CONFIG,

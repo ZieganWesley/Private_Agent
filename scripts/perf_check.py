@@ -45,7 +45,7 @@ BASELINE_PATH = pathlib.Path(__file__).with_name("perf_baseline.json")
 GROWTH_LIMIT = 0.20
 # Bumped when the measurement methodology changes, so ratios recorded by an
 # older method are rejected instead of being read as a regression.
-BASELINE_FORMAT = 3
+BASELINE_FORMAT = 4
 CORPUS_FILES = 300
 CORPUS_SECTIONS = 8
 # Interleaved pairs per in-process benchmark: each pair times the calibration
@@ -54,6 +54,8 @@ CORPUS_SECTIONS = 8
 RATIO_PAIRS = 5
 RAG_REFRESHES_PER_PAIR = 12
 SCROLL_FRAMES_PER_PAIR = 100
+KEYS_PER_PAIR = 100
+REPAINT_FRAMES_PER_PAIR = 100
 COMPLETION_LINES_PER_PAIR = 180
 TOOL_CALCULATIONS_PER_PAIR = 300
 SANDBOX_PATHS_PER_PAIR = 4_000
@@ -74,6 +76,8 @@ COMPARED_RATIOS = (
     "completion",
     "tool_calculation",
     "sandbox_validation",
+    "keystroke_latency",
+    "populated_repaint",
 )
 # Sized to take roughly a quarter second, so it is large compared with timer
 # and interpreter noise but small compared with the startup import it scales.
@@ -297,6 +301,35 @@ def _scroll_and_paint(console, screen, options, frames: int) -> None:
         list(console.render(screen.render(), options))
 
 
+def _input_screen() -> tuple[Any, Any]:
+    """Build a started chat screen over a populated transcript."""
+    from rich.console import Console
+    from rich.text import Text
+
+    from ui.chat_screen import ChatScreenUI
+
+    console = Console(width=120, height=40)
+    screen = ChatScreenUI(console)
+    for index in range(200):
+        screen.append(Text(f"block {index} " + ("x " * 20)))
+    screen.start()
+    return console, screen
+
+
+def _keystroke_workload(screen: Any, keys: int) -> None:
+    """Type keys into the live buffer and repaint after each one."""
+    for _ in range(keys):
+        screen.input_buffer += "x"
+        screen.refresh()
+    screen.input_buffer = ""
+
+
+def _repaint_workload(screen: Any, frames: int) -> None:
+    """Repaint a populated screen without scrolling."""
+    for _ in range(frames):
+        screen.refresh()
+
+
 def _completion_completer():
     """Build the slash-command completer over a large command catalogue."""
     from pathlib import Path
@@ -415,6 +448,20 @@ def collect_results() -> dict:
         _calibration_sample,
         SCROLL_FRAMES_PER_PAIR,
     )
+    key_console, key_screen = _input_screen()
+    _keystroke_workload(key_screen, 1)  # warm the input path
+    keystroke_ratio, keystroke_seconds = interleaved_ratio(
+        lambda keys: _keystroke_workload(key_screen, keys),
+        _calibration_sample,
+        KEYS_PER_PAIR,
+    )
+    repaint_console, repaint_screen = _input_screen()
+    _repaint_workload(repaint_screen, 1)  # warm the repaint path
+    repaint_ratio, repaint_seconds = interleaved_ratio(
+        lambda frames: _repaint_workload(repaint_screen, frames),
+        _calibration_sample,
+        REPAINT_FRAMES_PER_PAIR,
+    )
     _calculator_workload(1)  # warm the tool imports and argument validation
     tool_ratio, tool_seconds = interleaved_ratio(
         _calculator_workload,
@@ -455,6 +502,8 @@ def collect_results() -> dict:
             "completion": round(completion_ratio, 4),
             "tool_calculation": round(tool_ratio, 4),
             "sandbox_validation": round(sandbox_ratio, 4),
+            "keystroke_latency": round(keystroke_ratio, 4),
+            "populated_repaint": round(repaint_ratio, 4),
         },
         "calibration_seconds": {
             "child_process": round(process_calibration, 4),
@@ -467,6 +516,8 @@ def collect_results() -> dict:
             "completion": round(completion_seconds, 3),
             "tool_calculation": round(tool_seconds, 3),
             "sandbox_validation": round(sandbox_seconds, 3),
+            "keystroke_latency": round(keystroke_seconds, 3),
+            "populated_repaint": round(repaint_seconds, 3),
             "offline_token_count": round(token_seconds, 3),
         },
         "offline_token_count": counted_tokens,

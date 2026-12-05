@@ -56,6 +56,8 @@ def choose_route(
         prompt=f"Select {role} model",
         subtitle=f"Multiple {role} models are available",
     )
+    if answer is None:
+        return routes[default]
     try:
         return routes[int(answer) - 1]
     except IndexError, TypeError, ValueError:
