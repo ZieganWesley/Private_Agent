@@ -202,10 +202,10 @@ async def _store_turn_output(
     if retrieved_citations:
         session_ui.print_markup("[bold info][Retrieved Sources][/bold info]")
         for citation in retrieved_citations:
-            session_ui.print_markup(_rt.citation_line(citation))
+            session_ui.print_markup(citation_line(citation))
     if active_code_workspace is not None:
         verification = cleanup_code_task(finalize=True)
-        session_ui.print_markup(_rt.verification_line(verification))
+        session_ui.print_markup(verification_line(verification))
         full_output_content += f"\n\n[Code task verification]\n{verification}"
     await _rt.asyncio.to_thread(
         _rt._save_turn_messages,
@@ -293,7 +293,7 @@ async def _run_agent_cli_session(
             _prior_messages = []
         _lifecycle_event = "session_resume" if _prior_messages else "session_start"
         with contextlib.suppress(Exception):
-            _rt.json_output.emit_event(
+            json_output.emit_event(
                 {"event": _lifecycle_event, "session_id": session_id}
             )
     provider_preference = _rt.ProviderPreference()
@@ -326,7 +326,7 @@ async def _run_agent_cli_session(
             if provider_preference.exit_requested:
                 return
             if non_interactive:
-                _rt.get_event_bus().subscribe(_rt.Event, _rt.json_output.emit_event)
+                _rt.get_event_bus().subscribe(_rt.Event, json_output.emit_event)
                 return
             continue
         if isinstance(selected, str):
