@@ -8,7 +8,11 @@ code quality, with the fixes applied and the remaining follow-ups.
 - **High** The agent runtime was split into `agent/provider_selection.py`,
   `agent/turn_executor.py` and `agent/command_dispatch.py`, with session
   helpers under `agent/session/`; `agent/runtime.py` remains the orchestrator
-  and stays within the module size guardrail.
+  and stays within the module size guardrail. C11 complete: the `runtime.__dict__`
+  copy and `install_lazy_globals` are gone; only five media/RAG lazy proxies remain
+  (`LOCAL_MEDIA_TOOL_NAMES`, `approve_local_capture`, `clear_captured_images`,
+  `_append_captured_images_from_tool_results`, `_local_image_input_error`), and
+  `ruff --select F821 --ignore-noqa src/agent` is clean.
 - **High** Context history is hard-capped to `MAX_HISTORY_MESSAGES` and stored
   messages are truncated to `MAX_CONTEXT_TOKENS * 4` chars.
 - **Medium** Heavy optional imports (RAG, media, skills, learning) are lazy, so
