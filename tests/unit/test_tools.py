@@ -15,7 +15,6 @@ from agent import (
 from platform_support import detect_platform
 from sandbox import SandboxManager, evaluate_shell_command
 from tools import (
-    AVAILABLE_TOOLS,
     close_mcp_sandbox_dirs,
     close_outbound_http_clients,
     describe_tool_catalog,
