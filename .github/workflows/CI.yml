@@ -18,7 +18,8 @@ jobs:
     continue-on-error: true
     permissions:
       actions: write
-      contents: read
+      contents: write
+      pull-requests: write
     steps:
       - name: Delete previous runs of this workflow
         env:
@@ -43,7 +44,7 @@ jobs:
             echo "Collected run IDs to delete: $to_delete"
             deleted=0
             for id in $to_delete; do
-              http_code=$(curl -s -o /dev/null -w "%{http_code}" -X DELETE \
+              http_code=$(curl -s -o /tmp/delete_body.txt -w "%{http_code}" -X DELETE \
                 -H "Authorization: Bearer ${GH_TOKEN}" \
                 -H "Accept: application/vnd.github+json" \
                 "https://api.github.com/repos/${{ github.repository }}/actions/runs/${id}")
@@ -52,6 +53,7 @@ jobs:
                 deleted=1
               else
                 echo "FAILED to delete run $id (HTTP $http_code)" >&2
+                cat /tmp/delete_body.txt >&2 || true
               fi
             done
             if [ "$deleted" -eq 0 ]; then
