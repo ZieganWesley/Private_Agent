@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.3.17 - 2026-12-05
+
+## Build & Maintenance
+
+- grant cleanup job permissions needed to delete PR-triggered runs
+
 ## v0.3.16 - 2026-12-05
 
 ## Build & Maintenance
