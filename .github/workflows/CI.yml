@@ -43,14 +43,10 @@ jobs:
       - name: Ruff Format Check
         run: ruff format --check .
 
-      # The codebase relies on lazy __getattr__ imports and sqlite Row access that
-      # mypy cannot resolve yet; keep the report visible without blocking the build.
+      # Blocking for the packages listed under [tool.mypy] files in
+      # pyproject.toml; widen that list as more of src becomes typed.
       - name: MyPy
-        continue-on-error: true
-        run: mypy --ignore-missing-imports src
-
-      - name: MyPy (blocking scopes)
-        run: mypy --ignore-missing-imports src/ui src/config
+        run: mypy
 
   smoke:
     name: Core Smoke Test
