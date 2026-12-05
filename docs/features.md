@@ -153,6 +153,21 @@ today and links to the docs that own each detail.
   final `response`, and the bus events (such as tool results) written by the
   same module.
 
+## Plugins
+
+- `src/core/plugins.py` defines the contract only: `PluginManifest`,
+  `PluginContext`, `ResourceBudget` and the `Plugin` lifecycle protocol.
+  There is no discovery or code loading; hosts receive already constructed
+  plugins.
+- `src/core/plugin_host.py` provides `PluginHost`: explicit registration,
+  config validation (`load`/`load_all`), lifecycle (`initialize`/
+  `initialize_all`/`shutdown`/`shutdown_all`) with failure isolation, permission
+  checks, resource-budget enforcement (`acquire_call`, `record_output`) and
+  lifecycle hooks (`add_lifecycle_hook`). A failed plugin is marked `failed`
+  and disabled while siblings continue.
+- Sandbox knobs live in `PluginSandboxConfig` (filesystem/network/roots);
+  the host never grants capabilities beyond a manifest's permissions.
+
 ## Operations
 
 - `private-agent --doctor` diagnostics and `--list-sessions` inventory.
