@@ -5,9 +5,15 @@ Extracted from ``src/agent/turn_executor.py::_run_agent_cli_session``.
 
 from __future__ import annotations
 
+import functools
 from typing import Any
 
 from ..session.session_types import SessionRuntime
+
+
+def _compaction_notice(text: str, session_ui: Any) -> None:
+    """Report one context-compaction step through the session UI."""
+    session_ui.print(f"[info][Context][/info] {text}")
 
 
 async def run_turns(
@@ -627,9 +633,7 @@ async def run_turns(
                     keep_recent=0,
                     max_chars=_rt.CONTEXT_SUMMARY_CHARS,
                     source_token_limit=max(200, _rt.MAX_CONTEXT_TOKENS // 4),
-                    notify=lambda text, sui=session_ui: sui.print(
-                        f"[info][Context][/info] {text}"
-                    ),
+                    notify=functools.partial(_compaction_notice, session_ui=session_ui),
                     model_name=selected_model,
                 )
                 session_ui.print(
@@ -1382,8 +1386,8 @@ async def run_turns(
                         keep_recent=_rt.CONTEXT_KEEP_RECENT_MESSAGES,
                         max_chars=_rt.CONTEXT_SUMMARY_CHARS,
                         source_token_limit=max(200, prompt_budget // 2),
-                        notify=lambda text, sui=session_ui: sui.print(
-                            f"[info][Context][/info] {text}"
+                        notify=functools.partial(
+                            _compaction_notice, session_ui=session_ui
                         ),
                         model_name=selected_model,
                     )
@@ -1636,8 +1640,8 @@ async def run_turns(
                         context_stats["max"],  # noqa: B023
                         threshold=_rt.CONTEXT_COMPACTION_THRESHOLD,
                         max_chars=_rt.CONTEXT_SUMMARY_CHARS,
-                        notify=lambda text, sui=session_ui: sui.print(
-                            f"[info][Context][/info] {text}"
+                        notify=functools.partial(
+                            _compaction_notice, session_ui=session_ui
                         ),
                         model_name=selected_model,  # noqa: B023
                     )
@@ -1832,3 +1836,4 @@ async def run_turns(
         _pending_user_input = _mission_next
     if _pending_user_input is None:
         return None
+    return None

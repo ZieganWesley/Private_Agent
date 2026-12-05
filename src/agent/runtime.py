@@ -630,13 +630,14 @@ async def _preflight_tool_calls(
                     )[:10],
                 },
             }
-        if get_tool_context().task_id:
+        task_id = get_tool_context().task_id
+        if task_id:
             state.task_action_seen = True
             state.tool_tasks.append(
                 _execute_task_tool_call(
                     memory,
-                    get_tool_context().task_id,
-                    get_tool_context().runtime_owner_id,
+                    task_id,
+                    get_tool_context().runtime_owner_id or "",
                     execution_tool_call,
                     **execution_options,
                 )
@@ -857,11 +858,9 @@ async def execute_tool_call(
     max_output_chars: int = MAX_TOOL_OUTPUT_CHARS,
 ) -> ToolMessage:
     tool_started = time.monotonic()
-    name, args, call_id = (
-        tool_call.get("name"),
-        tool_call.get("args", {}),
-        tool_call.get("id"),
-    )
+    name = str(tool_call.get("name") or "")
+    args = tool_call.get("args", {})
+    call_id = tool_call.get("id")
     safe_args = _redact_tool_arguments(args)
     log_event(
         RUN_LOGGER,
@@ -921,8 +920,8 @@ async def execute_tool_call(
         and not media_capture_authorized
     ):
         result = "Error: Explicit media capture authorization was not provided."
-    elif _local_location_refusal(name, args, local_media_allowed):
-        result = _local_location_refusal(name, args, local_media_allowed)
+    elif refusal := _local_location_refusal(name, args, local_media_allowed):
+        result = refusal
     elif name in NETWORK_TOOL_NAMES and (
         not ENABLE_WEB_RESEARCH
         or WEB_RESEARCH_CONSENT == "never"
@@ -1156,7 +1155,7 @@ async def _prepare_session(
             "[error]Private Agent requires an interactive terminal. "
             "Run it from a terminal session.[/error]"
         )
-        return
+        return None
     try:
         return await _build_session_setup(
             verbose_startup=verbose_startup,

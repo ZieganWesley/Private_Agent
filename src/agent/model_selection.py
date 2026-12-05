@@ -3,8 +3,10 @@
 
 from __future__ import annotations
 
+import importlib
+
 try:
-    import ollama
+    ollama: Any = importlib.import_module("ollama")
 except Exception:  # noqa: BLE001 - optional dependency
     ollama = None
 

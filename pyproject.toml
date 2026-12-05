@@ -126,4 +126,5 @@ files = [
     "src/rag",
     "src/tools",
     "src/providers",
+    "src/agent",
 ]

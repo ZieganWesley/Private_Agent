@@ -681,7 +681,7 @@ def _run_task_management(
                             "[warning]Plan approval declined; no task actions ran.[/warning]"
                         )
                         continue
-                owner_id = get_tool_context().runtime_owner_id
+                owner_id = get_tool_context().runtime_owner_id or ""
                 lease = memory.get_task_lease(task_id)
                 takeover = False
                 if lease and lease["owner_id"] != owner_id:

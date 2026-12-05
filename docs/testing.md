@@ -77,7 +77,7 @@ an assertion.
 - `mypy` — blocking for the packages in `[tool.mypy] files` (`src/ui`,
   `src/config`, `src/core`, `src/skills`, `src/utils`,
   `src/repository_intelligence`, `src/code_tasks`, `src/rag`, `src/tools`,
-  `src/providers`)
+  `src/providers`, `src/agent`)
 - `python scripts/check_import_budget.py` — core import must stay within 1.5 s
   (median of five runs), which also acts as the startup budget assertion
 - the smoke job, which asserts the import-time budget before running the suite

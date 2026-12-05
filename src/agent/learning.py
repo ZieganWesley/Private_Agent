@@ -206,12 +206,12 @@ def _run_learning_maintenance(memory: PersistentMemory, command: str) -> None:
             ):
                 console.print("[warning]Learning correction cancelled.[/warning]")
                 return
-            item = _resolve_learned_item(memory, item_id)
-            if item is None:
+            resolved = _resolve_learned_item(memory, item_id)
+            if resolved is None:
                 console.print("[warning]Learned item not found.[/warning]")
                 return
             item = memory.update_learned_item(
-                item["item_id"],
+                resolved["item_id"],
                 statement,
                 scope,
             )
@@ -221,10 +221,11 @@ def _run_learning_maintenance(memory: PersistentMemory, command: str) -> None:
         )
         return
     if action in {"view", "disable", "enable", "delete", "review"} and len(parts) >= 3:
-        item = _resolve_learned_item(memory, parts[2])
-        if item is None:
+        resolved = _resolve_learned_item(memory, parts[2])
+        if resolved is None:
             console.print("[warning]Learned item not found.[/warning]")
             return
+        item = resolved
         if action == "view":
             console.print(
                 Panel(

@@ -36,7 +36,7 @@ async def _maintain_task_lease(memory: PersistentMemory, session_id: str) -> Non
             acquired = await asyncio.to_thread(
                 memory.acquire_task_lease,
                 task_id,
-                context.runtime_owner_id,
+                context.runtime_owner_id or "",
                 session_id,
                 lease_seconds=TASK_LEASE_SECONDS,
             )

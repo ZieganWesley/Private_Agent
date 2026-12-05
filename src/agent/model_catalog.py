@@ -323,10 +323,10 @@ def build_model_record(
 
     modalities: tuple[str, ...] = ()
     modality_provenance = PROVENANCE_DEFAULT
-    for provenance, values in modality_candidates:
+    for candidate_provenance, values in modality_candidates:
         if values:
             modalities = tuple(values)
-            modality_provenance = provenance
+            modality_provenance = candidate_provenance
             break
     if not modalities and role in CHAT_ROLES:
         # Every chat endpoint accepts text; say so, but mark it as a default.

@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from langchain_core.messages import ToolMessage
-from rich.console import Group
+from rich.console import Group, RenderableType
 from rich.panel import Panel
 from rich.syntax import Syntax
 from rich.table import Table
@@ -188,7 +188,7 @@ def _append_line_with_file_links(target: Text, line: str) -> None:
     target.append(line[position:])
 
 
-def _render_tool_result_text(result: str) -> Text:
+def _render_tool_result_text(result: str) -> Text | Syntax:
     """Render a tool result, colouring diff-like output when detected.
 
     Unified diffs are rendered with ``rich.syntax.Syntax`` so added and
@@ -226,7 +226,7 @@ def _tool_result_panel(tool_name: str, result: str) -> Panel:
     truncated = len(result) > TOOL_RESULT_PREVIEW_CHARS
     if not preview.strip():
         preview = "(Tool completed with no textual output.)"
-    body: object = _render_tool_result_text(preview)
+    body: RenderableType = _render_tool_result_text(preview)
     if truncated:
         body = Group(body, _result_footer(result, len(preview)))
     symbol = "\u2713" if not _tool_result_is_error(result) else "\u2717"
@@ -273,7 +273,7 @@ def _local_image_input_error(
             "load_workspace_video",
         }:
             continue
-        result = messages_by_call_id.get(call.get("id"), "")
+        result = messages_by_call_id.get(str(call.get("id") or ""), "")
         if "Media capture was declined" in result:
             continue
         if not re.search(r"(?:camera|workspace|video)-image:[0-9a-f]{32}", result):

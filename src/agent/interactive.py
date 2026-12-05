@@ -41,15 +41,6 @@ from .commands.registry import (  # noqa: F401
     resolve_footer_command,
     set_disabled_commands,
 )
-from .commands.registry import (
-    help_groups as _registry_help_groups,
-)
-
-
-def _help_groups() -> dict[str, list[str]]:
-    """Command groups shared by the string help and the rich tree help."""
-    return _registry_help_groups()
-
 
 _FILE_REFERENCE = re.compile(r"(?<!\S)@(?P<path>\"[^\"]+\"|'[^']+'|\S+)")
 _MAX_COMPLETIONS = 200
@@ -157,7 +148,7 @@ def help_renderable(grouped: bool = True):
     )
 
 
-def _help_command_line(command: str, description: str) -> str:
+def _help_command_line(command: str, description: str | None) -> str:
     """Render one help command entry, striking disabled thinking commands."""
     if command in _DISABLED_COMMANDS:
         return (
@@ -382,14 +373,14 @@ async def prompt_user_input(
 ) -> str:
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         return console.input(prompt_message, markup=False)
-    session = PromptSession(
+    session: PromptSession[str] = PromptSession(
         completer=AgentCompleter(workspace_root, skills),
         complete_while_typing=True,
         enable_history_search=True,
         history=history,
         key_bindings=build_prompt_key_bindings(),
     )
-    kwargs = {}
+    kwargs: dict[str, Any] = {}
     if bottom_toolbar:
         kwargs["bottom_toolbar"] = bottom_toolbar
     if on_resize is not None:

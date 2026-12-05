@@ -3,7 +3,7 @@ import asyncio
 import importlib.util
 import logging
 import re
-from typing import Any, TYPE_CHECKING
+from typing import Any, cast, TYPE_CHECKING
 from ui.startup import ready_header
 
 from config import (
@@ -87,7 +87,6 @@ if TYPE_CHECKING:
     from skills import load_skills_from_folder, match_skill_by_relevancy  # noqa: F401
     from tools import (
         AVAILABLE_TOOLS,
-        LOCAL_MEDIA_TOOL_NAMES,
         LOCAL_ONLY_NETWORK_TOOL_NAMES,
         MCP_TOOL_NAMES,
         MCP_TOOL_SOURCES,
@@ -566,7 +565,7 @@ async def _choose_provider(
                 prompt="Select model choice",
             )
             try:
-                selected_model = available_models[int(_model_choice) - 1]
+                selected_model = available_models[int(_model_choice or "") - 1]
             except TypeError, ValueError, IndexError:
                 selected_model = available_models[0]
         console.print(
@@ -753,7 +752,8 @@ async def _choose_provider(
         )
     )
     include_private_context = (
-        provider_type == "local" or preference.online_selection["share_context"]
+        provider_type == "local"
+        or cast("dict[str, Any]", preference.online_selection)["share_context"]
     )
     startup_memory_context = (
         await asyncio.to_thread(

@@ -21,7 +21,11 @@ from .turn_control import TurnController
 
 @runtime_checkable
 class SteeringInput(Protocol):
-    """Minimal contract for a steering input surface (e.g. ChatScreenUI)."""
+    """Minimal contract for a steering input surface (e.g. ChatScreenUI).
+
+    The channel only reads live lines through the pane: submitting, pausing
+    and resuming steering are its own methods, not the pane's.
+    """
 
     input_buffer: str
 
@@ -31,12 +35,6 @@ class SteeringInput(Protocol):
         should_stop: Callable[[], bool] | None = None,
         is_paused: Callable[[], bool] | None = None,
     ) -> str | None: ...
-
-    def submit(self, text: str) -> None: ...
-
-    def pause(self) -> None: ...
-
-    def resume(self) -> None: ...
 
 
 class InputChannel:
