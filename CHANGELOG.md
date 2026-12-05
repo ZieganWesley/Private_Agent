@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.3.4 - 2026-12-05
+
+## Bug Fixes
+
+- **cd:** sync stale checkout to latest main and make release commit idempotent
+
 ## v0.3.3 - 2026-12-05
 
 ## Bug Fixes
