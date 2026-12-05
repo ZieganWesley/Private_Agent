@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.3.5 - 2026-12-05
+
+## Bug Fixes
+
+- **cd:** explicitly fetch tags on checkout for reliable release tagging
+
 ## v0.3.4 - 2026-12-05
 
 ## Bug Fixes
