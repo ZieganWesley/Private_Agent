@@ -393,6 +393,7 @@ def describe_tool_catalog() -> list[dict[str, str]]:
             "search_workspace_symbols",
             "inspect_workspace_git",
             "preview_workspace_patch",
+            "preview_workspace_patch_hunks",
         }:
             permission = (
                 "no approval required; reads local SQLite history"
@@ -670,6 +671,7 @@ from .filesystem import (
     inspect_workspace_git,
     list_directory,
     preview_workspace_patch,
+    preview_workspace_patch_hunks,
     read_local_file,
     rename_workspace_file,
     search_workspace_files,
@@ -739,6 +741,7 @@ AVAILABLE_TOOLS = {
     "create_pull_request": create_pull_request,
     "edit_local_file": edit_local_file,
     "preview_workspace_patch": preview_workspace_patch,
+    "preview_workspace_patch_hunks": preview_workspace_patch_hunks,
     "apply_workspace_patch": apply_workspace_patch,
     "rename_workspace_file": rename_workspace_file,
     "delete_workspace_file": delete_workspace_file,

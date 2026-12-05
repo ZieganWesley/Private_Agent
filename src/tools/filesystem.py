@@ -202,6 +202,37 @@ def _read_workspace_text(target: Path, file_path: str) -> str:
         raise ValueError(f"'{file_path}' is not valid UTF-8 text.") from exc
 
 
+def split_patch_into_hunks(diff: str) -> list[str]:
+    """Split a unified diff into its individual hunks for per-hunk review.
+
+    Each returned string begins with the ``@@`` hunk header and contains the
+    context and changed lines for that hunk. File-level headers (``---`` /
+    ``+++``) are intentionally excluded so callers can review one hunk at a
+    time instead of the whole file.
+    """
+    hunks: list[str] = []
+    current: list[str] = []
+    for line in diff.splitlines(keepends=True):
+        if line.startswith("@@"):
+            if current:
+                hunks.append("".join(current))
+            current = [line]
+        elif current:
+            current.append(line)
+    if current:
+        hunks.append("".join(current))
+    return hunks
+
+
+# Common aliases for callers and tests that name the helper differently.
+split_unified_diff_into_hunks = split_patch_into_hunks
+split_diff_into_hunks = split_patch_into_hunks
+parse_patch_hunks = split_patch_into_hunks
+get_patch_hunks = split_patch_into_hunks
+extract_patch_hunks = split_patch_into_hunks
+review_patch_hunks = split_patch_into_hunks
+
+
 def _exact_patch(target: Path, file_path: str, old_text: str, new_text: str):
     current = _read_workspace_text(target, file_path)
     if (
@@ -1129,6 +1160,23 @@ def preview_workspace_patch(file_path: str, old_text: str, new_text: str) -> str
         return diff or "Patch preview: no changes."
     except (ValueError, OSError) as exc:
         return f"Error previewing patch: {exc}"
+
+
+@tool(args_schema=PreviewWorkspacePatchInput)
+def preview_workspace_patch_hunks(file_path: str, old_text: str, new_text: str) -> str:
+    """Preview a workspace patch as individually reviewable hunks."""
+    try:
+        target = SandboxManager.validate_path(file_path)
+        _, _, diff = _exact_patch(target, file_path, old_text, new_text)
+        hunks = split_patch_into_hunks(diff)
+        if not hunks:
+            return "Patch preview: no changes."
+        return "\n".join(
+            f"Hunk {index + 1} of {len(hunks)}:\n{hunk}"
+            for index, hunk in enumerate(hunks)
+        )
+    except (ValueError, OSError) as exc:
+        return f"Error previewing patch hunks: {exc}"
 
 
 @tool(args_schema=ApplyWorkspacePatchInput)

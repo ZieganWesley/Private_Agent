@@ -71,6 +71,7 @@ _register(
     {
         "apply_workspace_patch",
         "preview_workspace_patch",
+        "preview_workspace_patch_hunks",
         "edit_local_file",
         "rename_workspace_file",
         "delete_workspace_file",
