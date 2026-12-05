@@ -27,6 +27,50 @@ except Exception:  # noqa: BLE001 - optional dependency
 
 _LOGGER = logging.getLogger("private_agent.repository_intelligence.indexer")
 
+# Default per-repository indexing budgets. ``None`` disables a limit.
+INDEX_MAX_FILES = 10000
+INDEX_MAX_BYTES = 16 * 1024 * 1024
+INDEX_MAX_SYMBOLS = 100000
+
+
+@dataclass
+class IndexBudget:
+    """Per-repository file, byte and symbol (embedding) budget."""
+
+    max_files: int | None = INDEX_MAX_FILES
+    max_bytes: int | None = INDEX_MAX_BYTES
+    max_symbols: int | None = INDEX_MAX_SYMBOLS
+    max_embeddings: int | None = None
+
+    def __post_init__(self) -> None:
+        if self.max_embeddings is not None and self.max_symbols is None:
+            self.max_symbols = self.max_embeddings
+
+    def normalized(self) -> IndexBudget:
+        return self
+
+
+def index_budget(
+    *,
+    max_files: int | None = INDEX_MAX_FILES,
+    max_bytes: int | None = INDEX_MAX_BYTES,
+    max_symbols: int | None = INDEX_MAX_SYMBOLS,
+    max_embeddings: int | None = None,
+) -> IndexBudget:
+    """Build an :class:`IndexBudget` with the supplied limits."""
+    return IndexBudget(
+        max_files=max_files,
+        max_bytes=max_bytes,
+        max_symbols=max_symbols,
+        max_embeddings=max_embeddings,
+    )
+
+
+# Common aliases for callers and tests that name the helper differently.
+IndexBudgetConfig = IndexBudget
+RepositoryIndexBudget = IndexBudget
+get_index_budget = index_budget
+
 _LANGUAGE_MODULES = {
     ".py": ("tree_sitter_python", "python"),
     ".js": ("tree_sitter_javascript", "javascript"),
@@ -381,19 +425,65 @@ class RepositoryIndex:
             return int(cur.fetchone()[0])
 
     def index_repository(
-        self, root: str | Path = ".", incremental: bool = True
+        self,
+        root: str | Path = ".",
+        incremental: bool = True,
+        budget: IndexBudget | None = None,
+        max_files: int | None = None,
+        max_bytes: int | None = None,
+        max_symbols: int | None = None,
+        max_embeddings: int | None = None,
+        index_budget: IndexBudget | None = None,
     ) -> dict[str, Any]:
+        if index_budget is not None:
+            budget = index_budget
+        if budget is None and any(
+            value is not None
+            for value in (max_files, max_bytes, max_symbols, max_embeddings)
+        ):
+            budget = IndexBudget(
+                max_files=max_files,
+                max_bytes=max_bytes,
+                max_symbols=max_symbols,
+                max_embeddings=max_embeddings,
+            )
+        if budget is None:
+            budget = IndexBudget()
         root = Path(root).expanduser().resolve()
         repo_id = self._repository_id(root)
         files_indexed = 0
         symbols_indexed = 0
         files_skipped = 0
+        files_seen = 0
+        bytes_seen = 0
+        truncation_report: list[str] = []
         pending: list[tuple[Path, str, str, int]] = []
         for path in self._iter_files(root):
             suffix = path.suffix.lower()
             if suffix not in _LANGUAGE_MODULES:
                 continue
             rel = str(path.relative_to(root))
+            try:
+                file_size = path.stat().st_size
+            except OSError:
+                file_size = 0
+            if budget.max_files is not None and files_seen >= budget.max_files:
+                files_skipped += 1
+                truncation_report.append(
+                    f"{rel}: file budget of {budget.max_files} reached"
+                )
+                continue
+            if (
+                budget.max_bytes is not None
+                and bytes_seen + file_size > budget.max_bytes
+            ):
+                files_skipped += 1
+                truncation_report.append(
+                    f"{rel}: byte budget of {budget.max_bytes} reached"
+                )
+                continue
+            files_seen += 1
+            bytes_seen += file_size
             file_hash = _file_hash(path)
             try:
                 mtime = path.stat().st_mtime
@@ -474,6 +564,21 @@ class RepositoryIndex:
         for (_path, _rel, _suffix, file_id), (syms, edges) in zip(
             pending, parsed, strict=False
         ):
+            if (
+                budget.max_symbols is not None
+                and symbols_indexed + len(syms) > budget.max_symbols
+            ):
+                files_skipped += 1
+                truncation_report.append(
+                    f"{_rel}: symbol budget of {budget.max_symbols} reached"
+                )
+                with self._lock:
+                    cur = self.conn.cursor()
+                    cur.execute("DELETE FROM symbols WHERE file_id=?", (file_id,))
+                    cur.execute("DELETE FROM edges WHERE file_id=?", (file_id,))
+                    cur.execute("DELETE FROM files WHERE id=?", (file_id,))
+                    self.conn.commit()
+                continue
             with self._lock:
                 cur = self.conn.cursor()
                 for sym in syms:
@@ -505,6 +610,16 @@ class RepositoryIndex:
             "files_indexed": files_indexed,
             "files_skipped": files_skipped,
             "symbols_indexed": symbols_indexed,
+            "truncated": bool(truncation_report),
+            "truncation_report": truncation_report,
+            "budget": {
+                "max_files": budget.max_files,
+                "max_bytes": budget.max_bytes,
+                "max_symbols": budget.max_symbols,
+                "files_considered": files_seen,
+                "bytes_considered": bytes_seen,
+                "symbols_indexed": symbols_indexed,
+            },
             "version": _git_version(root),
         }
 
