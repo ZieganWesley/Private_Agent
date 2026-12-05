@@ -1,6 +1,6 @@
 {
   "description": "Ratios measured on the machine below, relative to a fixed pure-Python calibration workload. Each in-process ratio comes from interleaved pairs: the calibration workload and an equally sized chunk of benchmark work are timed alternately and both totals are summed, and the recorded value is the median of repeated measurements. Only 'ratios' is compared; 'reference_seconds' is a one-off wall-clock measurement kept for context and is never used by the check.",
-  "format": 5,
+  "format": 6,
   "reference_hardware": {
     "cpu_count": 2,
     "platform": "Linux-6.11.0-1018-azure-x86_64-with-glibc2.39",
@@ -8,24 +8,24 @@
   },
   "reference_measured_at": "2026-12-05",
   "ratios": {
-    "completion": 0.0029,
+    "completion": 0.003,
     "keystroke_latency": 0.0021,
     "populated_repaint": 0.0021,
-    "rag_refresh": 0.0195,
+    "rag_refresh": 0.02,
     "sandbox_validation": 0.0001,
-    "scroll_render": 0.0042,
-    "startup_import": 1.7267,
+    "scroll_render": 0.0043,
+    "startup_import": 1.5456,
     "tool_calculation": 0.0005
   },
   "reference_seconds": {
     "completion": 0.002,
     "keystroke_latency": 0.001,
-    "offline_token_count": 1.331,
+    "offline_token_count": 1.386,
     "populated_repaint": 0.001,
     "rag_refresh": 0.012,
     "sandbox_validation": 0.0,
     "scroll_render": 0.003,
-    "startup_import": 1.171,
+    "startup_import": 1.003,
     "tool_calculation": 0.0
   }
 }
