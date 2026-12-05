@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.3.11 - 2026-12-05
+
+## Performance
+
+- re-baseline perf_baseline.json on CI runner (format 5)
+- make calibration workload representative of benchmark work
+
 ## v0.3.10 - 2026-12-05
 
 ## Build & Maintenance
