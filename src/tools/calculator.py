@@ -3,6 +3,7 @@
 import ast
 import math
 import operator
+from functools import lru_cache
 
 from langchain_core.tools import tool
 
@@ -32,6 +33,11 @@ _ALLOWED_FUNCS = {
 }
 
 
+@lru_cache(maxsize=512)
+def _parse_expression(expression: str):
+    return ast.parse(expression, mode="eval")
+
+
 def _eval(node):
     if isinstance(node, ast.Expression):
         return _eval(node.body)
@@ -52,7 +58,7 @@ def _eval(node):
 def calculate(expression: str) -> str:
     """Evaluate a mathematical expression safely."""
     try:
-        tree = ast.parse(expression, mode="eval")
+        tree = _parse_expression(expression)
         result = _eval(tree)
         return str(result)
     except (
