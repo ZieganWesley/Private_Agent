@@ -13,6 +13,7 @@ part of ``replacement`` that follows what the user already typed).
 
 from __future__ import annotations
 
+import bisect
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -153,6 +154,8 @@ class CommandCompleter:
         self.skills = dict(skills or {})
         self.limit = max(1, int(limit))
         self.disabled_commands = frozenset(disabled_commands or ())
+        self._sorted_commands = sorted(self.commands)
+        self._sorted_custom_commands = sorted(self.custom_commands)
 
     def suggestions(self, text: str) -> tuple[Suggestion, ...]:
         """Return every completion that applies to the line, best first."""
@@ -198,34 +201,46 @@ class CommandCompleter:
         return ()
 
     def _slash_command_suggestions(self, text: str) -> tuple[Suggestion, ...]:
-        suggestions: list[Suggestion] = [
-            _suggestion(
-                text,
-                display=name,
-                start=0,
-                end=len(text),
-                replacement=name,
-                meta=description,
-                disabled=name in self.disabled_commands,
+        suggestions: list[Suggestion] = []
+        start_index = bisect.bisect_left(self._sorted_commands, text)
+        for name in self._sorted_commands[start_index:]:
+            if not name.startswith(text):
+                break
+            if (
+                name in self.disabled_commands
+                and name not in _DISABLED_VISIBLE_COMMANDS
+            ):
+                continue
+            suggestions.append(
+                _suggestion(
+                    text,
+                    display=name,
+                    start=0,
+                    end=len(text),
+                    replacement=name,
+                    meta=self.commands[name],
+                    disabled=name in self.disabled_commands,
+                )
             )
-            for name, description in self.commands.items()
-            if name.startswith(text)
-            and (
-                name not in self.disabled_commands or name in _DISABLED_VISIBLE_COMMANDS
-            )
-        ]
-        suggestions.extend(
-            _suggestion(
-                text,
-                display=name,
-                start=0,
-                end=len(text),
-                replacement=name,
-                meta="custom command",
-            )
-            for name in self.custom_commands
-            if name.startswith(text)
-        )
+            if len(suggestions) >= self.limit:
+                break
+        if len(suggestions) < self.limit:
+            start_index = bisect.bisect_left(self._sorted_custom_commands, text)
+            for name in self._sorted_custom_commands[start_index:]:
+                if not name.startswith(text):
+                    break
+                suggestions.append(
+                    _suggestion(
+                        text,
+                        display=name,
+                        start=0,
+                        end=len(text),
+                        replacement=name,
+                        meta="custom command",
+                    )
+                )
+                if len(suggestions) >= self.limit:
+                    break
         return tuple(suggestions[: self.limit])
 
     def _session_command_suggestions(

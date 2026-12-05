@@ -265,9 +265,14 @@ def _split_code(text: str, settings: ChunkingSettings) -> list[str]:
 
 
 def _cosine_distance(left: Sequence[float], right: Sequence[float]) -> float:
-    dot = sum(a * b for a, b in zip(left, right, strict=False))
-    norm = math.sqrt(sum(a * a for a in left)) * math.sqrt(sum(b * b for b in right))
-    return 1.0 - dot / norm if norm else 1.0
+    import numpy as np
+
+    a = np.asarray(left, dtype=float)
+    b = np.asarray(right, dtype=float)
+    denom = float(np.linalg.norm(a) * np.linalg.norm(b))
+    if denom == 0.0:
+        return 1.0
+    return 1.0 - float(np.dot(a, b)) / denom
 
 
 def _percentile(values: Sequence[float], percentile: float) -> float:

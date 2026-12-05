@@ -24,12 +24,7 @@ from langchain_core.messages import (
 from prompt_toolkit.history import InMemoryHistory
 from rich.table import Table
 from . import capabilities as capability_packs
-from ui import json_output
 from . import runtime_f_integration as f_integration
-from ui.chat_ui import ChatTranscript
-from ui.markup import citation_line, plan_line, verification_line
-from ui.startup import ready_header, startup_section
-from ui.tool_catalog import print_tool_catalog as _render_tool_catalog
 
 from config import (
     AGENT_PERMISSION_MODE,
@@ -349,6 +344,8 @@ def _print_tool_catalog(
     unavailable_names=frozenset(),
     override_tool_list=OVERRIDE_TOOL_LIST,
 ):
+    from ui.tool_catalog import print_tool_catalog as _render_tool_catalog
+
     _render_tool_catalog(
         entries,
         unavailable_names=unavailable_names,
@@ -1295,6 +1292,8 @@ async def _build_session_setup(
             "Online configuration is available.[/warning]"
         )
     if verbose_startup:
+        from ui.startup import startup_section
+
         console.print(
             startup_section(
                 "Configuration",
