@@ -94,7 +94,7 @@ class ConversationMixin:
                 )
             rows = cursor.fetchall()
 
-        messages = []
+        messages: list[BaseMessage] = []
         for r in reversed(rows):
             role = r[1].lower()
             content = r[2]

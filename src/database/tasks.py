@@ -34,6 +34,8 @@ from plan_limits import (
     PLAN_MAX_TEXT_ITEMS,
 )
 
+from .records import require_record
+
 _LOGGER = logging.getLogger("private_agent.database.memory")
 
 
@@ -330,7 +332,7 @@ class TaskMixin:
                 {"goal": goal, "task_type": task_type},
             )
             self._refresh_task_resume_capsule(task_id)
-        return self.get_task(task_id)
+        return require_record(self.get_task(task_id), kind="Task", key=task_id)
 
     def revise_task_plan(
         self,
@@ -418,7 +420,7 @@ class TaskMixin:
                 {"previous_revision": expected_revision},
             )
             self._refresh_task_resume_capsule(task_id)
-        return self.get_task(task_id)
+        return require_record(self.get_task(task_id), kind="Task", key=task_id)
 
     def list_tasks(self, limit: int = 50) -> list[dict]:
         limit = max(1, min(int(limit), 100))
@@ -644,7 +646,7 @@ class TaskMixin:
                 {"scope": scope, "digest": digest},
             )
             self._refresh_task_resume_capsule(task_id)
-        return self.get_task(task_id)
+        return require_record(self.get_task(task_id), kind="Task", key=task_id)
 
     def acquire_task_lease(
         self,
@@ -796,7 +798,7 @@ class TaskMixin:
                 raise ValueError("Todo step not found in the active plan.")
             if status in {"in_progress", "reported_done"}:
                 plan_steps = json.loads(plan[1]).get("steps", [])
-                dependencies = next(
+                dependencies: list[str] = next(
                     (
                         item.get("dependencies", [])
                         for item in plan_steps
@@ -843,7 +845,7 @@ class TaskMixin:
                 {"step_id": step_id, "status": status, "evidence": evidence},
             )
             self._refresh_task_resume_capsule(task_id)
-        return self.get_task(task_id)
+        return require_record(self.get_task(task_id), kind="Task", key=task_id)
 
     def verify_task_step(
         self,
@@ -899,7 +901,7 @@ class TaskMixin:
                 {"step_id": step_id, "evidence": evidence},
             )
             self._refresh_task_resume_capsule(task_id)
-        return self.get_task(task_id)
+        return require_record(self.get_task(task_id), kind="Task", key=task_id)
 
     def record_task_validation(
         self,
@@ -948,7 +950,7 @@ class TaskMixin:
                 {"evidence": evidence},
             )
             self._refresh_task_resume_capsule(task_id)
-        return self.get_task(task_id)
+        return require_record(self.get_task(task_id), kind="Task", key=task_id)
 
     def set_task_status(
         self,
@@ -1024,7 +1026,7 @@ class TaskMixin:
                 task_id, task[0], status, {"previous_status": task[1]}
             )
             self._refresh_task_resume_capsule(task_id)
-        return self.get_task(task_id)
+        return require_record(self.get_task(task_id), kind="Task", key=task_id)
 
     def complete_task(
         self,
@@ -1183,7 +1185,7 @@ class TaskMixin:
                 task_id, task[0], "completed", {"verified_steps_only": True}
             )
             self._refresh_task_resume_capsule(task_id)
-        completed = self.get_task(task_id)
+        completed = require_record(self.get_task(task_id), kind="Task", key=task_id)
         completed["episode_id"] = episode_cursor.lastrowid
         return completed
 
@@ -1213,7 +1215,7 @@ class TaskMixin:
                 "user_rated",
                 {"rating": rating, "rating_is_subjective": True},
             )
-        return self.get_task(task_id)
+        return require_record(self.get_task(task_id), kind="Task", key=task_id)
 
     def delete_task_records(self, task_id: str) -> dict:
         """Delete a non-active task and its linked learning, episode, and skill metadata."""

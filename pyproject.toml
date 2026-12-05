@@ -127,4 +127,5 @@ files = [
     "src/tools",
     "src/providers",
     "src/agent",
+    "src/database",
 ]

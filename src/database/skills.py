@@ -53,7 +53,10 @@ class SkillMixin:
                     source_task_id,
                 ),
             )
-            return int(cursor.lastrowid)
+            row_id = cursor.lastrowid
+            if row_id is None:
+                raise RuntimeError("SQLite did not report a row id for the insert")
+            return int(row_id)
 
     def get_recent_skill_files(
         self,

@@ -16,6 +16,8 @@ import time
 import uuid
 from typing import Any
 
+from .records import require_record
+
 _LOGGER = logging.getLogger("private_agent.database.missions")
 MISSION_STATUSES = {
     "planning",
@@ -174,7 +176,9 @@ class MissionMixin:
             "created",
             {"goal": goal, "status": status},
         )
-        return self.get_mission(mission_id)
+        return require_record(
+            self.get_mission(mission_id), kind="Mission", key=mission_id
+        )
 
     def get_mission(self, mission_id: str) -> dict | None:
         self._ensure_mission_tables()

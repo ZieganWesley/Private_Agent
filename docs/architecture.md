@@ -87,7 +87,8 @@ module that now owns each exported name.
 CI (`.github/workflows/CI.yml`) runs lint, mypy (fully blocking for every
 package in `[tool.mypy] files`: `src/ui`, `src/config`, `src/core`,
 `src/skills`, `src/utils`, `src/repository_intelligence`,
-`src/code_tasks`, `src/rag`, `src/tools`, `src/providers` and `src/agent`), smoke tests
+`src/code_tasks`, `src/rag`, `src/tools`, `src/providers`, `src/agent` and
+`src/database`), smoke tests
 with the import budget, the full
 test suite,
 security scans and the performance gate. CD (`.github/workflows/CD.yml`) derives

@@ -123,9 +123,9 @@ Guard tests: `tests/unit/test_ui_boundaries.py`, `tests/unit/test_status.py`,
 - **Low** MyPy is blocking for every package in `[tool.mypy] files` (`src/ui`,
   `src/config`, `src/core`, `src/skills`, `src/utils`,
   `src/repository_intelligence`, `src/code_tasks`, `src/rag`, `src/tools`,
-  `src/providers`, `src/agent`) and runs in CI without
-  `continue-on-error`; the rest of `src` becomes blocking once its
-  lazy-import and sqlite typing issues are resolved.
+  `src/providers`, `src/agent`, `src/database`) and runs in CI without
+  `continue-on-error`; the remaining `src` modules become blocking once their
+  lazy-import typing issues are resolved.
 - **Low** Module size guardrails are updated for the split runtime modules.
 - **Low** The import budget gate fails on a near-doubling startup regression,
   using the median of five runs.

@@ -21,6 +21,8 @@ from config import (
     MAX_LEARNED_ITEM_CHARS,
 )
 
+from .records import require_record
+
 
 class LearningMixin:
     """Learned-item storage, review and retrieval."""
@@ -133,7 +135,9 @@ class LearningMixin:
                     f"+{LEARNED_ITEM_REVIEW_DAYS} days",
                 ),
             )
-        return self.get_learned_item(item_id)
+        return require_record(
+            self.get_learned_item(item_id), kind="Learned item", key=item_id
+        )
 
     def list_learned_items(self, *, include_disabled: bool = True) -> list[dict]:
         query = "SELECT item_id FROM agent_learned_items"
@@ -205,7 +209,9 @@ class LearningMixin:
             )
             if cursor.rowcount != 1:
                 raise ValueError("Learned item was not found.")
-        return self.get_learned_item(item_id)
+        return require_record(
+            self.get_learned_item(item_id), kind="Learned item", key=item_id
+        )
 
     def review_learned_item(self, item_id: str) -> dict:
         """Renew an item only after the user explicitly confirms it remains useful."""
@@ -223,7 +229,9 @@ class LearningMixin:
             )
             if cursor.rowcount != 1:
                 raise ValueError("Learned item was not found.")
-        return self.get_learned_item(item_id)
+        return require_record(
+            self.get_learned_item(item_id), kind="Learned item", key=item_id
+        )
 
     def set_learned_item_status(self, item_id: str, status: str) -> dict:
         if status not in {"active", "disabled"}:
@@ -236,7 +244,9 @@ class LearningMixin:
             )
             if cursor.rowcount != 1:
                 raise ValueError("Learned item was not found.")
-        return self.get_learned_item(item_id)
+        return require_record(
+            self.get_learned_item(item_id), kind="Learned item", key=item_id
+        )
 
     def delete_learned_item(self, item_id: str) -> bool:
         with self._lock, self._write_transaction():
