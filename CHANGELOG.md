@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.2 - 2026-12-05
+
+## Other Changes
+
+- Fix CI Security Audit: make pip-audit ignore count match advisories
+- Fix CI Security Audit: ignore known chromadb advisories in pip-audit
+
+## Merged Pull Requests
+
+- #110
+- #111
+
 ## v0.3.1 - 2026-12-05
 
 ## Other Changes
