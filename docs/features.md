@@ -149,9 +149,9 @@ today and links to the docs that own each detail.
   changes meaning or is removed.
 - Human startup and `[Turn]` ribbon lines can still be printed alongside, so
   a reader should parse the lines that begin with `{`.
-- Events today: `turn_started`, `iteration_finished`, `turn_finished`, the
-  final `response`, and the bus events (such as tool results) written by the
-  same module.
+- Events today: `session_start`/`session_resume`, `turn_started`,
+  `iteration_finished`, `turn_finished`, the final `response`, and the bus
+  events (such as tool results) written by the same module.
 
 ## Plugins
 
