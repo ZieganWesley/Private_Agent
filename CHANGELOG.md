@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.3.8 - 2026-12-05
+
+## Bug Fixes
+
+- format PROD_UI fixture per ruff
+- remove personal home-directory path from PROD_UI fixture
+
 ## v0.3.7 - 2026-12-05
 
 ## Bug Fixes
