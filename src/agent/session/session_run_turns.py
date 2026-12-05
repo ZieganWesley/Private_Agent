@@ -8,6 +8,10 @@ from __future__ import annotations
 import functools
 from typing import Any
 
+from ui import json_output
+from ui.chat_ui import ChatTranscript
+from ui.markup import plan_line
+
 from ..session.session_types import SessionRuntime
 
 
@@ -645,7 +649,7 @@ async def run_turns(
                 if non_interactive:
                     if output == "json":
                         _rt.sys.stdout.write(
-                            _rt.json_output.event_line(
+                            json_output.event_line(
                                 {"response": _rt._LAST_HEADLESS_RESPONSE}
                             )
                         )
@@ -1479,7 +1483,7 @@ async def run_turns(
                 interactive=interactive, session_ui=session_ui
             )
             start_time = _rt.time.monotonic()
-            chat_transcript = _rt.ChatTranscript(console=_rt.console, sink=chat_screen)
+            chat_transcript = ChatTranscript(console=_rt.console, sink=chat_screen)
             chat_transcript.add_message("user", user_input, echo=False)
             deadline = start_time + _rt.MAX_TASK_SECONDS
             with _rt.f_integration.guard_turn_start(_f_state):
@@ -1551,7 +1555,7 @@ async def run_turns(
                     ):
                         plan_text = str(response.content).strip()
                         if plan_text:
-                            session_ui.print_markup(_rt.plan_line(plan_text))
+                            session_ui.print_markup(plan_line(plan_text))
                     iteration_label = (
                         f"{iteration} of {tool_iteration_limit}"  # noqa: B023
                         if tool_iteration_limit is not None  # noqa: B023
