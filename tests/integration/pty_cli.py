@@ -87,6 +87,20 @@ class _FakeLLM:
                     "Final answer survives the resize reflow with its full text."
                 )
             )
+        if os.environ.get("PA_PTY_SHELL_TOOL_CALL"):
+            self.calls += 1
+            if self.calls == 1:
+                return AIMessage(
+                    content="",
+                    tool_calls=[
+                        {
+                            "name": "run_shell_command",
+                            "args": {"command": "echo PTY_SHELL_OK"},
+                            "id": "pty-shell-call",
+                        }
+                    ],
+                )
+            return AIMessage(content="shell command completed")
         if not os.environ.get("PA_PTY_TOOL_CALL"):
             raise RuntimeError("the PTY test must not call the model")
         self.calls += 1
