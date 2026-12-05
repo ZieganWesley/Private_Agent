@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.3.7 - 2026-12-05
+
+## Bug Fixes
+
+- **cd:** harden workflow — pin actions, drop caches, fix template injection
+
 ## v0.3.6 - 2026-12-05
 
 ## Bug Fixes
