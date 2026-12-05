@@ -42,6 +42,7 @@ jobs:
           # Release from the exact commit CI validated, or the pushed tag.
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           fetch-depth: 0
+          fetch-tags: true
 
       - name: Sync checkout to latest main
         if: github.event_name == 'workflow_run'
