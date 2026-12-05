@@ -6,7 +6,7 @@ from pathlib import Path
 
 from ui.completion import _DISABLED_VISIBLE_COMMANDS
 
-DOCS = (Path("docs/FEATURES.md"), Path("docs/UI.md"))
+DOCS = (Path("docs/features.md"), Path("docs/ui.md"))
 
 
 def test_visible_disabled_commands_are_documented():

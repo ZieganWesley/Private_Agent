@@ -47,6 +47,8 @@ def _sample(rag_ratio, rag_seconds):
             "rag_refresh": rag_ratio,
             "scroll_render": 0.01,
             "completion": 0.005,
+            "tool_calculation": 0.02,
+            "sandbox_validation": 0.03,
         },
         "calibration_seconds": {"child_process": 0.2, "in_process": 0.1},
         "reference_seconds": {
@@ -54,6 +56,8 @@ def _sample(rag_ratio, rag_seconds):
             "rag_refresh": rag_seconds,
             "scroll_render": 0.002,
             "completion": 0.001,
+            "tool_calculation": 0.002,
+            "sandbox_validation": 0.002,
             "offline_token_count": 1.0,
         },
         "offline_token_count": 601,
@@ -78,6 +82,8 @@ def test_median_results_records_the_median_of_repeated_measurements():
         ({"scroll_render": 0.121}, ["scroll_render"]),
         ({"completion": 0.0121}, ["completion"]),
         ({"startup_import": 12.1}, ["startup_import"]),
+        ({"tool_calculation": 0.121}, ["tool_calculation"]),
+        ({"sandbox_validation": 0.1}, []),
     ],
 )
 def test_compare_flags_growth_over_the_limit_per_benchmark(current, expected):
@@ -86,11 +92,23 @@ def test_compare_flags_growth_over_the_limit_per_benchmark(current, expected):
         "rag_refresh": 0.1,
         "scroll_render": 0.1,
         "completion": 0.01,
+        "tool_calculation": 0.1,
+        "sandbox_validation": 0.1,
     }
 
     problems = perf_check.compare(current, baseline)
 
     assert [problem.split(" grew")[0] for problem in problems] == expected
+
+
+def test_main_accepts_check_and_rejects_combining_it_with_update(capsys):
+    with pytest.raises(SystemExit) as excinfo:
+        perf_check.main(["--check", "--update-baseline"])
+
+    assert excinfo.value.code == 2
+    assert (
+        "--check cannot be combined with --update-baseline" in capsys.readouterr().err
+    )
 
 
 def test_committed_baseline_covers_every_compared_benchmark():

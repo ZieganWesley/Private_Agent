@@ -1,0 +1,195 @@
+# Features
+
+Private Agent is a local-first terminal agent. This page lists what ships
+today and links to the docs that own each detail.
+
+## Session flow
+
+1. `src/cli.py` parses flags (`--doctor`, `--config`, `--resume`,
+   `--list-sessions`, `--session`, `--sandbox-allow-network`, `--light`,
+   `--accessible`, `--debug-log`) and starts the session loop.
+2. `agent/runtime.py` prepares the session and binds the provider; provider and
+   model selection live in `agent/provider_selection.py`.
+3. `agent/session/session_orchestration.py` starts the chat surface through
+   `ui/session_ui.py`, which owns the full-screen layout (ready header,
+   conversation pane, input pane, live status ribbon).
+4. `agent/turn_executor.py` runs each turn: context assembly, the model call,
+   authorized tool calls through the sandbox, and the streaming reply.
+5. `agent/command_dispatch.py` handles slash commands; `/mission` and `/stop`
+   drive the mission loop and turn control.
+6. `database/` persists conversations, episodes, learned items, tasks, skills
+   and missions; `rag/` keeps the local index.
+
+## Models and providers
+
+- Local runtimes: Ollama, LM Studio and llama.cpp, discovered from
+  `models.endpoints`, `models.local_openai_compatible_endpoints` and the
+  legacy `ollama_base_url(s)` (mirrored, never duplicated).
+- Online providers: OpenAI-compatible endpoints with per-session consent,
+  retries (`online_max_retries`), `provider_api_mode` (`chat`, `completions`,
+  `responses`), and `raw_completions_enabled` for raw `/v1/completions`.
+- Role routing: `chat`, `embedding`, `rerank` and `native` roles, so
+  embedding and reranker models are filtered out of chat lists while staying
+  available for retrieval and reranking.
+- Capability probing with a cached TTL (`endpoint_probe_ttl_seconds`):
+  tools, function calls, structured output, thinking, vision, audio and
+  context window.
+- `models.thinking_override` / `THINKING_OVERRIDE` force thinking commands on
+  for providers that do not advertise thinking (see below).
+
+## Chat input and completion
+
+- Typing `/` opens a scrollable completion list in the input pane, capped at
+  five rows.
+- `↑`/`↓` move the highlight in the drawn top-to-bottom order (up toward the
+  first entry, down toward the last).
+- `Enter` fills the highlighted command into the input line; a following
+  `Enter` submits the completed command. A command typed in full submits on
+  the first `Enter`.
+- `Tab` accepts the selected completion, cycles through the list on repeated
+  presses, completes argument commands to their first argument, and never
+  re-echoes the line.
+- `Escape` closes the list without losing the typed line; `Ctrl+U` clears it.
+- Typing `@` completes workspace files; `/add ` completes directories;
+  `/skills `, `/thinking `, `/think ` and `/effort ` complete arguments.
+- During a turn the same pane accepts steering text, `/stop` cancels the turn,
+  and `Ctrl+C` clears the draft before it stops the run.
+- Disabled entries stay visible but struck through and dimmed; `Tab` skips
+  them (see [Disabled commands UX](#disabled-commands-ux)).
+
+## Tools
+
+- Filesystem tools: read, list, search, edit and git inspection, all bounded
+  to the workspace (`max_read_file_bytes`, `file_read_chunk_bytes`).
+- Shell tool: explicit approval, timeout (`shell_command_timeout_seconds`) and
+  sandbox isolation; risky programs need extra confirmation.
+- Network and web tools: search (SearxNG or DuckDuckGo), page fetch with
+  redirect and size caps, and download with executable/script extensions
+  refused.
+- Media tools: camera/microphone capture with size, pixel and duration caps;
+  the media download tool searches and saves a selected result inside the
+  workspace (see [tools/media-download.md](tools/media-download.md)).
+- Memory, planning and RAG tools, plus MCP servers with per-tool approval
+  (`mcp.auto_approve_tools`) and hooks (`hooks.<name>.command`).
+- Tool selection can be replaced with `tools.override_tool_list`; tools are
+  registered in `AVAILABLE_TOOLS` from `src/tools`.
+
+## Memory, sessions and context
+
+- SQLite memory: conversations, episodes, learned items (review/expiry
+  windows), tasks, skills, missions and provider records.
+- Bounded context: `max_history_messages`, `max_context_tokens`,
+  `max_tool_output_chars`, compaction at `context_compaction_threshold`
+  keeping `context_keep_recent_messages` verbatim.
+- Context engine (opt-in): profile-aware assembly (`auto`, `chat`, `coding`,
+  `research`, `memory`) with a reserved output share and safety margin.
+- Session resume and listing: `--resume [SESSION ID]`, `--list-sessions`,
+  and a saved summary per session.
+- KV-cache hints for local servers (`kv_cache_enabled`,
+  `kv_cache_min_prefix_tokens`, `kv_cache_provider_hints`).
+
+## RAG
+
+- Local indexing with character, recursive, sentence, paragraph, token,
+  markdown or semantic chunking, bounded by document, file and corpus caps.
+- Retrieval with `similarity_results`, `relevance_threshold` and
+  `rag_context_results`; citations are rendered in the transcript.
+- Reranking modes `api`, `local` and `auto` with a local-candidate
+  threshold, bounded candidate count, timeout, circuit breaker and a bounded
+  result cache; a failure falls back to local cosine ordering.
+- Optional repository-intelligence guidance (`include_coding_guidance`) and
+  route selection that stays lazy.
+- Documents-only answering (`rag_documents_only`) and automatic refresh
+  (`auto_refresh_seconds`, `0` disables it).
+- Benchmark retrieval quality on your own corpus with
+  `scripts/benchmark_rag.py`.
+
+## Missions, plans and steering
+
+- `/mission` runs an agentic loop until the goal is verified complete, with
+  its own SQLite mission record.
+- `/plan` saves a todo checklist for the next task; `/tasks` inspects,
+  approves, resumes, pauses or cancels plans.
+- `/steer` (or plain text in the live input pane) steers a running turn or
+  mission; `/stop` and `/pause` control it; `/resume` continues it.
+- `/code` requires an approved coding plan before edits or commands run;
+  code tasks execute in an isolated workspace with bounded tests.
+
+## Permissions and sandbox
+
+- Permission modes: `manual`, `auto` and `full` (`permission_mode`), plus
+  `allow`/`deny` rules evaluated deny-first.
+- Workspace boundary enforcement and `approved_extra_folders`.
+- Network consent: `web_research_consent` (`ask`, `session`, `never`),
+  `internet_check_*` probes, and `--sandbox-allow-network` for sandboxed
+  commands.
+- Sandbox isolation with `bwrap` on Linux, the macOS sandbox profile, and the
+  documented fallback on Termux; CPU, memory, process and file-size limits
+  for code tasks.
+
+## UI and accessibility
+
+- Full-screen surface with a ready header, conversation pane, input pane,
+  live status ribbon and one `[Turn]` summary per turn.
+- Status ribbon modes: live footer on a TTY, final-line ribbon otherwise,
+  or disabled with `status_bar=False`.
+- Accessible mode (`PRIVATE_AGENT_ACCESSIBLE=1`), `NO_COLOR`, AA contrast
+  for the dark and light palettes, and the `--light` theme.
+- Struck-through, dimmed disabled commands in completions and help.
+- Details: [ui.md](ui.md) and [ui-architecture.md](ui-architecture.md).
+
+## Operations
+
+- `private-agent --doctor` diagnostics and `--list-sessions` inventory.
+- Opt-in redacted JSONL debug logs (`PRIVATE_AGENT_DEBUG=1` or
+  `logging.debug_enabled`), owner-only under
+  `~/.config/private_agent/logs`.
+- Hooks and MCP servers for local automation.
+- Release automation from Conventional Commits (see [releasing.md](releasing.md)).
+
+## Testing and release
+
+- Unit and integration suites, PTY smoke tests that drive the shipped CLI
+  through a pseudo-terminal, deep profiling and a performance gate.
+- See [testing.md](testing.md) and [performance.md](performance.md).
+
+## Disabled commands UX
+
+- A disabled command offers no argument completions and cannot be inserted
+  with `Tab`.
+- The thinking commands (`/thinking`, `/think`, `/effort`) stay visible in the
+  input pane's completion list when disabled, rendered struck through and
+  dimmed so users can see the capability exists but is unsupported; `Tab`
+  skips over them without changing the typed text.
+- All other disabled commands are excluded from slash suggestions, and help
+  renders every disabled command struck through with the reason. Invoking one
+  returns a clear disabled reason instead of running it.
+- `THINKING_OVERRIDE` (`models.thinking_override`, or
+  `agent.runtime.THINKING_OVERRIDE`) re-enables the thinking commands for a
+  provider that does not advertise thinking support.
+- Covered by `tests/unit/test_disabled_command_docs.py`,
+  `tests/unit/test_completion.py`, `tests/unit/test_thinking_availability.py`
+  and the PTY smoke test
+  `tests/integration/test_prod_ui_pty_smoke.py::test_prod_ui_pty_disabled_command_completion_is_struck_through_and_tab_skipped`.
+
+## Use cases
+
+- Ask questions over local documents with citations, offline.
+- Plan, apply and test a change in a repository workspace.
+- Run a long investigation with memory, compaction and resumable sessions.
+- Execute a verified mission while steering it mid-run.
+- Compare local runtimes and models, and benchmark retrieval quality.
+- Work on a machine with no network, approving one request at a time.
+
+## Release automation
+
+- Conventional Commits drive the next version (major/minor/patch), the
+  `CHANGELOG.md` section and the release notes.
+- CD builds and verifies the distributions, publishes the `vX.Y.Z` GitHub
+  Release with notes, an asset manifest and `SHA256SUMS.txt`, then commits the
+  version metadata back to `main`.
+- Manual dispatch and explicit `vX.Y.Z` tags are supported for hotfixes and
+  retries. See [releasing.md](releasing.md).
+- The release plan, changelog and version bump can be reproduced locally with
+  `scripts/release_plan.py`, `scripts/generate_changelog.py` and
+  `scripts/bump_version.py`.

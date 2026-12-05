@@ -1,0 +1,122 @@
+# Testing
+
+## Setup
+
+The tests use pytest with mocked models and services, so they do not need
+Ollama, a GPU, or network access.
+
+```sh
+python -m pip install -e ".[dev]"
+```
+
+The project targets Python 3.14.
+
+## Running tests
+
+```sh
+pytest -q                          # full suite
+pytest tests/unit -q               # unit tests
+pytest tests/integration -q         # integration tests
+pytest -k "permission and full" -q  # focused selection
+```
+
+Useful focused runs:
+
+```sh
+pytest tests/unit/test_providers.py -q
+pytest tests/unit/test_model_selection.py -q
+pytest tests/unit/test_ui_boundaries.py -q
+pytest tests/unit/test_thinking_availability.py -q
+pytest tests/unit/test_chat_screen_input.py -q
+pytest tests/integration/test_prod_ui_pty_smoke.py -q
+```
+
+## Suites
+
+- `tests/unit/` — configuration, providers, model catalog/selection, RAG routes
+  and reranking, tools, UI, permissions, profiling and safety checks.
+- `tests/unit/test_chat_screen_input.py` — the input pane's completion and
+  steering behaviour at the stream level: `↑`/`↓` order, `Enter` autofill,
+  `Tab` acceptance and cycling, disabled entries, `Escape`, `Ctrl+U`, live
+  steering and `Ctrl+C`.
+- `tests/integration/` — the agent runtime session loop, RAG route startup, and
+  the PTY tests that drive the shipped CLI through a pseudo-terminal.
+- `tests/unit/test_deep_profiling.py` and
+  `tests/unit/deep_profiling_baseline.json` — deep RAG/tools/sandbox
+  profiling coverage with recorded deterministic metrics.
+
+Current baseline on this machine: 1918 passed, 18 skipped, 0 failed (~116 s).
+
+## PTY smoke coverage
+
+`tests/integration/pty_cli.py` runs the real CLI in a PTY, feeds scripted
+keypresses after the invisible prompt/ready markers, and renders the captured
+bytes back into a screen. It covers:
+
+- `test_prod_ui_pty_smoke.py` — ready header and input pane at 80/100/160
+  columns, width and height resizes, the real configuration flow, transcript
+  reflow after tool output, and disabled-command completion struck through and
+  skipped by `Tab`.
+- `test_prod_ui_pty_menus.py` — provider/model and directory menus.
+- `test_prod_ui_pty_live_input.py` — steering input during a turn.
+- `test_cli_pty_shutdown.py` — clean shutdown from the PTY.
+
+These tests wait for `pa-app-ready`/`pa-live`, so a frame is painted before
+they type into it; a failure there is a real bug, not a test race. Fix the
+source until the PTY behaviour matches the documented UX instead of weakening
+an assertion.
+
+## CI gates
+
+`.github/workflows/CI.yml` runs:
+
+- `ruff check .` and `ruff format --check .`
+- `mypy --ignore-missing-imports src` (report only) and
+  `mypy --ignore-missing-imports src/ui src/config` (blocking)
+- `python scripts/check_import_budget.py` — core import must stay within 1.5 s
+  (median of five runs), which also acts as the startup budget assertion
+- the smoke job, which asserts the import-time budget before running the suite
+- `pytest -q` — full suite on the Linux runners
+- PTY smoke coverage (`tests/integration/test_prod_ui_pty_smoke.py`,
+  `test_prod_ui_pty_menus.py`, `test_prod_ui_pty_live_input.py`)
+- `bandit -r src -ll` and `pip-audit`
+- `python scripts/perf_check.py --check` — performance benchmark gate
+  (startup, RAG refresh, scroll render, completion, tool evaluation, sandbox
+  validation)
+
+`.github/workflows/perf.yml` runs the performance benchmark gate on a weekly
+schedule and on demand.
+
+## Baselines
+
+- `scripts/perf_baseline.json` — recorded performance ratios. Update it only
+  after a reviewed, intentional change:
+
+  ```sh
+  python scripts/perf_check.py --update-baseline
+  ```
+
+- `tests/unit/deep_profiling_baseline.json` — recorded deep profiling
+  metrics. Regenerate it from the real workloads:
+
+  ```sh
+  python scripts/regenerate_deep_profiling_baseline.py
+  python scripts/regenerate_deep_profiling_baseline.py --check
+  ```
+
+- `scripts/check_import_budget.py` prints the measured import time; CI records
+  it in the job summary.
+
+See [performance.md](performance.md) for the recorded numbers and the rules for
+changing a baseline.
+
+## Notes
+
+- Sandbox network tests skip when `bwrap` is unavailable.
+- Keep tests passing and do not weaken assertions.
+- Async tests use `pytest.mark.asyncio`.
+- Reuse `temp_db` and `temp_workspace` from `tests/conftest.py` for temporary
+  state, and `monkeypatch` for module-level overrides.
+- `tests/unit/test_disabled_command_docs.py` keeps the disabled-command
+  documentation in `docs/features.md` and `docs/ui.md` in sync with
+  `ui/completion.py`.

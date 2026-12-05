@@ -1,11 +1,13 @@
 {
-  "description": "Ratios measured on the machine below, relative to a fixed pure-Python calibration workload. Each in-process ratio comes from interleaved pairs: the calibration workload and an equally sized chunk of benchmark work are timed alternately and both totals are summed, and the recorded value is the median of repeated measurements. Only 'ratios' is compared; 'reference_seconds' is a one-off wall-clock measurement kept for context and is never used by the check.",
+  "description": "Ratios measured on the machine below, relative to a fixed pure-Python calibration workload. Each in-process ratio (RAG refresh, scroll render, completion, calculator/tool evaluation, sandbox path validation) comes from interleaved pairs: the calibration workload and an equally sized chunk of benchmark work are timed alternately and both totals are summed, and the recorded value is the median of repeated measurements. Only 'ratios' is compared; 'reference_seconds' is a one-off wall-clock measurement kept for context and is never used by the check.",
   "format": 3,
   "ratios": {
     "completion": 0.0054,
     "rag_refresh": 0.0854,
+    "sandbox_validation": 0.0002,
     "scroll_render": 0.009,
-    "startup_import": 4.468
+    "startup_import": 4.468,
+    "tool_calculation": 0.001
   },
   "reference_hardware": {
     "cpu_count": 2,
@@ -17,7 +19,9 @@
     "completion": 0.002,
     "offline_token_count": 2.096,
     "rag_refresh": 0.029,
+    "sandbox_validation": 0.0,
     "scroll_render": 0.003,
-    "startup_import": 1.559
+    "startup_import": 1.559,
+    "tool_calculation": 0.0
   }
 }

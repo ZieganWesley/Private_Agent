@@ -1,0 +1,156 @@
+# Performance and Memory
+
+## Design rules
+
+- Lazy imports reduce startup time; heavy modules (RAG, media, skills,
+  learning) load on first use.
+- Context compaction and hard caps bound memory: history and stored messages
+  are trimmed, tool output is truncated.
+- Caches are bounded; membership checks use sets and hot paths avoid copies.
+- Clients, tasks and temporary state are cleaned up deterministically.
+- Bounded queues/deques and explicit cleanup for caches.
+
+## Recorded benchmarks
+
+All ratios are hardware independent: each measurement is reported relative to a
+fixed pure-Python calibration workload run by the same interpreter (and, for
+startup, the same workload in a child process). The in-process benchmarks
+alternate the calibration workload with an equally sized chunk of benchmark work
+and sum both sides, so a slow phase of the machine cancels out instead of
+landing on one sample. Only `ratios` is compared in `scripts/perf_baseline.json`;
+`reference_seconds` is context and never gates.
+
+Measured on the recorded 2-core Linux machine (Python 3.14) on 2026-12-03:
+
+| Benchmark | Measured ratio | Baseline ratio | Reference |
+|---|---:|---:|---:|
+| Startup import (`import agent.runtime`, child process) | 4.4097 | 4.468 | 1.078 s |
+| RAG refresh (300-file corpus) | 0.0592 | 0.0854 | 0.012 s |
+| Scroll render (populated screen) | 0.0090 | 0.0090 | 0.002 s |
+| Completion (large slash catalogue) | 0.0057 | 0.0054 | 0.001 s |
+| Calculator/tool evaluation | 0.0011 | 0.0010 | ~0 s |
+| Sandbox path validation (allowed + denied) | 0.0002 | 0.0002 | ~0 s |
+
+Calibration on that run: 0.2052 s in process, 0.2487 s in a child process;
+601 offline tokens counted.
+
+Related gates:
+
+| Gate | Result | Command |
+|---|---|---|
+| Core import budget (`cli`, `agent.runtime`, `config`) | 0.870 s of 1.50 s | `python scripts/check_import_budget.py` |
+| Full suite | 1918 passed, 18 skipped (~116 s) | `pytest -q` |
+| Deep profiling workloads | 13 compared | `python scripts/regenerate_deep_profiling_baseline.py --check` |
+| Repository index (185 files, 2600 symbols) | 1.145 s, was 1.847 s | `python scripts/benchmark_rag.py` |
+
+## Measuring
+
+- `python scripts/perf_check.py --check` (the default comparison) compares
+  startup import, RAG refresh, scroll render, completion, calculator/tool
+  evaluation and sandbox path validation against the recorded ratios in
+  `scripts/perf_baseline.json`. `--check` and the plain run are the same
+  comparison, and `--check` cannot be combined with `--update-baseline`.
+- `python scripts/check_import_budget.py` — the core import must stay within
+  1.5 s (median of five runs); CI fails on a near-doubling regression.
+- `tests/unit/test_deep_profiling.py` — profiles RAG chunking, calculator AST
+  evaluation, sandbox path validation and shell-risk evaluation, and compares
+  deterministic work metrics with `tests/unit/deep_profiling_baseline.json`.
+- `python scripts/benchmark_rag.py --documents <folder> --queries <queries.json>
+  --top-k 5 --repeats 3` — retrieval benchmark: index build, median and mean
+  query latency, mean recall@k and mean reciprocal rank, plus local runtime
+  hardware status.
+- `python -X importtime`, `cProfile` and `py-spy` for ad-hoc profiles; CI
+  uploads an import-time report and a flame graph.
+
+## Import budget
+
+`scripts/check_import_budget.py` imports `cli`, `agent.runtime` and `config` and
+fails when the median of five runs exceeds 1.5 s. The slowest observed run,
+including macOS and ARM runners, is about 1.2 s, so the gate keeps at least 25%
+headroom while a near-doubling regression fails. A budget relative to a bare
+interpreter start was measured and rejected: paired ratios ranged from 19x to 69x,
+too noisy to gate on without flakes. CI records the measured seconds in the job
+summary, and the parsing of the measurement is covered by
+`tests/unit/test_import_budget.py`.
+
+## Deep profiling coverage
+
+`tests/unit/test_deep_profiling.py` profiles the real RAG, tools and sandbox
+paths with `cProfile`, checks that the functions owning the work appear in each
+profile, and compares the deterministic work metrics with the recorded values in
+`tests/unit/deep_profiling_baseline.json`:
+
+| Workload | Work measured |
+|---|---|
+| `rag_chunking` | Chunk counts and sizes |
+| `rag_chunking_strategies` | Chunks per strategy |
+| `rag_citations` | Citation lines |
+| `rag_indexing` | Indexed documents and chunks |
+| `rag_rerank` | Ranking inputs and outputs |
+| `rag_retrieval` | Retrieved documents |
+| `rag_route_resolution` | Resolved routes |
+| `rag_startup` | Startup work |
+| `calculator` | AST evaluations and results |
+| `tools_hot_paths` | Tool calls and results |
+| `shell_risk` | Risk evaluations |
+| `sandbox_paths` | Allowed and denied paths |
+| `sandbox_advanced` | Advanced sandbox evaluations |
+
+`scripts/regenerate_deep_profiling_baseline.py --check` re-runs every workload
+and fails when the committed baseline is missing a workload, empty, or stale, and
+prints the compared workload list as evidence. It refuses to compare a subset,
+so a silently skipped module cannot pass the gate.
+
+Regenerate it from the real workloads instead of editing the JSON by hand; change
+it only when a workload change is intended and reviewed:
+
+```bash
+python scripts/regenerate_deep_profiling_baseline.py
+python scripts/regenerate_deep_profiling_baseline.py --check
+python scripts/regenerate_deep_profiling_baseline.py --output PATH
+```
+
+## Recorded hotspots
+
+Profiled `RepositoryIndex.index_repository()` over this repository (185 supported
+source files, 2600 symbols) with `cProfile`:
+
+| Function | Time (s) | Type |
+|---|---:|---|
+| `sqlite3.Connection.commit` | 0.674 | I/O-bound / storage |
+| `RepositoryIndex._walk` | 0.439 | CPU-bound parsing |
+| `tree_sitter.Parser.parse` | 0.269 | CPU-bound parsing |
+| `sqlite3.Cursor.execute` | 0.240 | I/O-bound / storage |
+
+`index_repository()` now collects candidate files, performs database
+bookkeeping, then parses all candidate files through `_parse_files_parallel()`.
+For 8 or more files on a multi-core machine it uses `ProcessPoolExecutor` with
+a chunk size of `max(1, file_count // (cpu_count * 4))`; smaller batches and
+single-core or unavailable multiprocessing fall back to in-process parsing.
+Results are applied in input order, preserving prior behavior.
+
+- Before: 1.847 s
+- After: 1.145 s
+- Improvement: ~0.702 s (about 38%)
+
+The remaining time is dominated by SQLite commits and file I/O. Startup is still
+dominated by `langchain_core` and `ollama`; further gains require
+dependency-level work.
+
+## Changing a baseline
+
+Only after a reviewed, intentional change, and never to make a gate pass:
+
+```bash
+python scripts/perf_check.py --update-baseline
+python scripts/regenerate_deep_profiling_baseline.py
+```
+
+`--update-baseline` takes several measurements and keeps the median, so a single
+slow phase cannot widen the threshold; state the measured before/after numbers
+when you record it.
+
+The gate runs in `.github/workflows/perf.yml` on a weekly schedule and on demand,
+and in the `performance` job of `.github/workflows/CI.yml`.
+General optimization techniques (with their measurement rules) live in
+[dev_guidelines/optimization_guide.md](dev_guidelines/optimization_guide.md).

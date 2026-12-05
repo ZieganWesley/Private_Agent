@@ -1,31 +1,58 @@
 # Installation and Run
 
-## Install
-```bash
-##DIRECT INSTALL
-pip install "git+https://github.com/ZieganWesley/Private_Agent.git@main"
+Private Agent requires Python 3.14.
 
-##SOURCE INSTALL
+## Install
+
+Direct install:
+
+```bash
+pip install "git+https://github.com/ZieganWesley/Private_Agent.git@main"
+```
+
+Source install:
+
+```bash
 git clone https://github.com/ZieganWesley/Private_Agent.git
 cd Private_Agent
 pip install -e .
 ```
 
+With development tools (tests, linters, extra model runtimes):
+
+```bash
+pip install -e ".[dev]"
+```
+
+Optional local runtime and RAG extras are `.[ollama]`, `.[rag]`, `.[media]` and
+`.[all]`. If you use `uv`, create the environment with `uv venv --python 3.14`
+and install with `uv pip install -e ".[dev]"`.
+
 ## Run
+
 ```bash
 private-agent
 ```
 
+Inside the session, `/` opens the command completion list (up/down move the
+highlight, Enter fills the command, Tab completes), `/help` shows help, and
+`exit` leaves. See [features.md](features.md) for the input behaviour and
+[configuration.md](configuration.md) for every setting.
+
 ## Diagnostics
+
 ```bash
 private-agent --doctor
 ```
 
 ## UI Check (developer only)
+
 ```bash
 python scripts/ui_check.py
 ```
-Remove this entry point before production.
+
+This is a development aid and is not shipped. See [testing.md](testing.md) for
+the checks CI runs.
 
 ## Platform setup
 
@@ -72,4 +99,3 @@ Remove this entry point before production.
   the no-sandbox path, so only run trusted code.
 - Memory is tight on phones: keep `ulimit -v 2400000` in mind and avoid
   large RAG indexes on device.
-```

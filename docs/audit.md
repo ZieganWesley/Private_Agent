@@ -1,0 +1,166 @@
+# Repository Audit
+
+Findings from the last full pass over performance and memory, security, UI and
+code quality, with the fixes applied and the remaining follow-ups.
+
+## Performance & Memory
+
+- **High** The agent runtime was split into `agent/provider_selection.py`,
+  `agent/turn_executor.py` and `agent/command_dispatch.py`, with session
+  helpers under `agent/session/`; `agent/runtime.py` remains the orchestrator
+  and stays within the module size guardrail.
+- **High** Context history is hard-capped to `MAX_HISTORY_MESSAGES` and stored
+  messages are truncated to `MAX_CONTEXT_TOKENS * 4` chars.
+- **Medium** Heavy optional imports (RAG, media, skills, learning) are lazy, so
+  the core import stays inside the 1.5 s CI budget
+  (`scripts/check_import_budget.py`).
+- **Medium** Repository indexing uses process-pool parsing for 8+ files
+  (`src/repository_intelligence/indexer.py`).
+- **Medium** Targeted performance benchmarks (startup import, RAG refresh,
+  scroll render, completion, calculator/tool evaluation, sandbox path
+  validation) run in CI and compare against `scripts/perf_baseline.json`
+  (`scripts/perf_check.py --check`, weekly `.github/workflows/perf.yml`).
+- **Low** Startup is still dominated by `langchain_core` and `ollama`; further
+  gains require dependency-level work.
+
+Recorded numbers and the rules for updating a baseline:
+[performance.md](performance.md).
+
+## Security
+
+- **Medium** Shell execution requires explicit approval and runs through the
+  sandbox (`src/tools/shell.py`).
+- **Medium** Filesystem git inspection uses a bounded subprocess with timeout
+  (`src/tools/filesystem.py`).
+- **Medium** Downloads reject executable/script extensions and stay inside the
+  workspace (`src/tools/web.py`).
+- **Low** No path-traversal bypass found in the audited filesystem helpers;
+  workspace boundaries are enforced.
+- **Low** Secrets are not stored in the repository; configuration reads keys
+  from environment variables (`api_key_env`, `auth_header_env`).
+- **Low** Platform-specific package-manager mappings in
+  `src/platform_support.py` derive from `/etc/os-release`; they remain
+  distro-aware by design.
+
+Disclosure process and the security model: [../SECURITY.md](../SECURITY.md).
+
+## UI / Accessibility
+
+- **Medium** Accessible mode is supported via `PRIVATE_AGENT_ACCESSIBLE=1` and
+  `NO_COLOR=1`.
+- **Low** The live status bar provides real-time updates (`ui/status_bar.py`,
+  `ui/ribbon.py`, `ui/state.py`).
+- **Low** The developer-only UI self-check lives outside the shipped package:
+  `python scripts/ui_check.py` (the `--ui-check` flag was removed).
+- **Low** Disabled-command UX is locked by tests: thinking commands stay
+  visible and struck through, Tab skips them, other disabled commands are
+  omitted from suggestions.
+- **Low** The full-screen surface reads keys in cbreak mode inside the input
+  pane, so the alternate screen is never handed off on submit or `Ctrl+C`.
+- **Low** PTY smoke coverage drives the shipped CLI through a real terminal:
+  layout at 80/100/160 columns, width/height resizes, the real configuration
+  flow, transcript reflow after tool output, disabled-command strikethrough and
+  Tab-skip, plus menus and live input.
+
+UI surface and ownership: [ui.md](ui.md), [ui-architecture.md](ui-architecture.md).
+
+## UI consistency
+
+Reviewed the terminal UI surfaces: startup banner, command help/completion, chat
+transcript, status overlay, tool output panels, doctor output, and JSON event
+output.
+
+- Shared chat rendering uses one `ChatTranscript` helper with incremental
+  writes, avoiding full-screen redraws.
+- The status overlay has a single empty state (`Thinking...`), clamps context
+  usage to 0-100%, and the ribbon owns the turn summary line.
+- Tool result panels consistently use red for errors and blue for successful
+  output.
+- Command help groups are de-duplicated before printing.
+- Disabled commands are handled consistently: thinking commands stay visible in
+  the completion list, struck through and dimmed, with argument completion
+  suppressed and Tab skipping them; every other disabled command is omitted
+  from slash suggestions, and help strikes it through with the reason.
+- Startup output and the JSON event writer share the same model/permission
+  ribbon values.
+
+Fixes applied:
+
+- Removed the duplicate `[Generation]`/`[Completed]`/`[Latency]` lines; one
+  `[Turn]` summary per turn, with the ribbon last in non-TTY mode.
+- Locked the overlay empty state and one-ribbon-per-turn behaviour with
+  regression tests.
+- Added PTY smoke coverage for disabled-command strikethrough and Tab-skip
+  behavior.
+
+Guard tests: `tests/unit/test_ui_boundaries.py`, `tests/unit/test_status.py`,
+`tests/unit/test_thinking_availability.py`, and
+`tests/integration/test_prod_ui_pty_smoke.py`.
+
+## Debug and verbose logging
+
+- Debug logging is opt-in via `DEBUG_LOG_ENABLED` (config
+  `logging.debug_enabled`, environment `PRIVATE_AGENT_DEBUG`, flag
+  `--debug-log`) and writes owner-only JSONL files under
+  `~/.config/private_agent/logs`.
+- The log directory and files are created with mode `0700`/`0600`; writing
+  through a symbolic link is refused.
+- Each run gets a `private-agent-<timestamp>-<pid>-<run-id>.log` file.
+- Sensitive fields such as API keys, tokens, prompts, arguments, raw content,
+  and credentials are redacted or omitted by `run_logging._safe_field_value`.
+- Console output is logged as a character count rather than full text to avoid
+  leaking conversation content.
+- Verbose startup prints diagnostics to the terminal; debug mode records run
+  metadata to the log file.
+- No product behavior changed; logging is covered by
+  `tests/unit/test_config.py` and the source-hygiene tests.
+
+## Code Quality
+
+- **Low** Ruff lint and format checks pass.
+- **Low** The full test suite passes: 1918 passed, 18 skipped, 0 failed.
+- **Low** MyPy is blocking for `src/ui` and `src/config`; the wider `src`
+  report stays informational until its lazy-import and sqlite typing issues are
+  resolved.
+- **Low** Module size guardrails are updated for the split runtime modules.
+- **Low** The import budget gate fails on a near-doubling startup regression,
+  using the median of five runs.
+
+## Fixed During Audit
+
+- Packaging: added `platform_support` to `py-modules`.
+- Lazy imports and compatibility wrappers restored monkeypatch targets.
+- Context compaction fallback and memory caps.
+- Deep profiling coverage for RAG chunking, calculator AST evaluation, sandbox
+  path validation and shell-risk evaluation.
+- Reranker-only and embedding models are filtered from local chat model lists
+  while remaining available for reranking and retrieval.
+- Completion list navigation order, `Enter` autofill of the highlighted command.
+
+## Follow-ups
+
+Developer view:
+
+- Broaden blocking MyPy scope from `src/ui` and `src/config` to the rest of
+  `src` once lazy `__getattr__` imports and sqlite row typing are covered.
+- Extend deep profiling to more sandbox and code-task paths, keeping the
+  deterministic metrics in `tests/unit/deep_profiling_baseline.json`.
+- Add structured debug events around tool execution and model selection without
+  logging secrets or full prompts.
+- Keep release automation covered by focused tests as the changelog grouping and
+  recovery paths evolve (`tests/unit/test_release_plan.py`).
+- Add a lightweight import-time regression for optional RAG/media extras.
+- Extend the PTY smoke run to completion-list navigation and `Enter` autofill
+  through a real terminal.
+
+End-user view:
+
+- Keep command help and slash commands consistent and discoverable, including
+  the struck-through disabled-command states.
+- Surface clear loading, empty, and error states in the terminal UI.
+- Preserve fast incremental rendering for long chats, and keep the status
+  ribbon accurate in both footer modes.
+- Show model roles (chat, embedding, rerank) clearly during local runtime
+  selection so reranker-only models are not mistaken for chat models.
+- Broader visual polish of long help output, and a shared progress-bar style
+  across all status surfaces.

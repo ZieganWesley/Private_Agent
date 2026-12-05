@@ -327,6 +327,16 @@ working. `models.preferred_online_endpoint` is empty by default.
 | `test_command_timeout_seconds` | `180` | integer greater than 0 |
 | `test_commands` | `[]` | Array of argument arrays, e.g. `[["pytest", "-q"]]`. |
 
+## Sandbox
+| Key | Default | Accepted values |
+|---|---|---|
+| `extra_risky_programs` | `[]` | Additional programs that always require explicit approval. |
+| `extra_system_paths` | `[]` | Additional system paths the sandbox may expose. |
+| `code_tasks.sandbox_cpu_seconds` | `180` | Code-task CPU limit. |
+| `code_tasks.sandbox_address_space_bytes` | `4294967296` | Code-task virtual-memory limit (Linux). |
+| `code_tasks.sandbox_process_count` | `128` | Code-task process/thread limit. |
+| `code_tasks.sandbox_file_size_bytes` | `536870912` | Largest file a code task may write. |
+
 ## Logging
 | Key | Default | Accepted values |
 |---|---|---|
@@ -384,4 +394,5 @@ read from the environment; keys are never written to logs.
   an online provider does not advertise support for are still enabled. When
   `false` (default), those commands render struck-through and disabled in help,
   autocomplete and menus, with the reason "disabled: the API endpoint does not
-  support this"; invoking one returns a clear disabled reason.
+  support this"; invoking one returns a clear disabled reason. See
+  [features.md](features.md#disabled-commands-ux).

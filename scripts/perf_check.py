@@ -1,4 +1,6 @@
-"""Measure startup, RAG refresh, chat rendering, completion and token counting.
+"""Measure startup, RAG refresh, chat rendering, tool evaluation, sandbox
+validation, completion and token counting.
+
 
 Wall-clock seconds differ between machines, so the check does not compare
 seconds. Each measurement is reported relative to a calibration workload run
@@ -18,6 +20,7 @@ block that is informational only, measured on the machine named in
 
 Usage:
     python scripts/perf_check.py            # compare with the baseline
+    python scripts/perf_check.py --check    # same as the default comparison
     python scripts/perf_check.py --update-baseline
 """
 
@@ -52,6 +55,8 @@ RATIO_PAIRS = 5
 RAG_REFRESHES_PER_PAIR = 12
 SCROLL_FRAMES_PER_PAIR = 100
 COMPLETION_LINES_PER_PAIR = 180
+TOOL_CALCULATIONS_PER_PAIR = 300
+SANDBOX_PATHS_PER_PAIR = 4_000
 # Child-process startup is timed once per pair instead of interleaving, so a
 # few pairs are combined with a median to absorb one-off startup costs.
 STARTUP_PAIRS = 3
@@ -62,7 +67,14 @@ BASELINE_UPDATE_RUNS = 3
 # fail (or widen) the gate on its own.
 COLLECT_RUNS = 3
 # The benchmarks below are compared against the baseline, in this order.
-COMPARED_RATIOS = ("startup_import", "rag_refresh", "scroll_render", "completion")
+COMPARED_RATIOS = (
+    "startup_import",
+    "rag_refresh",
+    "scroll_render",
+    "completion",
+    "tool_calculation",
+    "sandbox_validation",
+)
 # Sized to take roughly a quarter second, so it is large compared with timer
 # and interpreter noise but small compared with the startup import it scales.
 CALIBRATION_ITERATIONS = 2_400_000
@@ -312,6 +324,30 @@ def _completion_batch(completer, lines: int) -> None:
         completer.suggestions("/th")
 
 
+def _calculator_workload(units: int) -> None:
+    """Evaluate real calculator expressions through the tool's AST evaluator."""
+    from tools.calculator import calculate
+
+    for index in range(units):
+        calculate.invoke(
+            {"expression": f"sqrt({index + 1}) + {index} * 2 - {index % 7}"}
+        )
+
+
+def _sandbox_validation_workload(units: int) -> None:
+    """Validate real workspace paths, allowing and denying, in the sandbox."""
+    from sandbox import SandboxManager
+
+    for index in range(units):
+        if index % 4 == 3:
+            try:
+                SandboxManager.validate_path(f"/etc/perf-check-{index}.txt")
+            except PermissionError:
+                continue
+        else:
+            SandboxManager.validate_path(f"nested/file-{index}.txt")
+
+
 def interleaved_ratio(
     workload, calibration, units_per_pair: int, *, pairs: int = RATIO_PAIRS
 ) -> tuple[float, float]:
@@ -379,6 +415,22 @@ def collect_results() -> dict:
         _calibration_sample,
         SCROLL_FRAMES_PER_PAIR,
     )
+    _calculator_workload(1)  # warm the tool imports and argument validation
+    tool_ratio, tool_seconds = interleaved_ratio(
+        _calculator_workload,
+        _calibration_sample,
+        TOOL_CALCULATIONS_PER_PAIR,
+    )
+    with tempfile.TemporaryDirectory() as sandbox_root:
+        from sandbox import SandboxManager
+
+        SandboxManager.set_root(sandbox_root)
+        _sandbox_validation_workload(1)  # warm the sandbox root checks
+        sandbox_ratio, sandbox_seconds = interleaved_ratio(
+            _sandbox_validation_workload,
+            _calibration_sample,
+            SANDBOX_PATHS_PER_PAIR,
+        )
     with tempfile.TemporaryDirectory() as corpus_root:
         files = _fixed_corpus(pathlib.Path(corpus_root))
         # Warm the filesystem cache so the timed refreshes measure chunking
@@ -401,6 +453,8 @@ def collect_results() -> dict:
             "rag_refresh": round(refresh_ratio, 4),
             "scroll_render": round(scroll_ratio, 4),
             "completion": round(completion_ratio, 4),
+            "tool_calculation": round(tool_ratio, 4),
+            "sandbox_validation": round(sandbox_ratio, 4),
         },
         "calibration_seconds": {
             "child_process": round(process_calibration, 4),
@@ -411,6 +465,8 @@ def collect_results() -> dict:
             "rag_refresh": round(refresh_seconds, 3),
             "scroll_render": round(scroll_seconds, 3),
             "completion": round(completion_seconds, 3),
+            "tool_calculation": round(tool_seconds, 3),
+            "sandbox_validation": round(sandbox_seconds, 3),
             "offline_token_count": round(token_seconds, 3),
         },
         "offline_token_count": counted_tokens,
@@ -515,11 +571,18 @@ def run_check(update_baseline: bool = False) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
+        "--check",
+        action="store_true",
+        help="compare against the recorded baseline (the default behaviour)",
+    )
+    parser.add_argument(
         "--update-baseline",
         action="store_true",
         help="record the current measurements as the new baseline",
     )
     arguments = parser.parse_args(argv)
+    if arguments.check and arguments.update_baseline:
+        parser.error("--check cannot be combined with --update-baseline")
     return run_check(update_baseline=arguments.update_baseline)
 
 
