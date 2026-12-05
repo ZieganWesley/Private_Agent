@@ -8,11 +8,11 @@ from __future__ import annotations
 import functools
 from typing import Any
 
-from ..session.session_types import SessionRuntime
-
 from ui import json_output
 from ui.chat_ui import ChatTranscript
 from ui.markup import plan_line
+
+from ..session.session_types import SessionRuntime
 
 
 def _compaction_notice(text: str, session_ui: Any) -> None:
