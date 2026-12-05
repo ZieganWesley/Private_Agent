@@ -622,7 +622,7 @@ def _record_code_task_validation(
     memory: PersistentMemory,
     task_id: str | None,
     result: str | None,
-    owner_id: str,
+    owner_id: str | None,
 ) -> bool:
     if (
         not task_id

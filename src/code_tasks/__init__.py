@@ -7,11 +7,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from pathlib import Path
-
-try:
-    import resource
-except ImportError:  # pragma: no cover - Windows has no resource module
-    resource = None
+from typing import Any
 
 from langchain_core.tools import tool
 from pydantic import BaseModel, Field
@@ -27,6 +23,17 @@ from platform_support import detect_platform
 from ui.console import console
 
 from .workspace import CodeTaskWorkspace as CodeTaskWorkspace
+
+
+def _load_resource_module() -> Any:
+    try:
+        import resource as module
+    except ImportError:  # pragma: no cover - Windows has no resource module
+        return None
+    return module
+
+
+resource: Any = _load_resource_module()
 
 _CODE_TASK_PATTERNS = (
     re.compile(
@@ -434,6 +441,10 @@ def _isolated_command(
         return ([sandbox_exec, "-p", profile, *command], environment)
     bwrap = shutil.which("bwrap")
     prlimit = shutil.which("prlimit")
+    if bwrap is None or prlimit is None:  # guarded by isolation_unavailable_reason()
+        raise RuntimeError(
+            "Command execution is disabled: bubblewrap/prlimit support is unavailable."
+        )
     root = root.resolve()
     rewritten_command = []
     root_prefix = str(root)

@@ -235,6 +235,8 @@ def read_records(root: pathlib.Path) -> list[SnapshotRecord]:
             _LOGGER.warning("Skipping snapshot record with unknown action.")
             continue
         created_at = payload.get("created_at")
+        size = payload.get("size")
+        sha256 = payload.get("sha256")
         records.append(
             SnapshotRecord(
                 action=action,
@@ -259,12 +261,8 @@ def read_records(root: pathlib.Path) -> list[SnapshotRecord]:
                     else None
                 ),
                 created_at=created_at if isinstance(created_at, str) else "",
-                size=payload.get("size") if isinstance(payload.get("size"), int) else 0,
-                sha256=(
-                    payload.get("sha256")
-                    if isinstance(payload.get("sha256"), str)
-                    else ""
-                ),
+                size=size if isinstance(size, int) else 0,
+                sha256=sha256 if isinstance(sha256, str) else "",
             )
         )
     return records

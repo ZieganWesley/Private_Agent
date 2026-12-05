@@ -50,6 +50,7 @@ def run_project_tests(
         if bytecode_cache.is_dir() and not bytecode_cache.is_symlink():
             shutil.rmtree(bytecode_cache)
 
+    commands: list[list[str] | None]
     python_test_files = [path for path in files if path.endswith(".py")]
     if python_test_files:
         python_tests = [
@@ -97,20 +98,23 @@ def run_project_tests(
         )
         if command
     )
-    commands = list(
-        dict.fromkeys(
-            tuple(command) if command is not None else None for command in commands
-        )
-    )
-    commands = [list(command) if command is not None else None for command in commands]
+    seen_commands: set[tuple[str, ...] | None] = set()
+    unique_commands: list[list[str] | None] = []
+    for command in commands:
+        key = tuple(command) if command is not None else None
+        if key in seen_commands:
+            continue
+        seen_commands.add(key)
+        unique_commands.append(list(command) if command is not None else None)
+    commands = unique_commands
     if not commands:
         workspace.last_test_result = (
             "Could not identify a test runner for this project."
         )
         return workspace.last_test_result
 
-    failures = []
-    successes = []
+    failures: list[str] = []
+    successes: list[str] = []
     for command in commands:
         if command is None:
             failures.append("npm test skipped: package.json has no test script")
