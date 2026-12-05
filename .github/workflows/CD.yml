@@ -149,7 +149,25 @@ jobs:
             exit 0
           fi
           git commit -m "chore(release): v${{ steps.plan.outputs.version }} [skip ci]"
-          git push origin HEAD:main
+          # The runner checks out a specific (possibly stale) commit, while main
+          # may have advanced since. Fetch the latest main, rebase the release
+          # commit on top of it, and push with bounded retries so a concurrent
+          # update no longer rejects the push as non-fast-forward.
+          for attempt in 1 2 3 4 5; do
+            git fetch origin main
+            if git rebase origin/main; then
+              if git push origin HEAD:main; then
+                echo "Pushed release metadata on attempt ${attempt}."
+                exit 0
+              fi
+            else
+              git rebase --abort || true
+              echo "Rebase failed on attempt ${attempt}; retrying..."
+            fi
+            sleep $((attempt * 2))
+          done
+          echo "::error::Failed to push release metadata after retries."
+          exit 1
 
       - name: Create or update GitHub Release
         if: steps.publish.outputs.publish == 'true'
