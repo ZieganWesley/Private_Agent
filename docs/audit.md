@@ -121,7 +121,8 @@ Guard tests: `tests/unit/test_ui_boundaries.py`, `tests/unit/test_status.py`,
   pre-commit (`.pre-commit-config.yaml`); the full hook chain passes.
 - **Low** The full test suite passes: 1919 passed, 18 skipped, 0 failed.
 - **Low** MyPy is blocking for every package in `[tool.mypy] files` (`src/ui`,
-  `src/config`, `src/core`, `src/skills`, `src/utils`) and runs in CI without
+  `src/config`, `src/core`, `src/skills`, `src/utils`,
+  `src/repository_intelligence`) and runs in CI without
   `continue-on-error`; the rest of `src` becomes blocking once its
   lazy-import and sqlite typing issues are resolved.
 - **Low** Module size guardrails are updated for the split runtime modules.
@@ -143,7 +144,7 @@ Guard tests: `tests/unit/test_ui_boundaries.py`, `tests/unit/test_status.py`,
 
 Developer view:
 
-- Broaden blocking MyPy from the five configured packages to the rest of
+- Broaden blocking MyPy from the six configured packages to the rest of
   `src` (`agent`, `database`, `rag`, `tools`, `providers`, …) once lazy
   `__getattr__` imports and sqlite row typing are covered.
 - Extend deep profiling to more sandbox and code-task paths, keeping the

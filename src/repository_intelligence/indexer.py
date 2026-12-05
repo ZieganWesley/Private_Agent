@@ -22,8 +22,8 @@ from typing import Any
 try:  # pragma: no cover - import guard exercised in tests via installed package
     from tree_sitter import Language, Parser
 except Exception:  # noqa: BLE001 - optional dependency
-    Language = None  # type: ignore[assignment]
-    Parser = None  # type: ignore[assignment]
+    Language = None  # type: ignore[misc, assignment]  # optional dependency not installed
+    Parser = None  # type: ignore[misc, assignment]  # optional dependency not installed
 
 _LOGGER = logging.getLogger("private_agent.repository_intelligence.indexer")
 
@@ -255,7 +255,7 @@ class RepositoryIndex:
         """Return edges incident to a graph node."""
         with self._lock:
             cur = self.conn.cursor()
-            rows = []
+            rows: list[dict[str, Any]] = []
             if direction in {"out", "both"}:
                 cur.execute(
                     "SELECT source, target, kind, file_path FROM graph_edges WHERE source=?",
