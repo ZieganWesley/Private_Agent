@@ -24,31 +24,23 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # gh run list has no --page flag; --limit makes gh paginate internally.
+          # Loop passes so repos with more than --limit runs are fully cleared.
           while true; do
-            # Collect every previous run ID across all pages first, so deleting
-            # runs cannot shift page boundaries and cause skips.
-            all_ids=""
-            page=1
-            while true; do
-              ids=$(gh run list --workflow "${{ github.workflow }}" --limit 100 --page "$page" --json databaseId -q '.[].databaseId' || true)
-              if [ -z "$ids" ]; then
-                break
+            ids=$(gh run list --workflow "${{ github.workflow }}" --limit 1000 --json databaseId -q '.[].databaseId' || true)
+            to_delete=""
+            count=0
+            for id in $ids; do
+              if [ "$id" != "${{ github.run_id }}" ]; then
+                to_delete="$to_delete $id"
+                count=$((count + 1))
               fi
-              for id in $ids; do
-                if [ "$id" != "${{ github.run_id }}" ]; then
-                  all_ids="$all_ids $id"
-                fi
-              done
-              page=$((page + 1))
             done
-            # Nothing left to delete.
-            if [ -z "${all_ids// /}" ]; then
+            if [ "$count" -eq 0 ]; then
               break
             fi
-            # Delete this pass's collected runs; loop again if any were removed
-            # (a pass that removes nothing means the rest are undeletable).
             deleted=0
-            for id in $all_ids; do
+            for id in $to_delete; do
               if gh run delete "$id" --yes >/dev/null 2>&1; then
                 deleted=1
               fi
