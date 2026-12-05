@@ -5224,7 +5224,7 @@ async def test_enable_capability_rebinds_and_runs_the_new_tool_in_the_same_turn(
     monkeypatch.setattr(
         agent,
         "_enforce_full_mode_impl",
-        lambda mode, console, is_interactive: mode,
+        AsyncMock(return_value="full"),
     )
     import agent.runtime_f_integration as f_integration
 
@@ -5284,7 +5284,7 @@ async def test_capability_packs_do_not_leak_between_turns(
     monkeypatch.setattr(
         agent,
         "_enforce_full_mode_impl",
-        lambda mode, console, is_interactive: mode,
+        AsyncMock(return_value="full"),
     )
     import agent.runtime_f_integration as f_integration
     from tools import get_tool_context

@@ -571,7 +571,7 @@ async def _preflight_tool_calls(
                 )
             )
             continue
-        if call_name == "enable_capability" and not f_integration.gate_capability(
+        if call_name == "enable_capability" and not await f_integration.gate_capability(
             tool_call, turn_permission_mode, console, state
         ):
             continue
@@ -983,7 +983,7 @@ async def execute_tool_call(
             )
         else:
             description = getattr(tool_func, "description", "") if tool_func else ""
-            approved = _prompt_tool_approval(
+            approved = await _prompt_tool_approval(
                 console=console,
                 name=name,
                 description=description,
@@ -1613,7 +1613,7 @@ async def _build_session_setup(
                     "permission mode; choosing interactively."
                 )
             _permission_mode = _select_permission_mode(interactive=interactive)
-    permission_mode = _enforce_full_mode_impl(
+    permission_mode = await _enforce_full_mode_impl(
         _permission_mode, console, lambda: interactive and not non_interactive
     )
     configuration.complete_step(ConfigStep.SESSION_PERMISSIONS)

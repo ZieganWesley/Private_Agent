@@ -116,7 +116,8 @@ def test_filter_tools_list_is_sorted_for_a_stable_prefix():
     ]
 
 
-def test_gate_capability_non_gated_pack():
+@pytest.mark.asyncio
+async def test_gate_capability_non_gated_pack():
     from types import SimpleNamespace
 
     import agent.runtime_f_integration as f
@@ -124,14 +125,15 @@ def test_gate_capability_non_gated_pack():
     state = SimpleNamespace(blocked_tool_messages=[], capability_approved=False)
     console = SimpleNamespace(input=lambda *a, **k: "n", print=lambda *a, **k: None)
     assert (
-        f.gate_capability({"args": {"name": "Planning"}}, "auto", console, state)
+        await f.gate_capability({"args": {"name": "Planning"}}, "auto", console, state)
         is True
     )
     assert state.capability_approved is True
     assert state.blocked_tool_messages == []
 
 
-def test_gate_capability_coding_denied_noninteractive():
+@pytest.mark.asyncio
+async def test_gate_capability_coding_denied_noninteractive():
     from types import SimpleNamespace
 
     import agent.runtime_f_integration as f
@@ -139,13 +141,15 @@ def test_gate_capability_coding_denied_noninteractive():
     state = SimpleNamespace(blocked_tool_messages=[], capability_approved=False)
     console = SimpleNamespace(input=lambda *a, **k: "y", print=lambda *a, **k: None)
     assert (
-        f.gate_capability({"args": {"name": "Coding"}}, "auto", console, state) is False
+        await f.gate_capability({"args": {"name": "Coding"}}, "auto", console, state)
+        is False
     )
     assert state.capability_approved is False
     assert state.blocked_tool_messages
 
 
-def test_gate_capability_coding_approved_interactive(monkeypatch):
+@pytest.mark.asyncio
+async def test_gate_capability_coding_approved_interactive(monkeypatch):
     from types import SimpleNamespace
 
     import agent.runtime_f_integration as f
@@ -159,14 +163,17 @@ def test_gate_capability_coding_approved_interactive(monkeypatch):
     state = SimpleNamespace(blocked_tool_messages=[], capability_approved=False)
     console = SimpleNamespace(input=lambda *a, **k: "y", print=lambda *a, **k: None)
     assert (
-        f.gate_capability({"args": {"name": "Coding"}}, "auto", console, state) is True
+        await f.gate_capability({"args": {"name": "Coding"}}, "auto", console, state)
+        is True
     )
     assert state.capability_approved is True
 
     state2 = SimpleNamespace(blocked_tool_messages=[], capability_approved=False)
     console2 = SimpleNamespace(input=lambda *a, **k: "n", print=lambda *a, **k: None)
     assert (
-        f.gate_capability({"args": {"name": "Research"}}, "manual", console2, state2)
+        await f.gate_capability(
+            {"args": {"name": "Research"}}, "manual", console2, state2
+        )
         is False
     )
     assert state2.blocked_tool_messages
@@ -203,8 +210,9 @@ def test_every_pack_with_a_mutating_tool_is_a_mutating_pack():
     assert mutating <= capabilities.MUTATING_PACKS
 
 
+@pytest.mark.asyncio
 @pytest.mark.parametrize("pack", sorted(capabilities.MUTATING_PACKS))
-def test_gate_capability_denies_each_mutating_pack_noninteractive(pack):
+async def test_gate_capability_denies_each_mutating_pack_noninteractive(pack):
     from types import SimpleNamespace
 
     import agent.runtime_f_integration as f
@@ -212,14 +220,18 @@ def test_gate_capability_denies_each_mutating_pack_noninteractive(pack):
     state = SimpleNamespace(blocked_tool_messages=[], capability_approved=False)
     console = SimpleNamespace(input=lambda *a, **k: "y", print=lambda *a, **k: None)
 
-    assert f.gate_capability({"args": {"name": pack}}, "auto", console, state) is False
+    assert (
+        await f.gate_capability({"args": {"name": pack}}, "auto", console, state)
+        is False
+    )
     assert state.capability_approved is False
     assert state.blocked_tool_messages
     assert pack in state.blocked_tool_messages[0].content
 
 
+@pytest.mark.asyncio
 @pytest.mark.parametrize("pack", ["Knowledge", "Planning"])
-def test_gate_capability_allows_read_only_packs_without_a_prompt(pack):
+async def test_gate_capability_allows_read_only_packs_without_a_prompt(pack):
     from types import SimpleNamespace
 
     import agent.runtime_f_integration as f
@@ -231,6 +243,9 @@ def test_gate_capability_allows_read_only_packs_without_a_prompt(pack):
         print=lambda *a, **k: None,
     )
 
-    assert f.gate_capability({"args": {"name": pack}}, "auto", console, state) is True
+    assert (
+        await f.gate_capability({"args": {"name": pack}}, "auto", console, state)
+        is True
+    )
     assert prompts == []
     assert state.blocked_tool_messages == []

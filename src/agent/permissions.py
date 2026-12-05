@@ -1,5 +1,6 @@
 """Permission policy helpers for agent tool calls."""
 
+import asyncio
 import contextlib
 import difflib
 import fnmatch
@@ -7,7 +8,7 @@ import json
 import re
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from rich.markup import escape
 
@@ -245,31 +246,35 @@ def add_project_permission_rule(rule: str, workspace_root: Any = None) -> bool:
         return False
 
 
-def prompt_tool_approval(
+class PromptReader(Protocol):
+    """A blocking interactive read; run it off the event loop."""
+
+    def __call__(self, prompt: str) -> str: ...
+
+
+async def read_prompt(
+    prompt: str, *, console: Any, reader: PromptReader | None = None
+) -> str:
+    """Read one interactive prompt without blocking the event loop.
+
+    ``console.input`` blocks its thread until the user answers. On the event
+    loop that also stalls heartbeats, cancellation and every other turn while
+    the prompt is pending, so the read runs through ``asyncio.to_thread``. The
+    prompt text and the caller's handling of the answer are unchanged.
+    """
+    read: PromptReader = reader if reader is not None else console.input
+    return await asyncio.to_thread(read, prompt)
+
+
+def _render_tool_approval(
     *,
     console: Any,
     name: str,
     description: str,
     safe_args: Any,
-    on_always_allow: Any = None,
-    on_always_allow_session: Any = None,
-    on_always_allow_project: Any = None,
-    diff: str | None = None,
-) -> bool:
-    """Prompt the user for approval of a tool call.
-
-    Returns ``True`` when the user approves.  ``a``/``session`` approves and
-    registers the tool for the rest of the session; ``p``/``project`` also
-    persists an allow rule for the project.
-    """
-    session_callback = on_always_allow_session or on_always_allow
-    if on_always_allow_project is None:
-
-        def on_always_allow_project(rule):
-            add_project_permission_rule(rule)
-
-    rule = _permission_rule_for_tool(name, safe_args)
-
+    diff: str | None,
+) -> str:
+    """Print the approval panel and return the prompt to read."""
     console.print("[bold info][Tool Approval][/bold info]")
     console.print(f"Tool: {name}")
     if description:
@@ -281,17 +286,25 @@ def prompt_tool_approval(
     rendered_diff = diff if diff is not None else _approval_diff(name, safe_args)
     if rendered_diff:
         console.print(rendered_diff)
-    approval = (
-        console.input(
-            "[warning]Approve tool '"
-            + name
-            + "'? "
-            + (description or "")
-            + "\nRun? [y/N/a (session)/p (project)]: [/warning]"
-        )
-        .strip()
-        .lower()
+    return (
+        "[warning]Approve tool '"
+        + name
+        + "'? "
+        + (description or "")
+        + "\nRun? [y/N/a (session)/p (project)]: [/warning]"
     )
+
+
+def _approval_decision(
+    answer: str,
+    *,
+    name: str,
+    rule: str,
+    session_callback: Any,
+    on_always_allow_project: Any,
+) -> bool:
+    """Apply a y/N/a/p answer; ``a`` and ``p`` also register allow rules."""
+    approval = answer.strip().lower()
     if approval in {"a", "session", "s", "always"}:
         if session_callback is not None:
             with contextlib.suppress(Exception):
@@ -307,15 +320,60 @@ def prompt_tool_approval(
     return approval in {"y", "yes", "run"}
 
 
-def confirm_full_permission_mode(
+async def prompt_tool_approval(
+    *,
+    console: Any,
+    name: str,
+    description: str,
+    safe_args: Any,
+    on_always_allow: Any = None,
+    on_always_allow_session: Any = None,
+    on_always_allow_project: Any = None,
+    diff: str | None = None,
+    reader: PromptReader | None = None,
+) -> bool:
+    """Prompt the user for approval of a tool call.
+
+    Returns ``True`` when the user approves.  ``a``/``session`` approves and
+    registers the tool for the rest of the session; ``p``/``project`` also
+    persists an allow rule for the project. The read runs off the event loop.
+    """
+    session_callback = on_always_allow_session or on_always_allow
+    if on_always_allow_project is None:
+
+        def on_always_allow_project(rule):
+            add_project_permission_rule(rule)
+
+    rule = _permission_rule_for_tool(name, safe_args)
+    prompt = _render_tool_approval(
+        console=console,
+        name=name,
+        description=description,
+        safe_args=safe_args,
+        diff=diff,
+    )
+    answer = await read_prompt(prompt, console=console, reader=reader)
+    return _approval_decision(
+        answer,
+        name=name,
+        rule=rule,
+        session_callback=session_callback,
+        on_always_allow_project=on_always_allow_project,
+    )
+
+
+async def confirm_full_permission_mode(
     console: Any,
     is_interactive: Callable[[], bool],
+    *,
+    reader: PromptReader | None = None,
 ) -> bool:
     """Return True only after the user explicitly confirms entering full mode.
 
     Full mode disables the approval funnel for the rest of the session, so it
     takes a deliberate typed confirmation rather than one menu keypress. A
-    non-interactive session cannot give that confirmation and is refused.
+    non-interactive session cannot give that confirmation and is refused. The
+    read runs off the event loop.
     """
     if not is_interactive():
         console.print(
@@ -325,22 +383,29 @@ def confirm_full_permission_mode(
         return False
     console.print("[bold warning][Permission Mode: Full][/bold warning]")
     console.print(f"[warning]{FULL_MODE_WARNING}[/warning]")
-    answer = console.input(
+    answer = await read_prompt(
         "[warning]Type 'yes' to run this session without further tool "
-        "approvals: [/warning]"
+        "approvals: [/warning]",
+        console=console,
+        reader=reader,
     )
     return answer.strip().lower() == "yes"
 
 
-def enforce_full_mode_confirmation(
+async def enforce_full_mode_confirmation(
     mode: str,
     console: Any,
     is_interactive: Callable[[], bool],
+    *,
+    reader: PromptReader | None = None,
 ) -> str:
     """Downgrade ``full`` to ``auto`` unless the user explicitly confirmed it."""
     if mode != "full":
         return mode
-    return "full" if confirm_full_permission_mode(console, is_interactive) else "auto"
+    confirmed = await confirm_full_permission_mode(
+        console, is_interactive, reader=reader
+    )
+    return "full" if confirmed else "auto"
 
 
 def select_permission_mode(
@@ -389,8 +454,13 @@ async def authorize_network_research(
     console: Any,
     is_interactive: Callable[[], bool],
     session_consent_state: dict[str, bool] | None = None,
+    prompt_reader: PromptReader | None = None,
 ) -> tuple[bool, str]:
-    """Require live connectivity and consent before an external request."""
+    """Require live connectivity and consent before an external request.
+
+    Every prompt is read off the event loop (see ``read_prompt``) so a pending
+    answer does not stall the turn while the user decides.
+    """
     if not enabled:
         return False, "Online research is disabled in configuration."
 
@@ -401,9 +471,13 @@ async def authorize_network_research(
                 "incomplete; no web request was made."
             )
         choice = (
-            console.input(
-                "[warning]Internet is unavailable. Restore access and retry (r), "
-                "continue with incomplete offline data (c), or cancel (x)? [/warning]"
+            (
+                await read_prompt(
+                    "[warning]Internet is unavailable. Restore access and retry (r), "
+                    "continue with incomplete offline data (c), or cancel (x)? [/warning]",
+                    console=console,
+                    reader=prompt_reader,
+                )
             )
             .strip()
             .lower()
@@ -443,11 +517,15 @@ async def authorize_network_research(
             )
         request_summary = _request_summary(tool_name, tool_args)
         choice = (
-            console.input(
-                "[warning]Full permission mode does not include internet access. "
-                f"'{tool_name}' will send this to an external service: "
-                f"{request_summary}\nAllow internet access for the rest of this "
-                "session? \\[y/N]: [/warning]"
+            (
+                await read_prompt(
+                    "[warning]Full permission mode does not include internet access. "
+                    f"'{tool_name}' will send this to an external service: "
+                    f"{request_summary}\nAllow internet access for the rest of this "
+                    "session? \\[y/N]: [/warning]",
+                    console=console,
+                    reader=prompt_reader,
+                )
             )
             .strip()
             .lower()
@@ -466,9 +544,13 @@ async def authorize_network_research(
             return False, "Online search requires interactive user consent."
         request_summary = _request_summary(tool_name, tool_args)
         choice = (
-            console.input(
-                f"[warning]'{tool_name}' will send this to an external service: "
-                f"{request_summary}\nProceed? \\[y/N]: [/warning]"
+            (
+                await read_prompt(
+                    f"[warning]'{tool_name}' will send this to an external service: "
+                    f"{request_summary}\nProceed? \\[y/N]: [/warning]",
+                    console=console,
+                    reader=prompt_reader,
+                )
             )
             .strip()
             .lower()
@@ -482,9 +564,13 @@ async def authorize_network_research(
             return False, "Online search requires interactive user approval."
         request_summary = _request_summary(tool_name, tool_args)
         choice = (
-            console.input(
-                f"[warning]Approve this '{tool_name}' action for the current request: "
-                f"{request_summary}\nProceed? \\[y/N]: [/warning]"
+            (
+                await read_prompt(
+                    f"[warning]Approve this '{tool_name}' action for the current request: "
+                    f"{request_summary}\nProceed? \\[y/N]: [/warning]",
+                    console=console,
+                    reader=prompt_reader,
+                )
             )
             .strip()
             .lower()
