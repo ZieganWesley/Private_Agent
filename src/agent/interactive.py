@@ -83,8 +83,7 @@ def _help_groups() -> dict[str, list[str]]:
             "/plan",
             "/code",
             "/thinking",
-            "/think",
-            "/effort",
+                    "/effort",
             "/think-status",
             "/top",
             "/bottom",
@@ -103,7 +102,7 @@ def _help_groups() -> dict[str, list[str]]:
         "Files": ["/add", "/context"],
         "Plans": ["/plan", "/code", "/tasks", "/mission", "/pause", "/resume"],
         "Memory": ["/summarize", "/compact", "/maintenance"],
-        "Model": ["/thinking", "/think", "/effort", "/hardware-status", "switch"],
+        "Model": ["/thinking", "/effort", "/hardware-status", "switch"],
         "Session": ["exit", "switch"],
     }
 
@@ -343,8 +342,32 @@ def _resize_refresh_hook(on_resize: Callable[[], None]) -> Callable[[], None]:
 
         async def _watch_resize() -> None:
             nonlocal last_size
+            import signal as _signal
+
+            loop = asyncio.get_running_loop()
+            if hasattr(_signal, "SIGWINCH"):
+                resized = asyncio.Event()
+                try:
+                    loop.add_signal_handler(_signal.SIGWINCH, resized.set)
+                except NotImplementedError, RuntimeError, ValueError:
+                    resized = None
+                if resized is not None:
+                    try:
+                        while True:
+                            await resized.wait()
+                            resized.clear()
+                            size = app.output.get_size()
+                            if size == last_size:
+                                continue
+                            last_size = size
+                            await run_in_terminal(on_resize)
+                    finally:
+                        with contextlib.suppress(NotImplementedError, RuntimeError, ValueError):
+                            loop.remove_signal_handler(_signal.SIGWINCH)
+            from ui.power_profile import POWER_MANAGER
+
             while True:
-                await asyncio.sleep(0.1)
+                await asyncio.sleep(POWER_MANAGER.resize_fallback_interval())
                 size = app.output.get_size()
                 if size == last_size:
                     continue

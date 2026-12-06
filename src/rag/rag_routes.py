@@ -263,8 +263,59 @@ def choose_rerank_route(
     return route
 
 
+
+
+def preselect_multiple_rag_routes(
+    *,
+    runtimes: Any,
+    registry: Any,
+    console: Any,
+    interactive: bool,
+    embedding_enabled: bool = True,
+) -> tuple[ModelRoute | None, ModelRoute | None] | None:
+    """Prompt for embedding and reranker routes before the config summary
+    whenever multiple models are present for either role.
+
+    Returns ``(embedding_route, rerank_route)`` when both roles are already
+    resolved without needing post-confirmation fallback prompts; otherwise
+    returns ``None`` after saving any single/selected route for display.
+    """
+    emb_list = embedding_routes(runtimes, registry)
+    rerank_list = rerank_routes(runtimes, registry)
+
+    if len(emb_list) <= 1 and len(rerank_list) <= 1:
+        if len(emb_list) == 1 and embedding_enabled:
+            choose_embedding_route(emb_list, console=console, interactive=False)
+        if len(rerank_list) == 1:
+            choose_rerank_route(rerank_list, console=console, interactive=False)
+        return None
+
+    embedding = (
+        choose_embedding_route(
+            emb_list if embedding_enabled else (),
+            console=console,
+            interactive=interactive,
+        )
+        if emb_list
+        else None
+    )
+    rerank = (
+        choose_rerank_route(
+            rerank_list,
+            console=console,
+            interactive=interactive,
+        )
+        if rerank_list
+        else None
+    )
+    if (embedding is not None or not embedding_enabled) and rerank is not None:
+        return embedding, rerank
+    return None
+
+
 __all__ = [
     "choose_embedding_route",
+    "preselect_multiple_rag_routes",
     "choose_rerank_route",
     "choose_route",
     "remembered_embedding_route",

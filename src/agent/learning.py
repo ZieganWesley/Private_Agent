@@ -649,3 +649,205 @@ def _record_code_task_validation(
         owner_id=owner_id,
     )
     return True
+
+
+async def _run_learning_maintenance_async(
+    memory: PersistentMemory,
+    command: str,
+    *,
+    ask: Any = None,
+) -> None:
+    """Async variant of ``_run_learning_maintenance`` that routes prompts through ``ask``."""
+    import asyncio
+    import inspect
+
+    async def _ask(prompt: str) -> str:
+        if ask is None:
+            return await asyncio.to_thread(console.input, prompt)
+        if inspect.iscoroutinefunction(ask):
+            return str(await ask(prompt))
+        return str(await asyncio.to_thread(ask, prompt))
+
+    parts = command.split(maxsplit=4)
+    if len(parts) < 2 or parts[1].lower() in {"status", "list"}:
+        _run_learning_maintenance(memory, command)
+        return
+    action = parts[1].lower()
+    if action in {"on", "off"}:
+        expected = "LEARNING ON" if action == "on" else "LEARNING OFF"
+        if (await _ask(f"Type {expected} to confirm: ")).strip() != expected:
+            console.print("[warning]Learning setting unchanged.[/warning]")
+            return
+        memory.set_learning_enabled(action == "on")
+        console.print(f"[success]Adaptive learning {action}.[/success]")
+        return
+    if action == "propose":
+        if len(parts) < 5:
+            console.print("Usage: learn propose <TASK_ID> <scope> <statement>.")
+            return
+        if not sys.stdin.isatty():
+            console.print(
+                "[warning]Task-derived learning proposals require an interactive "
+                "preview and confirmation.[/warning]"
+            )
+            return
+        task_prefix = parts[2]
+        task = memory.get_task(task_prefix)
+        if task is None:
+            matches = [
+                item
+                for item in memory.list_tasks()
+                if item["task_id"].startswith(task_prefix)
+            ]
+            if len(matches) > 1:
+                console.print("[warning]Task ID prefix is ambiguous.[/warning]")
+                return
+            task = matches[0] if matches else None
+        if (
+            task is None
+            or task["status"] != "completed"
+            or task.get("validation_revision") != task.get("revision")
+            or not task.get("validation_evidence")
+            or not any(step["status"] == "verified" for step in task["steps"])
+            or any(
+                step["status"] not in {"verified", "skipped"} for step in task["steps"]
+            )
+        ):
+            console.print(
+                "[warning]Learning proposals require a completed task with "
+                "current-revision validation evidence and at least one verified "
+                "step.[/warning]"
+            )
+            return
+        if not memory.learning_is_enabled():
+            console.print(
+                "[warning]Adaptive learning is disabled; no proposal was saved.[/warning]"
+            )
+            return
+        scope = parts[3].lower()
+        statement = " ".join(parts[4:])
+        try:
+            statement = PersistentMemory._validate_learned_statement(statement)
+        except ValueError as exc:
+            console.print(f"[warning]Learning proposal rejected: {exc}[/warning]")
+            return
+        if scope not in {"global", "coding", "research", "other"}:
+            console.print("[warning]Choose a valid learning scope.[/warning]")
+            return
+        evidence = "\n".join(
+            f"- {step['description']}"
+            for step in task["steps"]
+            if step["status"] == "verified"
+        )
+        console.print(
+            Panel(
+                f"Verified task: {task['goal']}\n"
+                f"Validation: {task['validation_evidence']}\n"
+                f"Verified work:\n{evidence}\n\n"
+                f"Proposed preference ({scope}): {statement}",
+                title="Task-derived learning proposal",
+                border_style=resolve_style("border.info"),
+            )
+        )
+        if (
+            await _ask("Review this task-derived proposal? Type PREVIEW TASK LEARNING: ")
+        ).strip() != "PREVIEW TASK LEARNING":
+            console.print("[warning]Learning proposal cancelled.[/warning]")
+            return
+        if (
+            await _ask(
+                "Save this preference for future eligible prompts? "
+                "Type SAVE LEARNED ITEM: "
+            )
+        ).strip() != "SAVE LEARNED ITEM":
+            console.print("[warning]Learning proposal was not saved.[/warning]")
+            return
+        item = memory.add_learned_item(
+            statement,
+            scope,
+            provenance="task-proposed",
+            source_task_id=task["task_id"],
+        )
+        console.print(
+            f"[success]Task-derived preference saved: {item['item_id'][:12]} "
+            f"({item['scope']}).[/success]"
+        )
+        return
+    if action in {"add", "correct"}:
+        expected_parts = 4 if action == "add" else 5
+        if len(parts) < expected_parts:
+            console.print(
+                "Usage: learn add <global|coding|research|other> <statement> or "
+                "learn correct <ID> <scope> <statement>."
+            )
+            return
+        if action == "add":
+            scope, statement = parts[2], " ".join(parts[3:])
+            if (
+                await _ask(
+                    "Do not store secrets or sensitive personal data. "
+                    "Type SAVE LEARNED ITEM to confirm: "
+                )
+            ).strip() != "SAVE LEARNED ITEM":
+                console.print("[warning]Learning item was not saved.[/warning]")
+                return
+            item = memory.add_learned_item(
+                statement,
+                scope,
+                provenance="user-confirmed",
+            )
+        else:
+            item_id, scope, statement = parts[2], parts[3], " ".join(parts[4:])
+            if (
+                await _ask("Apply this correction? Type APPLY CORRECTION: ")
+            ).strip() != "APPLY CORRECTION":
+                console.print("[warning]Learning correction cancelled.[/warning]")
+                return
+            resolved = _resolve_learned_item(memory, item_id)
+            if resolved is None:
+                console.print("[warning]Learned item not found.[/warning]")
+                return
+            item = memory.update_learned_item(
+                resolved["item_id"],
+                statement,
+                scope,
+            )
+        console.print(
+            f"[success]Learned item saved: {item['item_id'][:12]} "
+            f"({item['scope']}).[/success]"
+        )
+        return
+    if action in {"view", "disable", "enable", "delete", "review"} and len(parts) >= 3:
+        if action == "view":
+            _run_learning_maintenance(memory, command)
+            return
+        resolved = _resolve_learned_item(memory, parts[2])
+        if resolved is None:
+            console.print("[warning]Learned item not found.[/warning]")
+            return
+        item = resolved
+        expected = {
+            "disable": "DISABLE LEARNED ITEM",
+            "enable": "ENABLE LEARNED ITEM",
+            "delete": "DELETE LEARNED ITEM",
+            "review": "REVIEW LEARNED ITEM",
+        }[action]
+        if (await _ask(f"Type {expected} to confirm: ")).strip() != expected:
+            console.print("[warning]Learned item unchanged.[/warning]")
+            return
+        if action == "delete":
+            memory.delete_learned_item(item["item_id"])
+            console.print("[success]Learned item deleted.[/success]")
+        elif action == "review":
+            reviewed = memory.review_learned_item(item["item_id"])
+            console.print(
+                f"[success]Learned item renewed through {reviewed['expires_at']}.[/success]"
+            )
+        else:
+            memory.set_learned_item_status(
+                item["item_id"],
+                "disabled" if action == "disable" else "active",
+            )
+            console.print(f"[success]Learned item {action}d.[/success]")
+        return
+    _run_learning_maintenance(memory, command)

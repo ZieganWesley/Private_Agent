@@ -51,7 +51,7 @@ today and links to the docs that own each detail.
   re-echoes the line.
 - `Escape` closes the list without losing the typed line; `Ctrl+U` clears it.
 - Typing `@` completes workspace files; `/add ` completes directories;
-  `/skills `, `/thinking `, `/think ` and `/effort ` complete arguments.
+  `/skills `, `/thinking ` and `/effort ` complete arguments.
 - During a turn the same pane accepts steering text, `/stop` cancels the turn,
   and `Ctrl+C` clears the draft before it stops the run.
 - Disabled entries stay visible but struck through and dimmed; `Tab` skips
@@ -187,7 +187,7 @@ today and links to the docs that own each detail.
 
 - A disabled command offers no argument completions and cannot be inserted
   with `Tab`.
-- The thinking commands (`/thinking`, `/think`, `/effort`) stay visible in the
+- The thinking commands (`/thinking`, `/effort`) stay visible in the
   input pane's completion list when disabled, rendered struck through and
   dimmed so users can see the capability exists but is unsupported; `Tab`
   skips over them without changing the typed text.
@@ -223,3 +223,9 @@ today and links to the docs that own each detail.
 - The release plan, changelog and version bump can be reproduced locally with
   `scripts/release_plan.py`, `scripts/generate_changelog.py` and
   `scripts/bump_version.py`.
+
+## Recent Runtime & UX Refinements
+
+- **Pre-Confirmation Embedding & Reranker Selection**: Multiple embedding/reranker models are selected immediately after model selection so the `Configuration Complete` summary reflects the final choices.
+- **Dynamic `chat` / `rag` / `agentic` Modes**: Mode reflects whether a RAG KB is configured (`rag` vs `chat`) and switches to `agentic` during active mission turn loops.
+- **Mid-Turn `/expand` & Safe Copy/Paste**: `/expand` and `/last` display uncompacted tool results immediately even mid-turn, and `Ctrl+Shift+C`/`Ctrl+Shift+V` are disambiguated from `Ctrl+C`.

@@ -71,12 +71,12 @@ def start_chat_surface(
 
         if _runtime_mod._thinking_commands_disabled_for(capabilities):
             disabled_commands.update(
-                {"/thinking", "/think", "/effort", "/think-status"}
+                {"/thinking", "/effort", "/think-status"}
             )
     except Exception:  # noqa: BLE001 - capability lookup is best effort
         if not bool((capabilities or {}).get("thinking")):
             disabled_commands.update(
-                {"/thinking", "/think", "/effort", "/think-status"}
+                {"/thinking", "/effort", "/think-status"}
             )
     try:
         from agent.commands import registry as _registry
@@ -112,6 +112,7 @@ def start_chat_surface(
         skills_count=len(skills),
         capabilities=capabilities,
         rag_enabled=rag_active,
+        mode="rag" if rag_active else "chat",
         internet_online=True,
         internet_allowed=WEB_RESEARCH_CONSENT != "never",
         workspace_root=workspace_root,
@@ -132,6 +133,7 @@ async def initialize_confirmed_rag(
     input_fn: Any,
     rag_index_path: str,
     app_config: Any,
+    preselected_routes: tuple[Any, Any] | None = None,
 ) -> tuple[Any, bool, Any, Any, float]:
     """Load the knowledge base only after the user confirmed entering chat.
 
@@ -167,6 +169,7 @@ async def initialize_confirmed_rag(
         # hooks (tests, doctor) keep control of the knowledge-base startup.
         initialize_knowledge_base_fn=runtime_module.initialize_knowledge_base,
         knowledge_base_signature_fn=runtime_module.knowledge_base_signature,
+        preselected_routes=preselected_routes,
     )
     if rag_task is not None:
         runtime_module._ACTIVE_RAG_TASK = runtime_module._track_background_task(

@@ -112,7 +112,7 @@ def select_menu(
         return None
     if answer in values:
         return answer
-    if answer.isdigit() and 1 <= int(answer) <= len(entries):
+    if answer.isascii() and answer.isdigit() and 1 <= int(answer) <= len(entries):
         return entries[int(answer) - 1].value
     if allow_custom:
         return answer

@@ -345,14 +345,18 @@ async def prompt_tool_approval(
             add_project_permission_rule(rule)
 
     rule = _permission_rule_for_tool(name, safe_args)
-    prompt = _render_tool_approval(
-        console=console,
-        name=name,
-        description=description,
-        safe_args=safe_args,
-        diff=diff,
-    )
-    answer = await read_prompt(prompt, console=console, reader=reader)
+    from ui.chat_screen import active_chat_screen
+
+    screen = active_chat_screen() if reader is None else None
+    with screen.console_prompt() if screen is not None else contextlib.nullcontext():
+        prompt = _render_tool_approval(
+            console=console,
+            name=name,
+            description=description,
+            safe_args=safe_args,
+            diff=diff,
+        )
+        answer = await read_prompt(prompt, console=console, reader=reader)
     return _approval_decision(
         answer,
         name=name,

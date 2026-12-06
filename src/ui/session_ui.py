@@ -48,7 +48,7 @@ class SessionUI:
         self._output_tokens: Any = None
         self._provider: str = ""
         self._provider_mode: str = ""
-        self._mode: str = "agentic"
+        self._mode: str = "chat"
         self._thinking_enabled: bool = False
         self._thinking_effort: str = "med"
         self._skills_count: int = 0
@@ -191,6 +191,7 @@ class SessionUI:
             elif target == "provider_mode" and value is not None:
                 self._provider_mode = str(value)
         self._footer.update(self._current_state())
+        self._refresh_screen()
         # The footer owns the ribbon: Mode A paints it live and Mode B prints
         # it as each turn's closing line, so no copy is printed here.
         self._footer.start()
@@ -205,10 +206,19 @@ class SessionUI:
         self._footer.update(self._current_state())
         self._sync_chat_screen()
 
+    def _refresh_screen(self) -> None:
+        screen = self._screen
+        if screen is None:
+            from .chat_screen import active_chat_screen
+
+            screen = active_chat_screen()
+        if screen is not None and hasattr(screen, "refresh"):
+            screen.refresh()
+
     def _sync_chat_screen(self) -> None:
         from .chat_screen import active_chat_screen
 
-        screen = active_chat_screen()
+        screen = self._screen or active_chat_screen()
         if screen is not None:
             screen.set_processing(self._processing)
 
@@ -230,6 +240,7 @@ class SessionUI:
         except TypeError, ValueError:
             self._context_max = 0
         self._footer.update(self._current_state())
+        self._refresh_screen()
 
     def ribbon_text(
         self, *, width: int | None = None, accessible: bool | None = None
@@ -302,14 +313,17 @@ class SessionUI:
     def set_mode(self, mode: Any) -> None:
         self._mode = str(mode)
         self._footer.update(self._current_state())
+        self._refresh_screen()
 
     def set_tools_used(self, count: Any) -> None:
         self._tools_used = int(count)
         self._footer.update(self._current_state())
+        self._refresh_screen()
 
     def record_tool_call(self) -> None:
         self._tools_used += 1
         self._footer.update(self._current_state())
+        self._refresh_screen()
 
     def increment_tools_used(self) -> None:
         self.record_tool_call()
@@ -322,6 +336,7 @@ class SessionUI:
         if allowed is not None:
             self._internet_allowed = bool(allowed)
         self._footer.update(self._current_state())
+        self._refresh_screen()
 
     def set_network(self, **kwargs: Any) -> None:
         self.set_internet(**kwargs)
@@ -329,6 +344,7 @@ class SessionUI:
     def set_workspace_enabled(self, enabled: bool) -> None:
         self._workspace_enabled = bool(enabled)
         self._footer.update(self._current_state())
+        self._refresh_screen()
 
     def set_workspace(self, enabled: bool) -> None:
         self.set_workspace_enabled(enabled)
@@ -385,6 +401,7 @@ def start_session_surface(
     show_welcome: bool,
     banner: Any = None,
     completer: Any = None,
+    mode: str | None = None,
 ) -> tuple[SessionUI, Any]:
     """Bind the session facade and start the persistent chat surface when possible."""
     session_ui = SessionUI(console=console, status_bar=status_bar)
@@ -397,7 +414,7 @@ def start_session_surface(
         skills_count=skills_count,
         capabilities=capabilities,
         rag_enabled=rag_enabled,
-        mode="agentic",
+        mode=mode or ("rag" if rag_enabled else "chat"),
         workspace_enabled=True,
         internet_online=internet_online,
         internet_allowed=internet_allowed,
@@ -424,4 +441,11 @@ def start_session_surface(
     return session_ui, screen
 
 
-__all__ = ["SessionUI", "close_active_sessions", "start_session_surface"]
+__all__ = ["SessionUI", "close_active_sessions",
+    "notify_tool_call", "start_session_surface"]
+
+
+def notify_tool_call() -> None:
+    """Increment the live tool counter on every active SessionUI."""
+    for ui in list(_ACTIVE_SESSIONS):
+        ui.record_tool_call()

@@ -7,12 +7,19 @@ live in [ui-architecture.md](ui-architecture.md).
 ## Surface
 
 - Ready header: model/provider, permission, isolation, workspace, RAG, skills and
-  capability icons (`ui/startup.py`).
-- Conversation pane: bounded history, streaming block, scroll subtitle and
-  line-accurate rendering (`ui/chat_screen.py`, `ui/transcript_model.py`).
+  monospace capability indicators (`T/F/S/R/V/A` in `ui/startup.py`), sanitized
+  against terminal escape sequences.
+- Conversation pane: bounded history, line-sliced streaming tail (zero layout
+  jitter), smooth line-level scrolling (`↑`/`↓`, `PgUp`/`PgDn`, `Home`/`End`,
+  `/up`, `/down`, `/top`, `/bottom`), and scroll position subtitle
+  (`ui/chat_screen.py`, `ui/transcript_model.py`).
 - Input pane: `You ›` prompt, live steering hint, and the completion list.
-- Live status ribbon: `[Model & Mode]`, `[Safety & Execution]` and
-  `[Context & Caps]` groups, packed to the terminal width (`ui/ribbon.py`).
+- Sleek `Status` ribbon: emoji-free two-row statusline (`● READY` / `▸ BUSY`,
+  provider/model, mode, think, perm, net, context %, tools, bg, ws, rag,
+  skills, and `T/F/S/R/V/A` caps), packed to terminal width.
+- Exit statistics: grouped `Session Statistics` table (`Session & Environment`,
+  `Timing & Tokens`, `Model, Tools & Memory`) printed after `TerminalShell`
+  restores the primary screen.
 - One `[Turn]` summary per turn (`ui/turn.py`); no separate
   `[Generation]`/`[Completed]`/`[Latency]` lines.
 
@@ -29,7 +36,7 @@ live in [ui-architecture.md](ui-architecture.md).
 - `Escape` closes the list and keeps the typed line; `Ctrl+U` clears it;
   `Backspace` edits it and refreshes the list.
 - `@` completes workspace files, `/add ` completes directories, and
-  `/skills `/`/thinking `/`/think `/`/effort ` complete their arguments.
+  `/skills `/`/thinking `/`/effort ` complete their arguments.
 - During a turn the pane becomes a steering prompt: `Enter` sends the steering
   text, `/stop` stops the turn, and an empty `Enter` is ignored.
 - Raw cbreak input is read inside the pane, so the alternate screen never
@@ -37,8 +44,11 @@ live in [ui-architecture.md](ui-architecture.md).
 
 ## Accessibility
 
-- Accessible mode: `PRIVATE_AGENT_ACCESSIBLE=1` (`--accessible`) switches to a
-  plain transcript without live chrome.
+- Accessible mode: `PRIVATE_AGENT_ACCESSIBLE=1` (`--accessible`) switches to
+  plain text gauges, `[READY]`/`[BUSY]` badges, key=value capability labels,
+  and hides the block cursor in `ChatScreenUI`.
+- Reduced motion: `PRIVATE_AGENT_REDUCED_MOTION=1` lowers `Live` refresh rate
+  to 2 Hz and disables animated spinner frames.
 - `NO_COLOR` disables colour entirely; no escape sequence is emitted.
 - Palette contrast: text clears WCAG AA 4.5:1 and borders/gauges 3:1 against
   the assumed terminal background (black for the dark palette, white for the
@@ -51,7 +61,7 @@ live in [ui-architecture.md](ui-architecture.md).
 
 - Disabled commands never offer argument completions, and `Tab` never inserts
   them.
-- The thinking commands (`/thinking`, `/think`, `/effort`) stay visible in the
+- The thinking commands (`/thinking`, `/effort`) stay visible in the
   input pane's completion list when disabled, drawn struck through and dimmed so
   the capability is discoverable but clearly unsupported. `Tab` skips over them
   and leaves the typed text unchanged.
@@ -86,3 +96,11 @@ live in [ui-architecture.md](ui-architecture.md).
 
 - Broader visual polish of long help output.
 - A shared progress-bar style across all status surfaces.
+
+## Status Ribbon, Input & Mode Updates
+
+- **Grouped Status Ribbon & High-Contrast Status Pill**: The bottom `Status` panel groups items with `│` dividers across two rows at wide terminals, displays the adaptive power tier (`pwr:perf|bal|save`), and highlights the status badge alone with a background fill (`● READY` / `[READY]` on green, `▸ BUSY` / `[BUSY]` on bright yellow/orange with a yellow border when busy), respecting `PRIVATE_AGENT_ACCESSIBLE` and `NO_COLOR`.
+- **Dynamic Session Mode**: Displays `chat` when no RAG knowledge base is configured, `rag` when a RAG KB is active/pending, and `agentic` while running mission-based agentic turn loops.
+- **Terminal Copy/Paste Safety**: Raw input enables bracketed paste (`ESC[?2004h`), `modifyOtherKeys`, and Kitty CSI-u disambiguation so `Ctrl+Shift+C` and `Ctrl+Shift+V` never trigger `KeyboardInterrupt` or `/stop` while plain `Ctrl+C` continues to interrupt or stop turns.
+- **Mid-Turn `/expand` & `/last`**: Running `/expand` or `/last [N]` while a turn is active immediately displays the full uncompacted tool output in the transcript without queuing a steering message.
+- **Canonical Thinking Command**: `/thinking on|off` is the single canonical toggle command (the duplicate `/think` alias was removed; `/think-status` remains for inspecting state).

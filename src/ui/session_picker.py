@@ -11,6 +11,7 @@ from rich.table import Table
 from rich.text import Text
 
 from .console import resolve_style
+from .markup import sanitize_terminal_text
 
 
 @dataclass(frozen=True)
@@ -98,9 +99,9 @@ def recent_sessions_table(sessions: list[RecentSession]) -> Panel:
             Text(tag),
             Text(short_id),
             Text(session.timestamp),
-            Text(session.model),
+            Text(sanitize_terminal_text(session.model)),
             Text(str(session.messages)),
-            Text(session.focus),
+            Text(sanitize_terminal_text(session.focus)),
         )
     return Panel(
         table,
@@ -144,7 +145,7 @@ def select_recent_session(
             return sessions[0].session_id
         if answer in {"", "n", "no", "q", "quit"}:
             return None
-        if answer.isdigit() and 1 <= int(answer) <= len(sessions):
+        if answer.isascii() and answer.isdigit() and 1 <= int(answer) <= len(sessions):
             return sessions[int(answer) - 1].session_id
         console.print(
             Text(

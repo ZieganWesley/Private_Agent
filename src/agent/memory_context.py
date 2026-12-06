@@ -504,7 +504,8 @@ async def _run_memory_maintenance(
     vectorstore: Any,
     local_model_suggestions_allowed: bool = False,
     on_data_reset: Callable[[frozenset[str]], None] | None = None,
-    input_fn: Callable[[str], str] | None = None,
+    input_fn: Callable[[str], Any] | None = None,
+    initial_command: str | None = None,
 ) -> Any:
     async def ask(prompt: str) -> str:
         """Read a maintenance prompt off the event loop.
@@ -567,13 +568,18 @@ async def _run_memory_maintenance(
 
     try:
         display_memories()
+        pending_cmd = (initial_command or "").strip()
         while True:
-            command = (
-                await ask(
-                    "[info]Maintenance[/info] "
-                    "[memory commands / learn ... / rag status|list|reindex|reset / done]: "
-                )
-            ).strip()
+            if pending_cmd:
+                command = pending_cmd
+                pending_cmd = ""
+            else:
+                command = (
+                    await ask(
+                        "[info]Maintenance[/info] "
+                        "\\[memory commands / learn ... / rag status|list|reindex|reset / done]: "
+                    )
+                ).strip()
             if command.lower() in {"done", "exit", "back", "q"}:
                 break
             if command.lower() == "data reset":
@@ -605,7 +611,9 @@ async def _run_memory_maintenance(
                             local_model_allowed=local_model_suggestions_allowed,
                         )
                     else:
-                        _run_learning_maintenance(memory, command)
+                        from .learning import _run_learning_maintenance_async
+
+                        await _run_learning_maintenance_async(memory, command, ask=ask)
                 except (ValueError, sqlite3.Error, OSError) as exc:
                     console.print(
                         f"[error][Learning state error] {type(exc).__name__}: {exc}[/error]"
@@ -737,9 +745,16 @@ async def _run_memory_maintenance(
                         rag_docs_path,
                         index_path=RAG_INDEX_PATH,
                         confirm_rebuild=lambda detail: (
-                            console.input(
-                                f"[warning]RAG state is damaged: {detail}\n"
-                                "Preserve the old index and rebuild? Type REBUILD: [/warning]"
+                            (
+                                input_fn(
+                                    f"[warning]RAG state is damaged: {detail}\n"
+                                    "Preserve the old index and rebuild? Type REBUILD: [/warning]"
+                                )
+                                if (input_fn is not None and not asyncio.iscoroutinefunction(input_fn))
+                                else console.input(
+                                    f"[warning]RAG state is damaged: {detail}\n"
+                                    "Preserve the old index and rebuild? Type REBUILD: [/warning]"
+                                )
                             ).strip()
                             == "REBUILD"
                         ),
@@ -928,8 +943,8 @@ async def _offer_local_data_reset(
     selection = (
         (
             await ask(
-                "[warning]Local data reset: [1] Chroma knowledge index, "
-                "[2] SQLite conversation memory, [3] both (Enter to skip): [/warning]"
+                "[warning]Local data reset: \\[1] Chroma knowledge index, "
+                "\\[2] SQLite conversation memory, \\[3] both (Enter to skip): [/warning]"
             )
         )
         .strip()

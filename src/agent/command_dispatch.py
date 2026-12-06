@@ -92,9 +92,15 @@ def handle_scroll_command(command: str, *, chat_screen: Any, session_ui: Any) ->
     elif name == "/bottom":
         chat_screen.scroll_to_bottom()
     elif name == "/up":
-        chat_screen.scroll_by(1)
+        if hasattr(chat_screen, "scroll_lines"):
+            chat_screen.scroll_lines(4)
+        else:
+            chat_screen.scroll_by(1)
     else:
-        chat_screen.scroll_by(-1)
+        if hasattr(chat_screen, "scroll_lines"):
+            chat_screen.scroll_lines(-4)
+        else:
+            chat_screen.scroll_by(-1)
     return True
 
 

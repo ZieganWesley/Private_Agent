@@ -806,6 +806,29 @@ def search_workspace_files(
         return f"Error searching workspace files: {exc}"
 
 
+def _iter_utf8_lines(path: Path, max_bytes: int):
+    """Stream UTF-8 lines from ``path`` without loading the entire file into RAM."""
+    with path.open("rb") as source:
+        head = source.read(min(BINARY_PROBE_BYTES, max_bytes + 1))
+        if b"\x00" in head:
+            return
+        if len(head) > max_bytes:
+            raise _SearchLimitExceeded()
+        source.seek(0)
+        read_bytes = 0
+        for line_number, raw_line in enumerate(source, 1):
+            read_bytes += len(raw_line)
+            if read_bytes > max_bytes:
+                raise _SearchLimitExceeded()
+            if b"\x00" in raw_line:
+                return
+            yield line_number, raw_line.decode("utf-8").rstrip("\r\n")
+
+
+class _SearchLimitExceeded(Exception):
+    """Internal signal when streaming search hits the byte budget."""
+
+
 @tool(args_schema=SearchWorkspaceTextInput)
 def search_workspace_text(
     query: str,
@@ -838,22 +861,17 @@ def search_workspace_text(
             scanned_bytes += size
             remaining_bytes = _MAX_SEARCH_BYTES - (scanned_bytes - size)
             read_limit = min(MAX_READ_FILE_BYTES, remaining_bytes)
-            with path.open("rb") as source:
-                content = source.read(read_limit + 1)
-            if len(content) > read_limit:
+            try:
+                for line_number, line in _iter_utf8_lines(path, read_limit):
+                    if needle in line.casefold():
+                        matches.append(f"{relative}:{line_number}: {line[:500]}")
+                        if len(matches) >= limit:
+                            break
+            except _SearchLimitExceeded:
                 truncated_scan = True
                 break
-            if b"\x00" in content:
-                continue
-            try:
-                lines = content.decode("utf-8").splitlines()
             except UnicodeDecodeError:
                 continue
-            for line_number, line in enumerate(lines, 1):
-                if needle in line.casefold():
-                    matches.append(f"{relative}:{line_number}: {line[:500]}")
-                    if len(matches) >= limit:
-                        break
             if len(matches) >= limit:
                 break
         result = "No matching workspace text." if not matches else "\n".join(matches)
@@ -900,25 +918,20 @@ def search_workspace_symbols(
             if scanned_bytes + size > _MAX_SEARCH_BYTES:
                 truncated_scan = True
                 break
-            with path.open("rb") as source:
-                content = source.read(size + 1)
-            if len(content) != size or b"\x00" in content:
-                continue
             scanned_bytes += size
             try:
-                lines = content.decode("utf-8").splitlines()
-            except UnicodeDecodeError:
+                for line_number, line in _iter_utf8_lines(path, size):
+                    declaration = declaration_pattern.match(line)
+                    if (
+                        declaration is None
+                        or declaration.group("name").casefold() != expected_name
+                    ):
+                        continue
+                    matches.append(f"{relative}:{line_number}: {line.strip()[:300]}")
+                    if len(matches) >= limit:
+                        break
+            except (_SearchLimitExceeded, UnicodeDecodeError):
                 continue
-            for line_number, line in enumerate(lines, start=1):
-                declaration = declaration_pattern.match(line)
-                if (
-                    declaration is None
-                    or declaration.group("name").casefold() != expected_name
-                ):
-                    continue
-                matches.append(f"{relative}:{line_number}: {line.strip()[:300]}")
-                if len(matches) >= limit:
-                    break
             if len(matches) >= limit:
                 break
         if not matches:

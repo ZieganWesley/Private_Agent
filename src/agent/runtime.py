@@ -458,6 +458,10 @@ async def _preflight_tool_calls(
             continue
         state.tool_call_count += 1
         _SESSION_STATS.record_tool_call(str(tool_call.get("name") or "unknown"))
+        with contextlib.suppress(Exception):  # noqa: BLE001 - UI counter is best effort
+            from ui.session_ui import notify_tool_call as _notify_tool_call
+
+            _notify_tool_call()
         network_authorized = False
         media_capture_authorized = False
         # Planning mode no longer limits the model to one planner call per

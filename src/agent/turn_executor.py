@@ -386,8 +386,16 @@ async def run_agent_cli_async(
 
     with _rt.contextlib.suppress(ValueError, OSError):
         _signal.signal(_signal.SIGINT, _sync_sigint_handler)
+    from ui.chat_screen import terminal_capable
+    from ui.terminal_shell import TerminalShell
+
     original_mcp_tools = set(_rt.MCP_TOOL_NAMES)
     original_workspace_root = _rt.SandboxManager.get_root_or_none()
+    _shell = TerminalShell(
+        _rt.console,
+        enabled=interactive and not non_interactive and terminal_capable(),
+    )
+    _shell.enter()
     try:
         while True:
             outcome = await _rt._run_agent_cli_session(
@@ -408,10 +416,13 @@ async def run_agent_cli_async(
             shutdown_session as _shutdown_session_phase,
         )
 
-        await _shutdown_session_phase(
-            original_mcp_tools=original_mcp_tools,
-            original_workspace_root=original_workspace_root,
-        )
+        try:
+            await _shutdown_session_phase(
+                original_mcp_tools=original_mcp_tools,
+                original_workspace_root=original_workspace_root,
+            )
+        finally:
+            _shell.close()
 
 
 def run_agent_cli(

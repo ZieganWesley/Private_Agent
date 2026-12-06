@@ -78,7 +78,7 @@ def config_progress_banner(
         else:
             badges.append(Text(label, style=resolve_style("muted")))
     body: list[Any] = [
-        Text("⚙  Configuration under Process", style=resolve_style("border.warning")),
+        Text("▸ Configuration under Process", style=resolve_style("border.warning")),
         Text("  ·  ").join(badges),
     ]
     if detail:
@@ -348,7 +348,7 @@ def build_configuration_summary(
     rag_active: bool = False,
     rag_pending: bool = False,
     session_id: str = "",
-    mode: str = "agentic",
+    mode: str | None = None,
     capabilities: Any = None,
     context_limit: Any = None,
     context_window: Any = None,
@@ -493,7 +493,8 @@ def build_configuration_summary(
     add("Permission Mode", permission)
     add("Workspace", workspace)
     add("Session", session_id or "new session")
-    add("Mode", mode)
+    resolved_mode = mode if mode is not None else ("rag" if (rag_active or rag_pending) else "chat")
+    add("Mode", resolved_mode)
 
     return Panel(
         rows,

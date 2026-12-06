@@ -13,6 +13,8 @@ from typing import Any
 
 from rich.console import Group
 from rich.live import Live
+
+from .power_profile import POWER_MANAGER
 from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
@@ -365,42 +367,47 @@ def _pick_directory_live(
 
     with contextlib.suppress(AttributeError, OSError, ValueError):
         console.clear()
-    with Live(
-        _render(), console=console, refresh_per_second=12, transient=True
-    ) as live:
-        while True:
-            entries = picker_entries(current, limit=_limit())
-            cursor = max(0, min(cursor, max(0, len(entries) - 1)))
-            live.update(_render())
+    POWER_MANAGER.set_module_active("picker", True)
+    try:
+        with Live(
+            _render(), console=console, auto_refresh=False, transient=True
+        ) as live:
+            while True:
+                entries = picker_entries(current, limit=_limit())
+                cursor = max(0, min(cursor, max(0, len(entries) - 1)))
+                live.update(_render(), refresh=True)
 
-            key = _read_key()
-            if key in ("\x1b[A", "k") and entries:
-                cursor = (cursor - 1) % len(entries)
-            elif key in ("\x1b[B", "j") and entries:
-                cursor = (cursor + 1) % len(entries)
-            elif key in ("\r", "\n") and entries:
-                target = entries[cursor].path
-                if target.is_dir():
-                    current = target.resolve()
+                key = _read_key()
+                POWER_MANAGER.mark_activity("picker")
+                if key in ("\x1b[A", "k") and entries:
+                    cursor = (cursor - 1) % len(entries)
+                elif key in ("\x1b[B", "j") and entries:
+                    cursor = (cursor + 1) % len(entries)
+                elif key in ("\r", "\n") and entries:
+                    target = entries[cursor].path
+                    if target.is_dir():
+                        current = target.resolve()
+                        cursor = 0
+                elif key.lower() == "c":
+                    break
+                elif key.lower() == "q":
+                    current = start
+                    break
+                elif allow_skip and key.lower() == "s":
+                    return None
+                elif key.lower() == "t":
+                    live.stop()
+                    typed = console.input("Enter directory path: ").strip()
+                    if typed:
+                        current = Path(typed).expanduser()
                     cursor = 0
-            elif key.lower() == "c":
-                break
-            elif key.lower() == "q":
-                current = start
-                break
-            elif allow_skip and key.lower() == "s":
-                return None
-            elif key.lower() == "t":
-                live.stop()
-                typed = console.input("Enter directory path: ").strip()
-                if typed:
-                    current = Path(typed).expanduser()
-                cursor = 0
-                with contextlib.suppress(AttributeError, OSError, ValueError):
-                    console.clear()
-                live.start()
-            elif key == "\x03":
-                raise KeyboardInterrupt
+                    with contextlib.suppress(AttributeError, OSError, ValueError):
+                        console.clear()
+                    live.start()
+                elif key == "\x03":
+                    raise KeyboardInterrupt
+    finally:
+        POWER_MANAGER.set_module_active("picker", False)
 
     with contextlib.suppress(AttributeError, OSError, ValueError):
         console.clear()
@@ -498,7 +505,7 @@ def pick_directory(
             if chosen is not None:
                 return chosen
             continue
-        if answer.isdigit():
+        if answer.isascii() and answer.isdigit():
             index = int(answer) - 1
             if 0 <= index < len(entries):
                 entry = entries[index]

@@ -122,12 +122,21 @@ source files, 2600 symbols) with `cProfile`:
 | `tree_sitter.Parser.parse` | 0.269 | CPU-bound parsing |
 | `sqlite3.Cursor.execute` | 0.240 | I/O-bound / storage |
 
-`index_repository()` now collects candidate files, performs database
-bookkeeping, then parses all candidate files through `_parse_files_parallel()`.
-For 8 or more files on a multi-core machine it uses `ProcessPoolExecutor` with
-a chunk size of `max(1, file_count // (cpu_count * 4))`; smaller batches and
-single-core or unavailable multiprocessing fall back to in-process parsing.
-Results are applied in input order, preserving prior behavior.
+`index_repository()` collects candidate files, performs database bookkeeping, and
+parses batches of 8 or more files through `_parse_files_parallel()`. On
+free-threaded Python 3.14 (`not sys._is_gil_enabled()`), it uses a bounded
+`ThreadPoolExecutor` (up to `min(len(pending), max(2, min(cpu_count, 8)))`) for
+multi-core parallelism without process-fork or pickle memory overhead; on
+GIL-enabled builds it uses `ProcessPoolExecutor` capped at 8 workers.
+
+Additional memory and concurrency bounds:
+- Workspace text and symbol searches (`tools/filesystem.py::_iter_utf8_lines`)
+  stream files line-by-line via a generator instead of loading whole files and
+  calling `.splitlines()`.
+- RAG chunk caching (`rag/indexing.py::_CHUNK_CACHE`) is lock-guarded and
+  bounded to 256 files with FIFO eviction.
+- Shared runtime/UI state (`SessionStats`, `StatusBar`, `TranscriptModel`) is
+  explicitly lock-guarded for free-threaded Python 3.14 safety.
 
 - Before: 1.847 s
 - After: 1.145 s
@@ -154,3 +163,8 @@ The gate runs in `.github/workflows/perf.yml` on a weekly schedule and on demand
 and in the `performance` job of `.github/workflows/CI.yml`.
 General optimization techniques (with their measurement rules) live in
 [dev_guidelines/optimization_guide.md](dev_guidelines/optimization_guide.md).
+
+## Adaptive Power Management
+
+- **`AdaptivePowerManager` (`src/ui/power_profile.py`)**: Dynamically selects `performance` (`0.05s` poll, `~24 Hz` stream repaint cap, up to `4` workers), `balanced` (`0.15s` poll, `15 Hz` repaint, up to `2` workers), or `powersave` (`0.50s` poll, `4 Hz` repaint cap, `1` worker) based on active modules and idle time (`2s` burst, `15s` warm-idle threshold).
+- **Zero-Spin Event Waits**: `InputChannel` uses `self._wake` (`threading.Event`) for pause/resume/stop synchronization, and `interactive._watch_resize` uses `SIGWINCH` signal handlers on POSIX instead of fixed `10 Hz` polling.

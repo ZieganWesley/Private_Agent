@@ -50,20 +50,20 @@ def test_chat_screen_has_conversation_input_and_live_ribbon_panes():
         "AI",
         "The repository is ready.",
         "You ›",
-        "Live Status Ribbon",
-        "[Model & Mode] Local (llama.cpp)/local-model",
-        "Mode:agentic",
-        "🧠Think:ON(med)",
-        "[Safety & Execution] 🔐Perm:auto",
-        "🧰Tools:0",
-        "⚙️BG:0",
-        "🌐Net:allow",
-        "[Context & Caps] 📊Ctx:4/10 (40%)",
-        "📁WS:on",
-        "🔎RAG:on",
-        "📚Skills:3",
-        "Caps:🔧➖➖➖🙈🔇",
-        "[● ready]",
+        "Status",
+        "● READY",
+        "Local (llama.cpp)/local-model",
+        "rag",
+        "think:on(med)",
+        "perm:auto",
+        "net:allow",
+        "ctx:40% (4/10)",
+        "tools:0",
+        "bg:0",
+        "ws:on",
+        "rag:on",
+        "skills:3",
+        "caps:T✓ F- S- R- V- A-",
     ):
         assert expected in rendered, expected
 
@@ -89,7 +89,7 @@ def test_chat_screen_show_renders_layout_without_clearing():
     rendered = output.getvalue()
     assert "Conversation" in rendered
     assert "You ›" in rendered
-    assert "Live Status Ribbon" in rendered
+    assert "Status" in rendered
     assert "User: hello" in rendered
 
 
@@ -102,7 +102,7 @@ def test_chat_screen_busy_state_matches_reference_ribbon():
     rendered = _render(screen.render())
 
     assert "Model is responding..." in rendered
-    assert "⏳ busy" in rendered
+    assert "▸ BUSY" in rendered
     assert "You ›" not in rendered
 
 
@@ -128,13 +128,12 @@ def test_ribbon_keeps_every_group_visible_at_80_columns():
     rendered = output.getvalue()
 
     for expected in (
-        "[Context & Caps]",
-        "📊Ctx:1590/2731 (58%)",
-        "📁WS:on",
-        "🔎RAG:on",
-        "📚Skills:3",
-        "Caps:🔧➖➖➖🙈🔇",
-        "[● ready]",
+        "● READY",
+        "ctx:58% (1,590/2,731)",
+        "ws:on",
+        "rag:on",
+        "skills:3",
+        "caps:T✓ F- S- R- V- A-",
     ):
         assert expected in rendered, expected
     assert screen.render()["ribbon"].size == len(screen._ribbon_lines(80)) + 2
@@ -144,8 +143,12 @@ def test_ribbon_uses_two_content_rows_at_160_columns():
     console = Console(file=StringIO(), width=160, height=30, no_color=True)
     screen = ChatScreenUI(console)
 
-    assert len(screen._ribbon_lines(160)) == 2
-    assert screen.render()["ribbon"].size == 4
+    # Wide terminals fit on 1 line; medium (e.g. 120 cols) fold to 2 lines;
+    # very narrow (< 80 cols) collapse to 1 compact primary status line.
+    assert len(screen._ribbon_lines(220)) == 1
+    assert len(screen._ribbon_lines(120)) == 2
+    assert len(screen._ribbon_lines(60)) == 1
+    assert screen.render()["ribbon"].size == len(screen._ribbon_lines(160)) + 2
 
 
 def test_chat_screen_read_line_uses_reader_and_clears_buffer():
@@ -332,9 +335,9 @@ def test_chat_screen_processing_toggles_the_ribbon():
     screen = ChatScreenUI(console)
 
     screen.set_processing(True)
-    assert "⏳ busy" in _render(screen.render())
+    assert "▸ BUSY" in _render(screen.render())
     screen.set_processing(False)
-    assert "[● ready]" in _render(screen.render())
+    assert "● READY" in _render(screen.render())
 
 
 def test_tuple_sized_console_does_not_crash_chat_screen_or_provider_selection():

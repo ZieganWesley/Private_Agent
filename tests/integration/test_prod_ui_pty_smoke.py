@@ -41,8 +41,7 @@ def test_prod_ui_pty_smoke_captures_ready_header_user_prompt_and_input_pane(
     assert "READY · Local-first AI assistant" in plain, plain
     assert "Model & Runtime Info" in plain, plain
     assert "You ›" in screen, screen
-    assert "[Context & Caps]" in screen, screen
-    assert "Caps:" in screen, screen
+    assert "caps:" in screen, screen
 
 
 def _resize_run(tmp_path, size: tuple[int, int]) -> str:
@@ -65,12 +64,12 @@ def _resize_run(tmp_path, size: tuple[int, int]) -> str:
 
 def test_prod_ui_pty_refreshes_the_chat_layout_after_a_width_resize(tmp_path):
     screen = _resize_run(tmp_path, (34, 160))
-    ribbon = [line for line in screen.splitlines() if "Live Status Ribbon" in line]
+    ribbon = [line for line in screen.splitlines() if "Status" in line]
 
     assert ribbon, screen
     assert len(ribbon) == 1, screen
     assert cell_len(ribbon[0]) in {159, 160}, screen
-    assert "[Context & Caps]" in screen, screen
+    assert "caps:" in screen, screen
 
 
 def test_prod_ui_pty_refreshes_the_chat_layout_after_a_height_resize(tmp_path):
@@ -78,13 +77,13 @@ def test_prod_ui_pty_refreshes_the_chat_layout_after_a_height_resize(tmp_path):
 
     # The frame must be rebuilt after the resize instead of staying at 30 rows.
     assert screen.count("Conversation") == 1, screen
-    assert screen.count("Live Status Ribbon") == 1, screen
+    assert screen.count("Status") == 1, screen
     assert screen.count("You ›") == 1, screen
-    assert "[Context & Caps]" in screen, screen
+    assert "caps:" in screen, screen
     assert (
         screen.index("Conversation")
         < screen.index("You ›")
-        < screen.index("Live Status Ribbon")
+        < screen.index("Status")
     ), screen
 
 
@@ -171,7 +170,7 @@ def test_prod_ui_pty_resize_keeps_the_full_transcript_after_tool_output(tmp_path
     assert history is not None, screen
     assert int(history.group(1)) >= 7, screen
     assert screen.count("Conversation") == 1, screen
-    assert screen.count("Live Status Ribbon") == 1, screen
+    assert screen.count("Status") == 1, screen
 
 
 def test_prod_ui_pty_refreshes_the_chat_layout_after_a_height_shrink(tmp_path):
@@ -179,13 +178,13 @@ def test_prod_ui_pty_refreshes_the_chat_layout_after_a_height_shrink(tmp_path):
 
     # A shrink must replace the 30-row frame rather than leave fragments of it.
     assert screen.count("Conversation") == 1, screen
-    assert screen.count("Live Status Ribbon") == 1, screen
-    assert screen.count("[Context & Caps]") == 1, screen
+    assert screen.count("Status") == 1, screen
+    assert screen.count("caps:") == 1, screen
     assert screen.count("You ›") == 1, screen
     assert (
         screen.index("Conversation")
         < screen.index("You ›")
-        < screen.index("Live Status Ribbon")
+        < screen.index("Status")
     ), screen
 
 

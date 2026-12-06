@@ -64,6 +64,10 @@ def __getattr__(name: str):
         from .turn import GenerationStats
 
         return GenerationStats
+    if name == "TerminalShell":
+        from .terminal_shell import TerminalShell
+
+        return TerminalShell
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
@@ -103,4 +107,5 @@ __all__ = [
     "StatusBar",
     "TurnReport",
     "GenerationStats",
+    "TerminalShell",
 ]

@@ -95,9 +95,9 @@ def test_maintenance_menu_runs_inside_the_chat_pane_and_returns(tmp_path):
     assert "Commands: list, view" in maintenance, maintenance
     assert "ask <ID> <question>" in maintenance, maintenance
     assert "[Memory maintenance]" in maintenance, maintenance
-    assert "Maintenance :" in maintenance, maintenance
-    assert maintenance.count("── Conversation ──") == 1, maintenance
-    assert maintenance.count("Live Status Ribbon") == 1, maintenance
+    assert "Maintenance [" in maintenance, maintenance
+    assert maintenance.count("─ Conversation ─") == 1, maintenance
+    assert maintenance.count("Status") == 1, maintenance
 
     # Answering an option works and its output lands in the transcript.
     assert "No episodic summaries are stored." in listed, listed
@@ -105,18 +105,18 @@ def test_maintenance_menu_runs_inside_the_chat_pane_and_returns(tmp_path):
 
     # "done" returns to the same healthy chat frame: one surface, an intact
     # ribbon (no leftover SGR debris) and no configuration page.
-    assert returned.count("── Conversation ──") == 1, returned
-    assert returned.count("Live Status Ribbon") == 1, returned
-    assert "│ [Model & Mode]" in returned, returned
+    assert returned.count("─ Conversation ─") == 1, returned
+    assert returned.count("Status") == 1, returned
+    assert "● READY" in returned, returned
     assert "You ›" in returned, returned
     for marker in CONFIG_MARKERS:
         assert marker not in returned, (marker, returned)
 
     # The chat keeps answering ordinary prompts on the same surface.
     assert "turn 1 evidence" in prompt1, prompt1
-    assert prompt1.count("── Conversation ──") == 1, prompt1
+    assert prompt1.count("─ Conversation ─") == 1, prompt1
     assert "turn 2 evidence" in prompt2, prompt2
-    assert prompt2.count("── Conversation ──") == 1, prompt2
+    assert prompt2.count("─ Conversation ─") == 1, prompt2
     for marker in CONFIG_MARKERS:
         assert marker not in prompt1, (marker, prompt1)
 
@@ -157,16 +157,16 @@ def test_cancelling_maintenance_returns_to_the_chat_without_reconfiguring(
     answered = _frame(tmp_path / "after-cancel-prompt.raw")
 
     assert "[Memory maintenance]" in before, before
-    assert after.count("── Conversation ──") == 1, after
-    assert after.count("Live Status Ribbon") == 1, after
+    assert after.count("─ Conversation ─") == 1, after
+    assert after.count("Status") == 1, after
     assert "cancelled; back to the chat." in after, after
-    assert "│ [Model & Mode]" in after, after
+    assert "● READY" in after, after
     assert "You ›" in after, after
     for marker in CONFIG_MARKERS:
         assert marker not in after, (marker, after)
     # The chat still answers normal prompts after the cancel.
     assert "turn 1 evidence" in answered, answered
-    assert answered.count("── Conversation ──") == 1, answered
+    assert answered.count("─ Conversation ─") == 1, answered
     assert "cancelled; back to the chat." in answered, answered
     # The session never restarted configuration after the cancel: each of
     # the four step pages shows the banner once, and the chat started once.

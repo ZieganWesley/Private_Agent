@@ -11,6 +11,7 @@ async def handle_maintenance_command(
     vectorstore=None,
     on_data_reset=None,
     input_fn=None,
+    initial_command=None,
 ):
     """Run memory maintenance and return the resulting vectorstore."""
     from agent.runtime import _run_memory_maintenance
@@ -24,4 +25,5 @@ async def handle_maintenance_command(
         vectorstore=vectorstore,
         on_data_reset=on_data_reset,
         input_fn=input_fn,
+        initial_command=initial_command,
     )

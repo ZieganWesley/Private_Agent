@@ -24,24 +24,29 @@ from rich.live import Live
 
 from .ribbon import ribbon_text, status_ribbon
 from .state import StatusState
+from .power_profile import POWER_MANAGER
 from .theme import ACCESSIBLE_ENV, NO_COLOR_ENV
 
 _ACTIVE_FOOTERS: dict[int, StatusBar] = {}
+_FOOTERS_LOCK = threading.Lock()
 
 
 def register_active_footer(console: Any, footer: StatusBar) -> None:
     """Remember the live footer associated with ``console``."""
-    _ACTIVE_FOOTERS[id(console)] = footer
+    with _FOOTERS_LOCK:
+        _ACTIVE_FOOTERS[id(console)] = footer
 
 
 def unregister_active_footer(console: Any) -> None:
     """Forget the live footer associated with ``console``."""
-    _ACTIVE_FOOTERS.pop(id(console), None)
+    with _FOOTERS_LOCK:
+        _ACTIVE_FOOTERS.pop(id(console), None)
 
 
 def get_active_footer(console: Any) -> StatusBar | None:
     """Return the live footer for ``console``, if one is currently active."""
-    return _ACTIVE_FOOTERS.get(id(console))
+    with _FOOTERS_LOCK:
+        return _ACTIVE_FOOTERS.get(id(console))
 
 
 def _plain_mode() -> bool:
@@ -98,7 +103,11 @@ class StatusBar:
         return self._state
 
     def _render(self) -> Any:
-        if self._busy:
+        with self._lock:
+            busy = self._busy
+            busy_message = self._busy_message
+            busy_phase = self._busy_phase
+        if busy:
             try:
                 from rich.spinner import Spinner
 
@@ -108,15 +117,15 @@ class StatusBar:
                     self._current_state(),
                     accessible=bool(os.environ.get(ACCESSIBLE_ENV)),
                 )
-                return f"{self._busy_message} | {ribbon}"
-            spinner, style = phase_spinner(self._busy_phase)
+                return f"{busy_message} | {ribbon}"
+            spinner, style = phase_spinner(busy_phase)
             ribbon_renderable = ribbon_text(
                 self._current_state(),
                 accessible=bool(os.environ.get(ACCESSIBLE_ENV)),
             )
             return Spinner(
                 spinner,
-                text=f"{self._busy_message} | {ribbon_renderable.plain}",
+                text=f"{busy_message} | {ribbon_renderable.plain}",
                 style=style,
                 speed=1.0,
             )
@@ -166,6 +175,7 @@ class StatusBar:
         """Show a spinner message in the live footer without hiding the ribbon."""
         if not self._enabled or not self._started:
             return
+        POWER_MANAGER.set_module_active("status_spinner", True)
         with self._lock:
             self._busy = True
             self._busy_message = str(message or "")

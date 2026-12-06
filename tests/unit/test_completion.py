@@ -70,7 +70,6 @@ def test_skills_argument_suggests_loaded_skill_keys(tmp_path):
     ("text", "expected"),
     [
         ("/thinking o", ["/thinking on", "/thinking off"]),
-        ("/think o", ["/think on", "/think off"]),
         ("/effort h", ["/effort high"]),
         ("/effort ", ["/effort low", "/effort medium", "/effort high"]),
     ],
@@ -84,7 +83,7 @@ def test_command_arguments_complete_to_the_full_line(tmp_path, text, expected):
     lane = next(
         item for item in suggestions if "on" in item.display or "high" in item.display
     )
-    assert _applied(text, lane).startswith(("/thinking", "/think", "/effort"))
+    assert _applied(text, lane).startswith(("/thinking", "/effort"))
 
 
 def test_at_reference_lists_workspace_files_and_directories(tmp_path):

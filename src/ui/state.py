@@ -124,7 +124,7 @@ class StatusState:
     # Reference chat-surface facts. They are additive: the canonical ribbon
     # still reads ``segment_pairs`` and is unaffected by these fields.
     provider: str = ""
-    mode: str = "agentic"
+    mode: str = ""
     thinking_enabled: bool = False
     thinking_effort: str = "med"
     tools_used: int = 0
@@ -135,6 +135,10 @@ class StatusState:
     skills_count: int = 0
     capabilities: dict[str, Any] = field(default_factory=dict)
     processing: bool = False
+
+    def __post_init__(self) -> None:
+        if not self.mode:
+            object.__setattr__(self, "mode", "rag" if self.rag_enabled else "chat")
 
     def percent(self) -> float:
         return context_percent(self.context_tokens, self.context_maximum)

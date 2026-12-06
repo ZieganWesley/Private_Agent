@@ -42,19 +42,23 @@ async def initialize_rag_session(
     app_config: Any,
     initialize_knowledge_base_fn: Any,
     knowledge_base_signature_fn: Any,
+    preselected_routes: tuple[Any, Any] | None = None,
 ) -> tuple[Any, bool, Any, float, Any]:
     """Resolve the startup RAG routes and start indexing."""
     from agent.providers.provider_report import record_embedding_route
 
-    embedding_route, rerank_route = resolve_rag_routes(
-        runtimes=local_runtimes,
-        registry=EndpointRegistry.from_config(app_config),
-        console=console,
-        interactive=interactive,
-        embedding_enabled=str(EMBEDDING_PROVIDER).strip().lower() != "none",
-        input_fn=input_fn,
-        rag_requested=bool(docs_input),
-    )
+    if preselected_routes is not None:
+        embedding_route, rerank_route = preselected_routes
+    else:
+        embedding_route, rerank_route = resolve_rag_routes(
+            runtimes=local_runtimes,
+            registry=EndpointRegistry.from_config(app_config),
+            console=console,
+            interactive=interactive,
+            embedding_enabled=str(EMBEDDING_PROVIDER).strip().lower() != "none",
+            input_fn=input_fn,
+            rag_requested=bool(docs_input),
+        )
     embedding_provider = (
         embedding_route.label if embedding_route is not None else "none"
     )

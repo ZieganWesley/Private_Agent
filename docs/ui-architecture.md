@@ -20,7 +20,8 @@ User-facing behaviour and accessibility live in [ui.md](ui.md).
 | Spinner | `ui/spinner.py` | `StatusIndicator` + phase messages + reasoning extraction. |
 | Status footer | `ui/status_bar.py` | `StatusBar`: Mode A (live TTY footer) / Mode B (reprint ribbon as final line). |
 | Turn report | `ui/turn.py` | `TurnReport`, `GenerationStats` → the single `[Turn]` summary line. |
-| Full screen | `ui/chat_screen.py` | `ChatScreenUI`: ready header, conversation pane, input pane, ribbon; owns raw cbreak input. |
+| Full screen | `ui/chat_screen.py` | `ChatScreenUI`: ready header, line-scrolled conversation pane, input pane, sleek `Status` ribbon; owns raw cbreak input. |
+| Terminal shell | `ui/terminal_shell.py` | `TerminalShell`: owns the alternate screen (`\x1b[?1049h`/`l`) for interactive sessions so pre-existing scrollback is preserved and exit is clean. |
 | Completion | `ui/completion.py` | `CommandCompleter`/`Suggestion`: slash commands, arguments, skills, `@` files. |
 | Transcript model | `ui/transcript_model.py` | Bounded history and the one streaming block. |
 | Facade | `ui/session_ui.py` | `SessionUI`: the only object the runtime talks to for chrome; starts the surface. |
@@ -37,11 +38,21 @@ and returns `None` otherwise so the session falls back to the line prompt.
 `ui/session_ui.start_session_surface`, which owns the console, ribbon and
 completion catalogue (the same `CommandCompleter` the line prompt uses).
 
+For interactive TTY runs, `turn_executor.py::run_agent_cli_async` enters
+`ui/terminal_shell.TerminalShell` once at startup (restored in `finally` and
+via `atexit`), so the readiness gate, 4-step configuration flow, directory
+picker, and `ChatScreenUI` all run inside the alternate screen without wiping
+pre-existing terminal scrollback or leaving stale entries on exit.
+
 The input pane reads keys directly in cbreak mode on the pane's own file
 descriptor, so a submit or `Ctrl+C` never leaves and re-enters the alternate
-screen. `Escape` sequences are decoded in `_read_ansi_escape` (with a short
-timeout so a lone `Escape` is not swallowed), and the pane repaints itself
-before it announces `pa-app-ready`/`pa-live`, which is what PTY tests wait for.
+screen. `SIGWINCH` sets a `_resize_pending` flag flushed outside the signal
+handler under a re-entrant `RLock`. `Escape` sequences are decoded in
+`_read_ansi_escape` (with a short timeout so a lone `Escape` is not
+swallowed), and the pane repaints itself before announcing
+`pa-app-ready`/`pa-live`. Commands that prompt via `console.input` (`/tasks`,
+`/doctor`, tool approvals) suspend `ChatScreenUI` through `console_prompt()`,
+while `/maintenance` routes sub-prompts through the pane's async reader.
 
 ## SessionUI contract
 
@@ -113,7 +124,8 @@ footer while an interactive session is running.
 | Footer mode behaviour | `ui/status_bar.py` |
 | Turn summary wording | `ui/turn.py` (`TurnReport.summary_line`) |
 | Spinner phases / messages | `ui/spinner.py` |
-| Layout, panes, scroll, key handling | `ui/chat_screen.py` |
+| Layout, panes, line scroll, sleek `Status` ribbon, key handling | `ui/chat_screen.py` |
+| Alternate-screen shell lifecycle | `ui/terminal_shell.py` |
 | Completion rules and disabled entries | `ui/completion.py` |
 | Facade API / state holders | `ui/session_ui.py` |
 | Chrome call sites in the agent | `agent/turn_executor.py` via `session_ui.*` |
@@ -132,3 +144,9 @@ footer while an interactive session is running.
   strikethrough/Tab-skip.
 - `tests/integration/test_prod_ui_pty_menus.py`,
   `tests/integration/test_prod_ui_pty_live_input.py` — menus and live input.
+
+## Adaptive Power & Mode Ownership
+
+- **`ui/power_profile.py` (`AdaptivePowerManager`)**: Tracks active modules (`turn`, `streaming`, `picker`, `steering`, `status_spinner`) and recent user/stream activity to scale between `performance`, `balanced`, and `powersave` duty cycles.
+- **Event-Driven Live Surfaces**: `ChatScreenUI` and `directory_picker` run Rich `Live(..., auto_refresh=False)` and repaint synchronously via `refresh=True` on state, scroll, keystroke, or throttled streaming updates.
+- **Session Mode Lifecycle**: `StatusState` and `SessionUI` default to `chat` without RAG, switch to `rag` when a RAG KB is active/pending, and elevate to `agentic` during mission-based turn loops.

@@ -37,13 +37,13 @@ def test_session_ui_binds_non_default_facts_to_chat_ribbon():
     rendered = output.getvalue()
 
     for expected in (
-        "Mode:research",
-        "🧰Tools:4",
-        "📴Net:block",
-        "📁WS:off",
-        "🔎RAG:off",
-        "📚Skills:7",
-        "Caps:🚫⚡",
+        "research",
+        "tools:4",
+        "net:offline/block",
+        "ws:off",
+        "rag:off",
+        "skills:7",
+        "caps:",
     ):
         assert expected in rendered, expected
 

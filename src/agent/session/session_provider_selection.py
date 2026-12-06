@@ -103,6 +103,23 @@ async def select_provider(
     if selection is None:
         return None
 
+    preselected_routes = None
+    if getattr(setup, "rag_pending", False) and docs_input:
+        try:
+            from providers.endpoints import EndpointRegistry
+            from rag.rag_routes import preselect_multiple_rag_routes
+            from ui.console import console as _ui_console
+
+            preselected_routes = preselect_multiple_rag_routes(
+                runtimes=local_runtimes,
+                registry=EndpointRegistry.from_config(_rt.APP_CONFIG),
+                console=_ui_console,
+                interactive=interactive,
+                embedding_enabled=str(getattr(_rt, "EMBEDDING_PROVIDER", "")).strip().lower() != "none",
+            )
+        except Exception:  # noqa: BLE001 - fall back to post-confirm route resolution
+            preselected_routes = None
+
     # Ask for the enter/reconfigure decision before starting RAG models or
     # resolving the deferred provider client.  A reconfigure pass must not
     # download or initialize anything.
@@ -135,6 +152,7 @@ async def select_provider(
             input_fn=input_provider,
             rag_index_path=_rt.RAG_INDEX_PATH,
             app_config=_rt.APP_CONFIG,
+            preselected_routes=preselected_routes,
         )
         from dataclasses import replace
 

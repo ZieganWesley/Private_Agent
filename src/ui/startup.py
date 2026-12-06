@@ -21,6 +21,7 @@ from rich.table import Table
 from rich.text import Text
 
 from .console import resolve_style
+from .markup import sanitize_terminal_text
 
 # Only commands the session loop actually handles belong here. Scrolling has
 # both key bindings (PgUp/PgDn, Shift+arrows) and explicit slash commands.
@@ -144,33 +145,37 @@ def welcome_panel(
 # Capability flags rendered as one compact icon per capability: yes, unknown,
 # unsupported. The order is fixed so two sessions compare at a glance.
 CAPABILITY_ICONS: tuple[tuple[str, str, str, str], ...] = (
-    ("tools", "🔧", "🛠️", "🚫"),
-    ("function_calls", "⚡", "❓", "➖"),
-    ("structured_output", "📐", "❔", "➖"),
-    ("thinking", "🧠", "💭", "➖"),
-    ("vision", "👁️", "🙈", "🙈"),
-    ("audio", "🎙️", "🔇", "🔇"),
+    ("tools", "T✓", "T?", "T-"),
+    ("function_calls", "F✓", "F?", "F-"),
+    ("structured_output", "S✓", "S?", "S-"),
+    ("thinking", "R✓", "R?", "R-"),
+    ("vision", "V✓", "V?", "V-"),
+    ("audio", "A✓", "A?", "A-"),
 )
 
 
 def capability_icons(capabilities: dict[str, Any] | None) -> str:
-    """Render capability flags as the reference UI's compact icon row."""
+    """Render capability flags as compact monospace indicators (T/F/S/R/V/A)."""
     flags = capabilities or {}
     icons: list[str] = []
     for key, yes_icon, unknown_icon, no_icon in CAPABILITY_ICONS:
-        value = str(flags.get(key, "no")).strip().lower()
-        if value == "yes":
+        raw = flags.get(key, "no")
+        if raw is True:
+            icons.append(yes_icon)
+            continue
+        value = str(raw).strip().lower()
+        if value in {"yes", "true"}:
             icons.append(yes_icon)
         elif value == "unknown":
             icons.append(unknown_icon)
         else:
             icons.append(no_icon)
-    return "".join(icons)
+    return " ".join(icons)
 
 
 def _runtime_cell(value: Any) -> Text:
     """Return a runtime value as literal text so markup never eats it."""
-    return value if isinstance(value, Text) else Text(str(value))
+    return value if isinstance(value, Text) else Text(sanitize_terminal_text(value))
 
 
 def _rag_status(
@@ -226,9 +231,9 @@ def runtime_info_panel(
     footer_text = command_footer if command_footer is not None else COMMAND_FOOTER
 
     rows: list[tuple[str, Any]] = [
-        ("Model", Text(str(model), style="bold")),
-        ("Provider", Text(str(provider), style=resolve_style("accent"))),
-        ("RAG Dir", Text(str(rag), style=resolve_style("muted"))),
+        ("Model", Text(sanitize_terminal_text(model), style="bold")),
+        ("Provider", Text(sanitize_terminal_text(provider), style=resolve_style("accent"))),
+        ("RAG Dir", Text(sanitize_terminal_text(rag), style=resolve_style("muted"))),
         ("Isolation", Text(str(isolation), style=resolve_style("border.success"))),
     ]
 

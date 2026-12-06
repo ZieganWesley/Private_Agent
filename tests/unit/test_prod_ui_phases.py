@@ -148,5 +148,5 @@ def test_footer_and_help_share_a_live_command_inventory():
     for command in advertised_commands(COMMAND_FOOTER):
         assert command in handlers, command
         assert command in help_text, command
-    for command in ("/think", "/top", "/bottom", "/up", "/down"):
+    for command in ("/thinking", "/top", "/bottom", "/up", "/down"):
         assert command in handlers, command

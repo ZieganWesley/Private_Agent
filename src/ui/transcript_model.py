@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import threading
 from collections import deque
 from dataclasses import dataclass
 from typing import Any
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class TranscriptBlock:
     """One visible block in the conversation transcript."""
 
@@ -31,27 +32,33 @@ class TranscriptModel:
         self.blocks: deque[Any] = deque(maxlen=max(1, int(limit)))
         self.streaming: TranscriptBlock | None = None
         self._limit = max(1, int(limit))
+        self._lock = threading.RLock()
 
     def __len__(self) -> int:
-        return len(self.blocks)
+        with self._lock:
+            return len(self.blocks)
 
     def append(self, role: str, renderable: Any, *, content: str = "") -> None:
-        self.blocks.append(renderable)
+        with self._lock:
+            self.blocks.append(renderable)
 
     def append_renderable(self, renderable: Any, *, role: str = "system") -> None:
         self.append(role, renderable)
 
     def replace_streaming(self, renderable: Any, *, content: str = "") -> None:
-        self.streaming = TranscriptBlock(
-            role="assistant", renderable=renderable, content=content
-        )
+        with self._lock:
+            self.streaming = TranscriptBlock(
+                role="assistant", renderable=renderable, content=content
+            )
 
     def clear_streaming(self) -> None:
-        self.streaming = None
+        with self._lock:
+            self.streaming = None
 
     def clear(self) -> None:
-        self.blocks.clear()
-        self.streaming = None
+        with self._lock:
+            self.blocks.clear()
+            self.streaming = None
 
     def clear_with_banner(self, banner: Any = None) -> None:
         self.clear()
@@ -59,7 +66,8 @@ class TranscriptModel:
             self.append_renderable(banner, role="banner")
 
     def visible_blocks(self, start: int = 0, end: int | None = None) -> list[Any]:
-        items = list(self.blocks)
+        with self._lock:
+            items = list(self.blocks)
         if end is None:
             end = len(items)
         start = max(0, start)

@@ -49,6 +49,6 @@ def is_thinking_command_blocked(user_input: str, capabilities: Any) -> bool:
     """Whether an invocation of a thinking slash command must be blocked."""
     tokens = (user_input or "").lower().split(None, 1)
     name = tokens[0] if tokens else ""
-    if name not in {"/thinking", "/think", "/effort", "/think-status"}:
+    if name not in {"/thinking", "/effort", "/think-status"}:
         return False
     return thinking_commands_disabled_for(capabilities)

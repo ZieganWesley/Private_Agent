@@ -16,6 +16,8 @@ import time
 from collections.abc import Callable
 from typing import Protocol, runtime_checkable
 
+from ui.power_profile import POWER_MANAGER
+
 from .turn_control import TurnController
 
 
@@ -67,6 +69,7 @@ class InputChannel:
         # can wait for raw mode to be released before it reads.
         self._paused_ack = threading.Event()
         self._paused_ack.set()
+        self._wake = threading.Event()
         self._thread: threading.Thread | None = None
 
     @staticmethod
@@ -86,6 +89,8 @@ class InputChannel:
             return
         self._stop.clear()
         self._paused.clear()
+        self._wake.clear()
+        POWER_MANAGER.set_module_active("steering", True)
         if self._screen is not None:
             self._paused_ack.clear()
             target = self._run_screen
@@ -119,7 +124,9 @@ class InputChannel:
             while not self._stop.is_set():
                 if self._paused.is_set():
                     self._paused_ack.set()
-                    self._paused_ack.wait(timeout=0.02)
+                    self._wake.clear()
+                    if self._paused.is_set() and not self._stop.is_set():
+                        self._wake.wait(timeout=max(0.25, POWER_MANAGER.pause_poll_interval()))
                     continue
                 try:
                     line = screen.read_live_line(
@@ -136,8 +143,9 @@ class InputChannel:
                 if line:
                     self.submit(line)
                 elif not self._paused.is_set():
-                    time.sleep(0.01)
+                    self._wake.wait(timeout=0.05)
         finally:
+            POWER_MANAGER.set_module_active("steering", False)
             self._thread = None
 
     def _run(self) -> None:
@@ -187,6 +195,7 @@ class InputChannel:
 
     def resume(self) -> None:
         self._paused.clear()
+        self._wake.set()
 
     def console_input(self, prompt: str = "") -> str:
         """Ask a blocking console question while the reader releases stdin."""
@@ -207,6 +216,13 @@ class InputChannel:
         command, _, argument = (
             lowered[1:].partition(" ") if lowered.startswith("/") else ("", "", "")
         )
+        if command in {"expand", "last"}:
+            from . import tool_display as _tool_display
+
+            _tool_display.display_expanded_tool_result(
+                cleaned, session_ui=self._session_ui
+            )
+            return
         if command in {"pause", "resume", "stop", "steer"}:
             from .commands.mission_runtime import control_active_mission
 
@@ -239,6 +255,8 @@ class InputChannel:
 
     def stop(self) -> None:
         self._stop.set()
+        self._wake.set()
+        POWER_MANAGER.set_module_active("steering", False)
         self._paused.clear()
         thread = self._thread
         if (

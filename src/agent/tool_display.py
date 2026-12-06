@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import re
+import threading
+from collections import deque
 from pathlib import Path
 from typing import Any
 
@@ -24,8 +26,9 @@ from .console import console, resolve_style
 _PATH_TOKEN = re.compile(r"(?<![\w./~-])(~/[^\s\"'<>|]+|/[^\s\"'<>|]+)")
 _TRAILING_PATH_PUNCTUATION = ".,;:)]}\"'"
 
-_RECENT_TOOL_RESULTS: list[tuple[str, str]] = []
 _MAX_RECENT_TOOL_RESULTS = 20
+_RECENT_TOOL_RESULTS: deque[tuple[str, str]] = deque(maxlen=_MAX_RECENT_TOOL_RESULTS)
+_RESULTS_LOCK = threading.Lock()
 
 
 def _redact_tool_arguments(value: Any) -> Any:
@@ -300,26 +303,56 @@ def _append_captured_images_from_tool_results(
 
 def record_tool_result(tool_name: str, result: str) -> None:
     """Remember a full tool result so it can be expanded later (G11)."""
-    _RECENT_TOOL_RESULTS.append((tool_name, result))
-    if len(_RECENT_TOOL_RESULTS) > _MAX_RECENT_TOOL_RESULTS:
-        del _RECENT_TOOL_RESULTS[: len(_RECENT_TOOL_RESULTS) - _MAX_RECENT_TOOL_RESULTS]
+    with _RESULTS_LOCK:
+        _RECENT_TOOL_RESULTS.append((tool_name, result))
 
 
 def expand_last_tool_result(index: int = -1) -> str | None:
     """Return the full text of a stored tool result, or None if unavailable."""
-    if not _RECENT_TOOL_RESULTS:
-        return None
-    if index < 0:
-        index = len(_RECENT_TOOL_RESULTS) + index
-    if index < 0 or index >= len(_RECENT_TOOL_RESULTS):
-        return None
-    _name, result = _RECENT_TOOL_RESULTS[index]
-    return result
+    with _RESULTS_LOCK:
+        if not _RECENT_TOOL_RESULTS:
+            return None
+        if index < 0:
+            index = len(_RECENT_TOOL_RESULTS) + index
+        if index < 0 or index >= len(_RECENT_TOOL_RESULTS):
+            return None
+        _name, result = _RECENT_TOOL_RESULTS[index]
+        return result
 
 
 def list_recent_tool_results() -> list[tuple[str, str]]:
     """Return (name, full_result) pairs for recently displayed tool results."""
-    return list(_RECENT_TOOL_RESULTS)
+    with _RESULTS_LOCK:
+        return list(_RECENT_TOOL_RESULTS)
+
+
+def display_expanded_tool_result(command: str, *, session_ui: Any = None) -> None:
+    """Render the full, uncompacted output for ``/expand`` or ``/last [N]``."""
+    from ui.markup import sanitize_terminal_text
+
+    printer = (
+        session_ui.print
+        if session_ui is not None and hasattr(session_ui, "print")
+        else console.print
+    )
+    parts = (command or "").split()
+    if len(parts) > 1:
+        try:
+            result_index = int(parts[1])
+        except ValueError:
+            printer(
+                "[warning][Last][/warning] Usage: `/last [N]` "
+                "where N selects a recent tool result."
+            )
+            return
+        expanded = expand_last_tool_result(result_index)
+    else:
+        expanded = expand_last_tool_result()
+    if expanded is None:
+        printer("[warning][Last][/warning] No tool output to expand.")
+        return
+    printer(Text("Full Tool Output", style=resolve_style("accent")))
+    printer(Text(sanitize_terminal_text(expanded), overflow="fold"))
 
 
 class _LazyProxy:

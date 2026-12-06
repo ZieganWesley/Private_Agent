@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 import time
 from collections import Counter
 from collections.abc import Iterable
@@ -70,6 +71,7 @@ class SessionStats:
     summary_tokens: int = 0
     summary_seconds: float = 0.0
     summary_saved: bool = False
+    _lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False, compare=False)
 
     def record_model_call(
         self,
@@ -80,28 +82,36 @@ class SessionStats:
     ) -> None:
         """Count one model call, estimating tokens the provider did not report."""
         reported_in, reported_out = response_usage(response)
-        if reported_in is None or reported_out is None:
-            self.estimated_calls += 1
         if reported_in is None:
             reported_in = sum(token_count(message_text(m)) for m in messages)
+            estimated = True
+        else:
+            estimated = reported_out is None
         if reported_out is None:
             reported_out = token_count(message_text(response))
-        self.model_calls += 1
-        self.input_tokens += reported_in
-        self.output_tokens += reported_out
-        self.model_seconds += max(0.0, elapsed)
-        if model_name:
-            self.models[model_name] += 1
+        with self._lock:
+            if estimated:
+                self.estimated_calls += 1
+            self.model_calls += 1
+            self.input_tokens += reported_in
+            self.output_tokens += reported_out
+            self.model_seconds += max(0.0, elapsed)
+            if model_name:
+                self.models[model_name] += 1
 
     def reset(self) -> None:
         """Clear the accumulators in place so shared references stay valid."""
         fresh = type(self)()
-        for spec in fields(self):
-            setattr(self, spec.name, getattr(fresh, spec.name))
+        with self._lock:
+            for spec in fields(self):
+                if spec.name == "_lock":
+                    continue
+                setattr(self, spec.name, getattr(fresh, spec.name))
 
     def record_tool_call(self, name: str) -> None:
-        self.tool_calls += 1
-        self.tools[name] += 1
+        with self._lock:
+            self.tool_calls += 1
+            self.tools[name] += 1
 
     @property
     def total_tokens(self) -> int:
@@ -124,25 +134,8 @@ _MODEL_INFO_FIELDS = ("Model provider", "Model", "Thinking")
 _MODEL_INFO_FIELD_SET = frozenset(_MODEL_INFO_FIELDS)
 
 
-def _section(title: str, rows: list[tuple[str, Any]]) -> Group | None:
-    if not rows:
-        return None
-    grid = Table.grid(padding=(0, 2))
-    grid.add_column(style=resolve_style("key"), no_wrap=True)
-    grid.add_column(overflow="fold", style=resolve_style("value"))
-    for label, value in rows:
-        grid.add_row(label, str(value))
-    return Group(Text(title, style=resolve_style("accent")), grid)
-
-
 def build_stats_table(stats: SessionStats, info: dict[str, Any]) -> Panel:
-    """Build the grouped statistics panel.
-
-    ``info`` holds descriptive session fields. The panel follows the
-    reference's three sections while retaining real runtime fields: unknown
-    labels stay in Session & Environment so callers can add context without
-    changing this layout.
-    """
+    """Build the grouped statistics panel with aligned Metric/Value columns."""
     session_rows = [
         (label, value)
         for label, value in info.items()
@@ -190,17 +183,37 @@ def build_stats_table(stats: SessionStats, info: dict[str, Any]) -> Panel:
             ("Summary stored in SQLite", "yes" if stats.summary_saved else "no"),
         )
     )
-    sections = [
-        section
-        for section in (
-            _section("Session & Environment", session_rows),
-            _section("Timing & Tokens", timing_rows),
-            _section("Model, Tools & Memory", model_rows),
+
+    table = Table(
+        show_header=True,
+        header_style=resolve_style("accent"),
+        box=None,
+        padding=(0, 2),
+        expand=True,
+    )
+    table.add_column("Metric", style=resolve_style("key"), min_width=24, no_wrap=True)
+    table.add_column("Value", style=resolve_style("value"), overflow="fold")
+
+    groups = [
+        (title, rows)
+        for title, rows in (
+            ("Session & Environment", session_rows),
+            ("Timing & Tokens", timing_rows),
+            ("Model, Tools & Memory", model_rows),
         )
-        if section is not None
+        if rows
     ]
+    for idx, (group_title, rows) in enumerate(groups):
+        if idx > 0:
+            table.add_row("", "")
+        table.add_row(Text(f"── {group_title} ──", style=resolve_style("accent_alt")), Text(""))
+        for metric, val in rows:
+            table.add_row(Text(str(metric), style=resolve_style("value")), Text(str(val)))
+
     return Panel(
-        Group(*sections),
+        table,
         title=Text("Session Statistics", style=resolve_style("accent")),
         border_style=resolve_style("border"),
+        padding=(0, 1),
+        expand=True,
     )

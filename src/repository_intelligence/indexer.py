@@ -11,10 +11,11 @@ import logging
 import os
 import sqlite3
 import subprocess
+import sys
 import threading
 import time
 from collections.abc import Iterable
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -697,12 +698,26 @@ class RepositoryIndex:
             return [
                 _parse_file_impl(path, rel, suffix) for path, rel, suffix in pending
             ]
+        is_gil_enabled = getattr(sys, "_is_gil_enabled", lambda: True)
+        worker_cap = min(len(pending), max(2, min(cpu_count, 8)))
+        if not is_gil_enabled():
+            try:
+                with ThreadPoolExecutor(max_workers=worker_cap) as executor:
+                    return list(
+                        executor.map(
+                            lambda item: _parse_file_impl(item[0], item[1], item[2]),
+                            pending,
+                        )
+                    )
+            except Exception:  # noqa: BLE001 - fall back to sequential parsing
+                return [
+                    _parse_file_impl(path, rel, suffix)
+                    for path, rel, suffix in pending
+                ]
         payloads = [(str(path), rel, suffix) for path, rel, suffix in pending]
-        chunk_size = max(1, len(payloads) // (cpu_count * 4))
+        chunk_size = max(1, len(payloads) // (worker_cap * 4))
         try:
-            with ProcessPoolExecutor(
-                max_workers=min(len(payloads), cpu_count)
-            ) as executor:
+            with ProcessPoolExecutor(max_workers=worker_cap) as executor:
                 results = list(
                     executor.map(_parse_worker, payloads, chunksize=chunk_size)
                 )

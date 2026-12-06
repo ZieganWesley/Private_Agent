@@ -71,5 +71,5 @@ def test_pty_real_rag_folder_picked_and_indexed_after_confirmation(tmp_path):
     ):
         assert forbidden not in screen, (forbidden, screen)
     assert screen.count("Conversation") == 1, screen
-    assert screen.count("Live Status Ribbon") == 1, screen
+    assert screen.count("Status") == 1, screen
     assert "You ›" in screen, screen

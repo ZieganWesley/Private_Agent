@@ -396,3 +396,8 @@ read from the environment; keys are never written to logs.
   autocomplete and menus, with the reason "disabled: the API endpoint does not
   support this"; invoking one returns a clear disabled reason. See
   [features.md](features.md#disabled-commands-ux).
+
+## Startup Selection Order & Session Modes
+
+- **Multi-Model RAG Selection Order**: When multiple embedding or reranker models are advertised on configured endpoints, interactive setup prompts in sequence—`provider` → `model` → `embedding` (if >1) → `reranker` (if >1)—before rendering `Configuration Complete — Ready for Chat`. Single-model or zero-model setups skip pre-prompts so no downloads or indexing occur prior to confirmation.
+- **Session Modes**: Sessions without a RAG knowledge base run in `chat` mode; sessions with an active/pending RAG KB run in `rag` mode; mission-based agentic turn loops switch the session to `agentic` mode for the duration of the mission.

@@ -157,31 +157,33 @@ async def run_turns(
     )
 
     async def maintenance_prompt(prompt: str) -> str:
-        """Ask one maintenance question inside the chat pane.
+        """Ask one maintenance question inside the chat pane."""
+        import re as _re
+        from rich.markup import MarkupError
+        from rich.text import Text
 
-        ``/maintenance`` runs while the chat surface owns the terminal, so
-        its questions must use the pane's own reader.  A blocking console
-        prompt paints outside the live frame (leaving raw text and debris
-        on the next repaint) and never receives the keys the pane owns.
-        Cancelling the prompt closes maintenance and returns to the chat
-        instead of escaping into a fresh session startup.
-        """
         if chat_screen is None or not hasattr(chat_screen, "read_line"):
+            plain_prompt = _re.sub(r"\[/?[^\]]+\]", "", prompt)
             return str(
                 await _rt.prompt_user_input(
                     _rt.console,
                     _rt.SandboxManager.get_root(),
-                    prompt_message=prompt,
+                    prompt_message=plain_prompt,
                     history=cli_input_history,
                     bottom_toolbar=session_ui.ribbon_text(),
                 )
             )
-        session_ui.print(prompt)
         try:
-            return (await chat_screen.read_line()).strip()
+            prompt_renderable = Text.from_markup(prompt)
+        except MarkupError:
+            prompt_renderable = Text(prompt)
+        session_ui.print(prompt_renderable)
+        try:
+            answer = (await chat_screen.read_line()).strip()
+            if answer:
+                session_ui.print(Text(f"Maintenance › {answer}", style="dim"))
+            return answer
         except _rt.asyncio.CancelledError:
-            # Cancellation belongs to the prompt only; keep the chat task
-            # alive so maintenance closes and returns to the chat loop.
             task = _rt.asyncio.current_task()
             if task is not None:
                 while task.cancelling():
@@ -195,8 +197,8 @@ async def run_turns(
     _local_model_has_answered = False
     _pending_user_input = None
     _steering_channel = None
-    try:
-        while True:
+    while True:
+        try:
             try:
                 if _pending_user_input is not None:
                     user_input = _pending_user_input
@@ -423,27 +425,9 @@ async def run_turns(
             ):
                 from .. import tool_display as _tool_display
 
-                result_index = -1
-                parts = user_input.split()
-                if len(parts) > 1:
-                    try:
-                        result_index = int(parts[1])
-                    except ValueError:
-                        session_ui.print(
-                            "[warning][Last][/warning] Usage: `/last [N]` "
-                            "where N selects a recent tool result."
-                        )
-                        continue
-                if len(parts) > 1:
-                    expanded = _tool_display.expand_last_tool_result(result_index)
-                else:
-                    expanded = _tool_display.expand_last_tool_result()
-                if expanded is None:
-                    session_ui.print(
-                        "[warning][Last][/warning] No tool output to expand."
-                    )
-                else:
-                    session_ui.print(expanded)
+                _tool_display.display_expanded_tool_result(
+                    user_input, session_ui=session_ui
+                )
                 continue
             if user_input.lower() == "/add" or user_input.lower().startswith("/add "):
                 folder_argument = user_input[len("/add") :].strip()
@@ -471,9 +455,12 @@ async def run_turns(
                     "queued folder context."
                 )
                 continue
-            if user_input.lower() == "/maintenance":
+            if user_input.lower() == "/maintenance" or user_input.lower().startswith(
+                "/maintenance "
+            ):
                 from ..commands import maintenance as _maintenance_command
 
+                _maint_arg = user_input[len("/maintenance") :].strip() or None
                 try:
                     vectorstore = await _maintenance_command.handle_maintenance_command(
                         memory=memory,
@@ -484,11 +471,9 @@ async def run_turns(
                         vectorstore=vectorstore,
                         on_data_reset=clear_context_after_data_reset,
                         input_fn=maintenance_prompt,
+                        initial_command=_maint_arg,
                     )
                 except KeyboardInterrupt, EOFError, _rt.asyncio.CancelledError:
-                    # The fallback reader is a blocking console prompt; treat
-                    # its cancellation as closing maintenance, never as a
-                    # request to restart session startup.
                     _rt._acknowledge_interrupt()
                     session_ui.print(
                         "[info]Maintenance[/info] cancelled; back to the chat."
@@ -586,9 +571,7 @@ async def run_turns(
             if _footer_action == "thinking" and user_input in {
                 "/thinking on",
                 "/thinking off",
-                "/think on",
-                "/think off",
-            }:
+                            }:
                 from ..commands import think as _think_command
 
                 thinking_enabled, new_llm, new_llm_with_tools = (
@@ -607,6 +590,10 @@ async def run_turns(
                 if new_llm is not None:
                     llm = new_llm
                     llm_with_tools = new_llm_with_tools
+                session_ui.bind(
+                    thinking_enabled=thinking_enabled,
+                    thinking_effort=thinking_effort,
+                )
                 continue
 
             if _footer_action == "effort":
@@ -617,6 +604,10 @@ async def run_turns(
                     )
                     continue
                 thinking_effort = parts[1]
+                session_ui.bind(
+                    thinking_enabled=thinking_enabled,
+                    thinking_effort=thinking_effort,
+                )
                 if capabilities["thinking"] is not True:
                     session_ui.print(
                         f"[warning]Model '{selected_model}' does not declare thinking support; "
@@ -722,6 +713,7 @@ async def run_turns(
                 return "exit"
             if _footer_action == "switch":
                 session_ui.print("[info][Info] Returning to model selection...[/info]")
+                session_ui.close()
                 model_selection_failed = True
                 break
             if not user_input:
@@ -1823,10 +1815,25 @@ async def run_turns(
                     )
                 return response
 
+            from ..commands.mission_runtime import active_mission_controls_hint as _active_mission_hint
+
+            _turn_mode = (
+                "agentic"
+                if _active_mission_hint() is not None
+                else ("rag" if is_rag_active else "chat")
+            )
             session_ui.bind(
                 model=selected_model,
+                provider=provider_label,
                 permission=turn_permission_mode,
                 output_tokens=output_budget,
+                mode=_turn_mode,
+                thinking_enabled=thinking_enabled,
+                thinking_effort=thinking_effort,
+                rag_enabled=bool(is_rag_active),
+                capabilities=capabilities,
+                skills_count=len(loaded_skills),
+                tools_used=int(getattr(_rt._SESSION_STATS, "tool_calls", 0) or 0),
             )
             session_ui.set_context(*usage)
             session_ui.turn_started(user_input)
@@ -1841,6 +1848,11 @@ async def run_turns(
                     _steering_channel.stop()
                 _pending_user_input = _turn_control.finish_turn()
                 _rt.f_integration.finish_turn(_f_state)
+                session_ui.set_mode(
+                    "agentic"
+                    if _active_mission_hint() is not None
+                    else ("rag" if is_rag_active else "chat")
+                )
                 session_ui.set_generation(getattr(response, "generation_stats", None))
                 session_ui.set_processing(False)
             if _rt.SHOW_TURN_STATS:
@@ -1866,50 +1878,55 @@ async def run_turns(
             session_summary_saved = False
             _rt._SESSION_STATS.turns += 1
             chat_history = chat_history[-_rt.MAX_HISTORY_MESSAGES :]
-    except KeyboardInterrupt, _rt.asyncio.CancelledError:
-        cleanup_code_task(finalize=False)
-        _rt._acknowledge_interrupt()
-        if non_interactive:
-            return "exit"
-        _rt.console.print(
-            "[warning]Turn interrupted; session kept. Press Ctrl+C twice to exit.[/warning]"
-        )
-        return None
-    except RuntimeError as rte:
-        cleanup_code_task(finalize=False)
-        _rt.log_event(
-            _rt.RUN_LOGGER,
-            "agent.turn.failed",
-            level=_rt.logging.ERROR,
-            session_id=session_id,
-            turn_index=_rt._SESSION_STATS.turns + 1,
-            error_type=type(rte).__name__,
-            exc_info=True,
-        )
-        _rt.console.print(f"\n[error][Exception] {rte!s}[/error]")
-        _rt.console.print(
-            "[error][Action Required] Review the error and local model/tool configuration.[/error]\n"
-        )
-        return None
-    except (ValueError, OSError) as ex:
-        cleanup_code_task(finalize=False)
-        _rt.log_event(
-            _rt.RUN_LOGGER,
-            "agent.turn.unexpected_failure",
-            level=_rt.logging.ERROR,
-            session_id=session_id,
-            turn_index=_rt._SESSION_STATS.turns + 1,
-            error_type=type(ex).__name__,
-            exc_info=True,
-        )
-        _rt.console.print(
-            f"\n[error][Exception] Unexpected runtime error: {ex!s}[/error]\n"
-        )
-        return None
+            if _mission_next := _rt._mission_runtime.after_turn(
+                full_output_content, response
+            ):
+                _pending_user_input = _mission_next
+        except KeyboardInterrupt, _rt.asyncio.CancelledError:
+            cleanup_code_task(finalize=False)
+            _rt._acknowledge_interrupt()
+            session_ui.set_processing(False)
+            if non_interactive:
+                session_ui.close()
+                return "exit"
+            session_ui.print(
+                "[warning]Turn interrupted; session kept. Press Ctrl+C twice to exit.[/warning]"
+            )
+            continue
+        except RuntimeError as rte:
+            cleanup_code_task(finalize=False)
+            session_ui.set_processing(False)
+            _rt.log_event(
+                _rt.RUN_LOGGER,
+                "agent.turn.failed",
+                level=_rt.logging.ERROR,
+                session_id=session_id,
+                turn_index=_rt._SESSION_STATS.turns + 1,
+                error_type=type(rte).__name__,
+                exc_info=True,
+            )
+            session_ui.print(f"\n[error][Exception] {rte!s}[/error]")
+            session_ui.print(
+                "[error][Action Required] Review the error and local model/tool configuration.[/error]\n"
+            )
+            continue
+        except (ValueError, OSError) as ex:
+            cleanup_code_task(finalize=False)
+            session_ui.set_processing(False)
+            _rt.log_event(
+                _rt.RUN_LOGGER,
+                "agent.turn.unexpected_failure",
+                level=_rt.logging.ERROR,
+                session_id=session_id,
+                turn_index=_rt._SESSION_STATS.turns + 1,
+                error_type=type(ex).__name__,
+                exc_info=True,
+            )
+            session_ui.print(
+                f"\n[error][Exception] Unexpected runtime error: {ex!s}[/error]\n"
+            )
+            continue
     if model_selection_failed:
-        return None
-    if _mission_next := _rt._mission_runtime.after_turn(full_output_content, response):
-        _pending_user_input = _mission_next
-    if _pending_user_input is None:
+        session_ui.close()
         return None
     return None

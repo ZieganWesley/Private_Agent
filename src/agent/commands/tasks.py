@@ -1,5 +1,7 @@
 """Handler for the /tasks slash command."""
 
+import contextlib
+
 
 async def handle_tasks_command(
     *,
@@ -10,19 +12,23 @@ async def handle_tasks_command(
     session_ui,
     console,
 ):
-    """Run task management and return (approved_task_id, loaded_skills)."""
+    """Run task management and return (approved_task_id, loaded_skills, user_input)."""
+    import asyncio
     import os
 
     from agent.runtime import _run_task_management
     from skills.loader import load_skills_from_folder
     from tools import get_tool_context, set_tool_context
+    from ui.chat_screen import active_chat_screen
 
-    approved_task_id = await __import__("asyncio").to_thread(
-        _run_task_management,
-        memory,
-        session_id,
-        skills_folder_input or None,
-    )
+    screen = active_chat_screen()
+    with screen.console_prompt() if screen is not None else contextlib.nullcontext():
+        approved_task_id = await asyncio.to_thread(
+            _run_task_management,
+            memory,
+            session_id,
+            skills_folder_input or None,
+        )
     loaded_skills = (
         load_skills_from_folder(skills_folder_input) if skills_folder_input else {}
     )
@@ -48,7 +54,7 @@ async def handle_tasks_command(
                 "longer active with current approval; no execution "
                 "was started. Review it with `/tasks`."
             )
-            return None, loaded_skills
+            return None, loaded_skills, None
         user_input = approved_task["goal"]
         session_ui.print(
             "[success][Task started][/success] Continuing with the "

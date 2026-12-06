@@ -28,10 +28,10 @@ MAX_FILE_ENTRIES = 200
 _AT_FRAGMENT = re.compile(r"(?<!\S)@(?P<path>\"[^\"]*\"?|'[^']*'?|[^\s]*)$")
 _THINKING_ARGUMENTS = ("on", "off")
 _EFFORT_ARGUMENTS = ("low", "medium", "high")
-_THINKING_COMMANDS = ("/thinking", "/think")
+_THINKING_COMMANDS = ("/thinking",)
 # Disabled commands that stay visible (struck through) in the input pane so
 # users can see the capability exists but is unsupported by the endpoint.
-_DISABLED_VISIBLE_COMMANDS = frozenset(("/thinking", "/think", "/effort"))
+_DISABLED_VISIBLE_COMMANDS = frozenset(("/thinking", "/effort"))
 
 
 @dataclass(frozen=True, slots=True)

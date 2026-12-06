@@ -35,9 +35,11 @@ def print_help(
         wait_for_next_help_page,
     )
 
+    from ui.chat_screen import active_chat_screen
+
     renderable = help_renderable(grouped)
     target = console if console is not None else session_ui.console
-    if not _pageable(target, non_interactive):
+    if active_chat_screen() is not None or not _pageable(target, non_interactive):
         session_ui.print(renderable)
         return
 

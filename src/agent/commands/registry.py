@@ -119,7 +119,6 @@ _RAW: tuple[tuple[str, str, str, str | None], ...] = (
         "Model",
         "thinking",
     ),
-    ("/think", "Alias for /thinking on|off.", "Model", "thinking"),
     ("/effort", "Set thinking effort: /effort low|medium|high.", "Model", "effort"),
     ("/up", "Scroll the live conversation up one block.", "Chat", "scroll"),
     ("/down", "Scroll the live conversation down one block.", "Chat", "scroll"),
@@ -161,8 +160,7 @@ _HELP_GROUP_MEMBERS: dict[str, list[str]] = {
         "/plan",
         "/code",
         "/thinking",
-        "/think",
-        "/effort",
+            "/effort",
         "/think-status",
         "/top",
         "/bottom",
@@ -181,7 +179,7 @@ _HELP_GROUP_MEMBERS: dict[str, list[str]] = {
     "Files": ["/add", "/context"],
     "Plans": ["/plan", "/code", "/tasks", "/mission", "/pause", "/resume"],
     "Memory": ["/summarize", "/compact", "/maintenance"],
-    "Model": ["/thinking", "/think", "/effort", "/hardware-status", "switch"],
+    "Model": ["/thinking", "/effort", "/hardware-status", "switch"],
     "Session": ["exit", "switch"],
 }
 

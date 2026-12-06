@@ -216,8 +216,8 @@ def test_ribbon_survives_a_render_target_shorter_than_the_layout(tmp_path):
 
     rendered = _render(screen, width=100, height=25)
 
-    assert "Live Status Ribbon" in rendered
-    assert "[Context & Caps]" in rendered
+    assert "Status" in rendered
+    assert "caps:" in rendered
 
 
 def test_session_surface_receives_the_shared_completion_catalogue(
@@ -294,4 +294,47 @@ def test_completion_hint_fits_at_narrow_widths(tmp_path, width):
     rendered = _render(screen, width=width)
 
     assert "You ›" in rendered
-    assert "Live Status Ribbon" in rendered
+    assert "Status" in rendered
+
+
+@pytest.mark.parametrize(
+    "seq",
+    [
+        b"\x1b[99;6u",
+        b"\x1b[67;6u",
+        b"\x1b[27;6;67~",
+        b"\x1b[27;6;99~",
+        b"\x1b[118;6u",
+        b"\x1b[86;6u",
+        b"\x1b[27;6;86~",
+        b"\x1b[27;6;118~",
+    ],
+)
+def test_ctrl_shift_copy_paste_chords_do_not_cancel_session(tmp_path, seq):
+    screen = _screen(tmp_path)
+    submitted = _feed(screen, seq + b"hello\r", live=False)
+    assert submitted == "hello"
+
+    screen_live = _screen(tmp_path)
+    submitted_live = _feed(screen_live, seq + b"steer\r", live=True)
+    assert submitted_live == "steer"
+
+
+@pytest.mark.parametrize("seq", [b"\x03", b"\x1b[99;5u", b"\x1b[27;5;99~"])
+def test_plain_ctrl_c_still_interrupts_idle_and_stops_live(tmp_path, seq):
+    screen = _screen(tmp_path)
+    with pytest.raises(KeyboardInterrupt):
+        _feed(screen, seq, live=False)
+
+    screen_live = _screen(tmp_path)
+    assert _feed(screen_live, seq, live=True) == "/stop"
+
+
+def test_bracketed_paste_ignores_embedded_ctrl_c_and_newlines(tmp_path):
+    screen = _screen(tmp_path)
+    submitted = _feed(
+        screen,
+        b"\x1b[200~line1\x03\nline2\x1b[201~\r",
+        live=False,
+    )
+    assert submitted == "line1 line2"

@@ -7,6 +7,7 @@ import shutil
 import sqlite3
 import stat as stat_module
 import tempfile
+import threading
 import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -328,11 +329,14 @@ def _ensure_rag_dependencies() -> None:
 
 
 _CHUNK_CACHE: dict[str, tuple[dict, list]] = {}
+_CHUNK_CACHE_LOCK = threading.Lock()
+_MAX_CHUNK_CACHE_FILES = 256
 
 
 def clear_chunk_cache() -> None:
     """Drop cached parsed chunks so the next refresh re-parses every file."""
-    _CHUNK_CACHE.clear()
+    with _CHUNK_CACHE_LOCK:
+        _CHUNK_CACHE.clear()
 
 
 def initialize_knowledge_base(
@@ -636,7 +640,10 @@ def initialize_knowledge_base(
                     )
                     chunk_number += 1
 
-            _CHUNK_CACHE[file_key] = (source_fingerprint, list(file_docs))
+            with _CHUNK_CACHE_LOCK:
+                _CHUNK_CACHE[file_key] = (source_fingerprint, list(file_docs))
+                while len(_CHUNK_CACHE) > _MAX_CHUNK_CACHE_FILES:
+                    _CHUNK_CACHE.pop(next(iter(_CHUNK_CACHE)))
             if file_docs:
                 if len(all_parsed_docs) + len(file_docs) > RAG_MAX_DOCUMENTS:
                     console.print(

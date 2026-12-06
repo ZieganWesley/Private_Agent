@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import os
+import re
 import select
 import shutil
 import signal
@@ -42,6 +43,8 @@ from .markdown_view import markdown_renderable
 from .markup import sanitize_terminal_text
 from .startup import capability_icons, ready_header
 from .state import StatusState
+from .power_profile import POWER_MANAGER
+from .theme import ACCESSIBLE_ENV, REDUCED_MOTION_ENV
 from .transcript_model import TranscriptModel
 
 _ACTIVE_SCREEN: ChatScreenUI | None = None
@@ -143,6 +146,18 @@ class _LineSliceRenderable:
                 yield Segment.line()
 
 
+_CSI_U_RE = re.compile(r"^\[(\d+)(?::\d*)?(?:;(\d+)(?::\d*)?)?u$")
+_MODIFY_OTHER_KEYS_RE = re.compile(r"^\[27;(\d+);(\d+)~$")
+
+
+def _write_tty_control(seq: str) -> None:
+    """Best-effort write of terminal mode control sequences to stdout."""
+    with contextlib.suppress(OSError, ValueError):
+        out = sys.__stdout__ or sys.stdout
+        out.write(seq)
+        out.flush()
+
+
 @contextlib.contextmanager
 def _raw_terminal_input() -> Iterator[int | None]:
     """Put stdin into cbreak mode when attached to a TTY and restore on exit."""
@@ -159,9 +174,15 @@ def _raw_terminal_input() -> Iterator[int | None]:
         attrs = termios.tcgetattr(fd)
         attrs[3] &= ~termios.ISIG
         termios.tcsetattr(fd, termios.TCSANOW, attrs)
+        # Enable bracketed paste and extended key reporting (xterm modifyOtherKeys
+        # + Kitty keyboard disambiguation) so Ctrl+Shift+C / Ctrl+Shift+V are
+        # distinguishable from Ctrl+C and never accidentally cancel the session.
+        _write_tty_control("\x1b[?2004h\x1b[>4;2m\x1b[>1u")
         yield fd
     finally:
-        termios.tcsetattr(fd, termios.TCSADRAIN, old_attrs)
+        _write_tty_control("\x1b[?2004l\x1b[>4;0m\x1b[<u")
+        with contextlib.suppress(OSError):
+            termios.tcsetattr(fd, termios.TCSADRAIN, old_attrs)
 
 
 def _read_ansi_escape(fd: int, *, timeout: float = 0.03) -> str:
@@ -177,7 +198,10 @@ def _read_ansi_escape(fd: int, *, timeout: float = 0.03) -> str:
     if first != "[":
         return first
     seq = ["["]
-    while len(seq) < 12:
+    while len(seq) < 24:
+        ready, _, _ = select.select([fd], [], [], timeout)
+        if not ready:
+            break
         nxt = os.read(fd, 1).decode("utf-8", errors="ignore")
         if not nxt:
             break
@@ -185,6 +209,76 @@ def _read_ansi_escape(fd: int, *, timeout: float = 0.03) -> str:
         if nxt == "~" or nxt.isalpha():
             break
     return "".join(seq)
+
+
+def _classify_extended_key(seq: str) -> str | None:
+    """Map Kitty CSI-u and xterm modifyOtherKeys sequences to actions.
+
+    Returns ``"IGNORE"`` for copy/paste chords such as Ctrl+Shift+C and
+    Ctrl+Shift+V so they never trigger ``KeyboardInterrupt`` or ``/stop``,
+    ``"ESC"`` for an explicit Escape key, a single control/char byte for
+    plain Ctrl+C / Ctrl+D / Ctrl+U / Enter / Tab / Backspace, or ``None``
+    when ``seq`` is not an extended key sequence.
+    """
+    keycode: int
+    mod: int
+    match = _CSI_U_RE.match(seq)
+    if match:
+        keycode = int(match.group(1))
+        mod = int(match.group(2)) if match.group(2) else 1
+    else:
+        match = _MODIFY_OTHER_KEYS_RE.match(seq)
+        if not match:
+            return None
+        mod = int(match.group(1))
+        keycode = int(match.group(2))
+
+    bits = max(0, mod - 1)
+    shift = bool(bits & 1)
+    alt = bool(bits & 2)
+    ctrl = bool(bits & 4)
+    super_key = bool(bits & 8)
+
+    if ctrl and shift and keycode in (67, 99, 86, 118):
+        return "IGNORE"
+    if ctrl and not shift and not alt and not super_key:
+        if keycode in (67, 99):
+            return "\x03"
+        if keycode in (68, 100):
+            return "\x04"
+        if keycode in (85, 117):
+            return "\x15"
+        if keycode in (74, 106):
+            return "\n"
+    if bits == 0:
+        if keycode == 13:
+            return "\r"
+        if keycode == 9:
+            return "\t"
+        if keycode in (127, 8):
+            return "\x7f"
+        if keycode == 27:
+            return "ESC"
+    return "IGNORE"
+
+
+def _read_bracketed_paste(fd: int, *, timeout: float = 0.05) -> str:
+    """Read pasted text after ``ESC[200~`` until ``ESC[201~`` or idle timeout."""
+    buf: list[str] = []
+    marker = "\x1b[201~"
+    while len(buf) < 65536:
+        ready, _, _ = select.select([fd], [], [], timeout)
+        if not ready:
+            break
+        raw = os.read(fd, 1).decode("utf-8", errors="ignore")
+        if not raw:
+            break
+        buf.append(raw)
+        if len(buf) >= len(marker) and "".join(buf[-len(marker):]) == marker:
+            del buf[-len(marker):]
+            break
+    pasted = "".join(buf).replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
+    return "".join(ch for ch in pasted if ch.isprintable())
 
 
 class ChatScreenUI:
@@ -214,6 +308,8 @@ class ChatScreenUI:
         self.prompt_active = False
         self._processing = False
         self.scroll_offset = 0
+        self.line_scroll_offset = 0
+        self._scroll_pinned_top = False
         self._last_max_offset = 0
         self._height_cache: dict[tuple[int, int], int] = {}
         self._line_cache: dict[tuple[int, int], list[list[Segment]]] = {}
@@ -242,7 +338,9 @@ class ChatScreenUI:
         self._live_hint = ""
         # The streaming writer and the steering reader both repaint the Live
         # surface; one lock keeps their frames from interleaving.
-        self._render_lock = threading.Lock()
+        self._render_lock = threading.RLock()
+        self._resize_pending = False
+        self._prev_sigwinch: Any = None
 
         if banner is None and self._workspace_root is not None:
             banner = self._build_default_banner()
@@ -394,6 +492,8 @@ class ChatScreenUI:
         self._height_cache.clear()
         self._line_cache.clear()
         self.scroll_offset = 0
+        self.line_scroll_offset = 0
+        self._scroll_pinned_top = False
         self._last_max_offset = 0
         self.refresh()
 
@@ -402,6 +502,8 @@ class ChatScreenUI:
         self._height_cache.clear()
         self._line_cache.clear()
         self.scroll_offset = 0
+        self.line_scroll_offset = 0
+        self._scroll_pinned_top = False
         self._last_assistant_text = ""
         self._last_assistant_renderable = None
         if banner is not None:
@@ -478,20 +580,32 @@ class ChatScreenUI:
         self._height_cache[key] = estimate
         return estimate
 
+    def scroll_lines(self, delta: int) -> None:
+        """Scroll smoothly by ``delta`` terminal lines (positive = up, negative = down)."""
+        self.scroll_offset = 0
+        self._scroll_pinned_top = False
+        self.line_scroll_offset = max(0, self.line_scroll_offset + delta)
+        self.refresh()
+
     def scroll_by(self, delta: int) -> None:
         """Move the conversation view by ``delta`` blocks."""
         max_offset = max(self._last_max_offset, len(self.history) - 1)
+        self.line_scroll_offset = 0
+        self._scroll_pinned_top = False
         self.scroll_offset = max(0, min(max_offset, self.scroll_offset + delta))
         self.refresh()
 
     def scroll_to_top(self) -> None:
-        """Scroll to the oldest block."""
+        """Scroll to the oldest line/block."""
         self.scroll_offset = max(self._last_max_offset, len(self.history) - 1)
+        self._scroll_pinned_top = True
         self.refresh()
 
     def scroll_to_bottom(self) -> None:
         """Return to the live tail."""
         self.scroll_offset = 0
+        self.line_scroll_offset = 0
+        self._scroll_pinned_top = False
         self.refresh()
 
     def _compute_visible_items(
@@ -559,43 +673,76 @@ class ChatScreenUI:
 
         items: list[RenderableType] = list(self.history)
         streaming = self.streaming_renderable
-        has_streaming = streaming is not None and self.scroll_offset == 0
-        if streaming is not None and has_streaming:
+        has_streaming = streaming is not None
+        if has_streaming:
             items.append(streaming)
 
-        visible, start_index, end_index = self._compute_visible_items(
-            items, pane_h, pane_w
-        )
         total = len(items)
-
-        # Render visible blocks to exact terminal lines and tail-slice to
-        # ``available_lines`` so a growing streaming block scrolls upward
-        # smoothly line-by-line without ever overflowing or jittering the layout.
-        rendered_lines: list[list[Segment]] = []
-        for idx, block in enumerate(visible):
-            is_streaming_block = has_streaming and (start_index + idx == total - 1)
-            rendered_lines.extend(
-                self._block_lines(
-                    block, effective_width, cacheable=not is_streaming_block
-                )
+        if self.scroll_offset > 0 and not self._scroll_pinned_top:
+            visible, start_index, end_index = self._compute_visible_items(
+                items, pane_h, pane_w
             )
-        if len(rendered_lines) > available_lines:
-            rendered_lines = rendered_lines[-available_lines:]
-
-        if self.scroll_offset > 0:
+            rendered_lines: list[list[Segment]] = []
+            for idx, block in enumerate(visible):
+                is_streaming_block = has_streaming and (start_index + idx == total - 1)
+                rendered_lines.extend(
+                    self._block_lines(
+                        block, effective_width, cacheable=not is_streaming_block
+                    )
+                )
+            if len(rendered_lines) > available_lines:
+                rendered_lines = rendered_lines[-available_lines:]
             subtitle = Text(
                 f"Scrolled +{self.scroll_offset} block(s) "
                 f"({start_index + 1}-{end_index}/{total}) · "
-                "↓/PgDn or /bottom for live tail",
+                "↓/PgDn/End or /bottom for live tail",
                 style=resolve_style("border.warning"),
             )
             border = resolve_style("border.warning")
         else:
-            subtitle = Text(
-                f"Auto-scroll active · History: {total} block(s) · ↑/↓/PgUp/PgDn or /up /down",
-                style=resolve_style("muted"),
-            )
-            border = resolve_style("border")
+            if effective_width != self._cached_width:
+                self._height_cache.clear()
+                self._line_cache.clear()
+                self._ribbon_height_cache.clear()
+                self._cached_width = effective_width
+            self._last_max_offset = max(0, total - 1)
+
+            all_lines: list[list[Segment]] = []
+            for idx, block in enumerate(items):
+                is_streaming_block = has_streaming and (idx == total - 1)
+                all_lines.extend(
+                    self._block_lines(
+                        block, effective_width, cacheable=not is_streaming_block
+                    )
+                )
+
+            max_line_offset = max(0, len(all_lines) - available_lines)
+            if self._scroll_pinned_top:
+                self.line_scroll_offset = max_line_offset
+                self.scroll_offset = 0
+                self._scroll_pinned_top = False
+            elif self.line_scroll_offset > max_line_offset:
+                self.line_scroll_offset = max_line_offset
+
+            end_line = len(all_lines) - self.line_scroll_offset
+            start_line = max(0, end_line - available_lines)
+            rendered_lines = all_lines[start_line:end_line]
+
+            if self.line_scroll_offset > 0:
+                subtitle = Text(
+                    f"Scrolled +{self.line_scroll_offset} line(s) "
+                    f"(lines {start_line + 1}-{end_line}/{len(all_lines)}) · "
+                    "↓/PgDn/End or /bottom for live tail",
+                    style=resolve_style("border.warning"),
+                )
+                border = resolve_style("border.warning")
+            else:
+                subtitle = Text(
+                    f"Auto-scroll active · History: {total} block(s) "
+                    f"({len(all_lines)} lines) · ↑/↓/PgUp/PgDn/Home/End",
+                    style=resolve_style("muted"),
+                )
+                border = resolve_style("border")
 
         return Panel(
             _LineSliceRenderable(rendered_lines),
@@ -619,7 +766,7 @@ class ChatScreenUI:
                 Text.assemble(
                     ("You › ", resolve_style("input.prompt")),
                     (self.input_buffer, resolve_style("input.text")),
-                    ("█", resolve_style("input.cursor")),
+                    ("" if os.environ.get(ACCESSIBLE_ENV) else "█", resolve_style("input.cursor")),
                 )
             )
             if self._live_input:
@@ -655,66 +802,99 @@ class ChatScreenUI:
         return Text.from_markup(value).cell_len <= width
 
     def _ribbon_lines(self, width: int) -> list[str]:
-        """Pack ribbon groups into as many lines as the terminal needs."""
+        """Render the sleek, emoji-free Status ribbon across terminal widths."""
+        from .state import context_style as _context_style
+
         state = self._state()
         busy = self._processing or state.processing
         suffix = "busy" if busy else "ready"
 
         val = resolve_style(f"ribbon.val.{suffix}")
         accent = resolve_style(f"ribbon.accent.{suffix}")
-        group = resolve_style(f"ribbon.group.{suffix}")
+        status_style = resolve_style(f"ribbon.status.{suffix}")
+        meta = resolve_style("ribbon.meta")
+        ctx_style = resolve_style(_context_style(state.context_tokens, state.context_maximum))
+        pwr_raw = POWER_MANAGER.current_profile().mode
+        pwr = {"performance": "perf", "balanced": "bal", "powersave": "save"}.get(pwr_raw, pwr_raw)
 
         model = escape(str(state.model or ""))
         provider = escape(str(state.provider or state.provider_mode or ""))
         provider_model = f"{provider}/{model}" if provider else model
         mode = escape(str(state.mode))
-        thinking = "ON" if state.thinking_enabled else "OFF"
-        effort = escape(str(state.thinking_effort))
+        caps_map = state.capabilities or {}
+        if not state.thinking_enabled or caps_map.get("thinking") is False:
+            thinking = "off"
+            effort = "none"
+        else:
+            thinking = "on"
+            api_effort = caps_map.get("thinking_effort") or caps_map.get("reasoning_effort")
+            effort = escape(str(state.thinking_effort or api_effort or "medium"))
         permission = escape(str(state.permission_mode))
         tools_used = state.tools_used
         background = state.background_processes
-        net_icon = "🌐" if state.internet_online else "📴"
         net_perm = "allow" if state.internet_allowed else "block"
-        ctx_used = state.context_tokens
-        ctx_max = state.context_maximum
+        if not state.internet_online:
+            net_perm = f"offline/{net_perm}"
+        ctx_used = int(state.context_tokens or 0)
+        ctx_max = int(state.context_maximum or 0)
         ctx_pct = int(state.percent())
         workspace = "on" if state.workspace_enabled else "off"
         rag = "on" if state.rag_enabled else "off"
         skills = state.skills_count
-        caps = capability_icons(state.capabilities)
-        run_badge = escape(f"[{'⏳ busy' if busy else '● ready'}]")
 
-        model_parts = [
-            f"[{group}][Model & Mode][/{group}] [{accent}]{provider_model}[/{accent}]",
-            f"Mode:[{val}]{mode}[/{val}]",
-            f"🧠Think:[{val}]{thinking}({effort})[/{val}]",
+        accessible = bool(os.environ.get(ACCESSIBLE_ENV))
+        if accessible:
+            badge = "[BUSY]" if busy else "[READY]"
+            caps = (
+                ",".join(
+                    f"{k}={v}"
+                    for k, v in (state.capabilities or {}).items()
+                    if str(v).lower() in {"yes", "true"}
+                )
+                or "none"
+            )
+        else:
+            badge = "▸ BUSY" if busy else "● READY"
+            caps = escape(capability_icons(state.capabilities))
+
+        sep = f"[{meta}]│[/{meta}]"
+        row_top_parts = [
+            f"[{status_style}] {badge} [/{status_style}] [{accent}]{provider_model}[/{accent}]",
+            f"[{val}]{mode}[/{val}]",
+            f"{sep} think:[{val}]{thinking}({effort})[/{val}]",
+            f"perm:[{val}]{permission}[/{val}]",
+            f"net:[{val}]{net_perm}[/{val}]",
         ]
-        safety_parts = [
-            f"[{group}][Safety & Execution][/{group}] "
-            f"🔐Perm:[{val}]{permission}[/{val}]",
-            f"🧰Tools:[{val}]{tools_used}[/{val}]",
-            f"⚙️BG:[{val}]{background}[/{val}]",
-            f"{net_icon}Net:[{val}]{net_perm}[/{val}]",
-        ]
-        context_parts = [
-            f"[{group}][Context & Caps][/{group}] "
-            f"📊Ctx:[{val}]{ctx_used}/{ctx_max} ({ctx_pct}%)[/{val}]",
-            f"📁WS:[{val}]{workspace}[/{val}]",
-            f"🔎RAG:[{val}]{rag}[/{val}]",
-            f"📚Skills:[{val}]{skills}[/{val}]",
-            f"Caps:{caps} · [{accent}]{run_badge}[/{accent}]",
+        row_bottom_parts = [
+            f"ctx:[{ctx_style}]{ctx_pct}%[/{ctx_style}] ([{val}]{ctx_used:,}/{ctx_max:,}[/{val}])",
+            f"pwr:[{val}]{pwr}[/{val}]",
+            f"{sep} tools:[{val}]{tools_used}[/{val}]",
+            f"bg:[{val}]{background}[/{val}]",
+            f"ws:[{val}]{workspace}[/{val}]",
+            f"rag:[{val}]{rag}[/{val}]",
+            f"skills:[{val}]{skills}[/{val}]",
+            f"{sep} caps:[{val}]{caps}[/{val}]",
         ]
 
         available = max(width - 4, 20)
-        rows: list[str] = []
+        # 1. Wide terminal: fit all ribbon groups on a single line.
+        single_parts = [*row_top_parts, f"{sep} {row_bottom_parts[0]}", *row_bottom_parts[1:]]
+        single_line = " · ".join(single_parts).replace(f" · {sep} ", f" {sep} ")
+        if self._ribbon_fits(single_line, available):
+            return [single_line]
 
-        top = f"{' · '.join(model_parts)}   │   {' · '.join(safety_parts)}"
-        if width >= 160 and self._ribbon_fits(top, available):
-            rows.append(top)
-        else:
-            rows.extend(self._pack_ribbon(model_parts, available, indent=15))
-            rows.extend(self._pack_ribbon(safety_parts, available, indent=21))
-        rows.extend(self._pack_ribbon(context_parts, available, indent=17))
+        # 2. Very narrow terminal: show only the single primary status line.
+        if width < 80:
+            compact = self._pack_ribbon(row_top_parts, available, indent=2)[0]
+            plain_len = Text.from_markup(compact).cell_len
+            if plain_len <= available:
+                return [compact]
+            return [row_top_parts[0]]
+
+        # 3. Medium terminal: fold cleanly into two (or wrapped) rows.
+        rows: list[str] = []
+        rows.extend(self._pack_ribbon(row_top_parts, available, indent=2))
+        rows.extend(self._pack_ribbon(row_bottom_parts, available, indent=2))
         return rows
 
     def _pack_ribbon(
@@ -760,7 +940,7 @@ class ChatScreenUI:
 
         return Panel(
             Text.from_markup("\n".join(rows)),
-            title=Text("Live Status Ribbon", style=resolve_style("muted")),
+            title=Text("Status", style=resolve_style("muted")),
             style=resolve_style(f"ribbon.bg.{suffix}"),
             border_style=resolve_style(f"border.ribbon.{suffix}"),
             padding=(0, 1),
@@ -822,22 +1002,26 @@ class ChatScreenUI:
         """Show or clear the in-progress assistant block."""
         if item is None:
             self.transcript.clear_streaming()
+            POWER_MANAGER.set_module_active("streaming", False)
         else:
             self.transcript.replace_streaming(item, content=content)
+            POWER_MANAGER.set_module_active("streaming", True)
+            POWER_MANAGER.mark_activity("stream")
         now = time.monotonic()
-        if force or now - self._last_stream_refresh >= 1 / 15:
+        if force or now - self._last_stream_refresh >= POWER_MANAGER.stream_refresh_interval():
             self._last_stream_refresh = now
             self.refresh()
 
     def set_processing(self, active: bool) -> None:
         """Switch the input and ribbon between ready and busy states."""
         self._processing = bool(active)
+        POWER_MANAGER.set_module_active("turn", self._processing)
         self.refresh()
 
     def refresh(self) -> None:
         with self._render_lock:
             if self._live is not None:
-                self._live.update(self.render())
+                self._live.update(self.render(), refresh=True)
 
     def _paint_now(self) -> None:
         """Paint the current frame synchronously instead of waiting for a tick.
@@ -864,18 +1048,29 @@ class ChatScreenUI:
         _ACTIVE_SCREEN = self
         self._paused = False
         if hasattr(signal, "SIGWINCH"):
-            with contextlib.suppress(ValueError):
-                signal.signal(signal.SIGWINCH, lambda _s, _f: self.resize())
+            with contextlib.suppress(ValueError, OSError):
+                self._prev_sigwinch = signal.getsignal(signal.SIGWINCH)
+                signal.signal(signal.SIGWINCH, self._on_sigwinch)
         self._start_live()
+
+    def _on_sigwinch(self, _signum: int, _frame: Any) -> None:
+        self._resize_pending = True
+
+    def _flush_pending_resize(self) -> None:
+        if self._resize_pending:
+            self._resize_pending = False
+            self.resize()
 
     def _start_live(self) -> None:
         if self._live is not None or not self._started:
             return
+        from .terminal_shell import terminal_shell_active
+
         self._live = Live(
             self.render(),
             console=self.console,
             screen=True,
-            refresh_per_second=15,
+            auto_refresh=False,
         )
         self._live.start()
 
@@ -909,6 +1104,10 @@ class ChatScreenUI:
             return
         with contextlib.suppress(Exception):  # noqa: BLE001 - best effort
             self._live.stop()
+        from .terminal_shell import terminal_shell_active
+
+        if terminal_shell_active():
+            _write_tty_control("\x1b[?1049h\x1b[H")
         self._live = None
         self._paused = True
 
@@ -927,6 +1126,10 @@ class ChatScreenUI:
             self._live = None
         self._started = False
         self._paused = False
+        if hasattr(signal, "SIGWINCH") and self._prev_sigwinch is not None:
+            with contextlib.suppress(ValueError, OSError):
+                signal.signal(signal.SIGWINCH, self._prev_sigwinch)
+            self._prev_sigwinch = None
         if _ACTIVE_SCREEN is self:
             _ACTIVE_SCREEN = None
 
@@ -1028,6 +1231,8 @@ class ChatScreenUI:
         self.input_buffer = ""
         self._dismiss_suggestions()
         self.scroll_offset = 0
+        self.line_scroll_offset = 0
+        self._scroll_pinned_top = False
         self.refresh()
         return result
 
@@ -1046,11 +1251,12 @@ class ChatScreenUI:
         are interpreted.  ``select`` keeps both paths responsive to a stop or a
         permission prompt that needs stdin back.
         """
+        half_page = max(4, self._pane_height() // 2)
         scroll_map = {
             "[A": 1,
             "[B": -1,
-            "[5~": 4,
-            "[6~": -4,
+            "[5~": half_page,
+            "[6~": -half_page,
             "[1;2A": 1,
             "[1;2B": -1,
         }
@@ -1063,9 +1269,14 @@ class ChatScreenUI:
                 return None
             if is_paused is not None and is_paused():
                 return None
-            ready, _, _ = select.select([fd], [], [], 0.05)
+            self._flush_pending_resize()
+            poll_timeout = POWER_MANAGER.select_timeout(
+                live=bool(live or should_stop is not None or is_paused is not None)
+            )
+            ready, _, _ = select.select([fd], [], [], poll_timeout)
             if not ready:
                 continue
+            POWER_MANAGER.mark_activity("keystroke")
             ch = os.read(fd, 1).decode("utf-8", errors="ignore")
             if not ch:
                 if live:
@@ -1078,19 +1289,40 @@ class ChatScreenUI:
                     self._dismiss_suggestions()
                     self.refresh()
                     continue
-                if seq.startswith(("[", "O")):
+                if seq == "[200~":
+                    pasted = _read_bracketed_paste(fd)
+                    if pasted:
+                        self.input_buffer += pasted
+                        self._refresh_suggestions()
+                        self.refresh()
+                    continue
+                ext_key = _classify_extended_key(seq)
+                if ext_key is not None:
+                    if ext_key == "IGNORE":
+                        continue
+                    if ext_key == "ESC":
+                        self._dismiss_suggestions()
+                        self.refresh()
+                        continue
+                    ch = ext_key
+                elif seq.startswith(("[", "O")):
                     if self._suggestions and seq in {"[A", "[B"}:
                         # Up walks toward the first completion and Down toward
                         # the last, matching the list's top-to-bottom order.
                         self._move_suggestion(-1 if seq == "[A" else 1)
                         self.refresh()
+                    elif seq in {"[H", "[1~", "OH"}:
+                        self.scroll_to_top()
+                    elif seq in {"[F", "[4~", "OF"}:
+                        self.scroll_to_bottom()
                     elif seq in scroll_map:
-                        self.scroll_by(scroll_map[seq])
+                        self.scroll_lines(scroll_map[seq])
                     continue
-                # Escape followed by an ordinary key: dismiss completions and
-                # handle that key normally instead of dropping it.
-                self._dismiss_suggestions()
-                ch = seq
+                else:
+                    # Escape followed by an ordinary key: dismiss completions and
+                    # handle that key normally instead of dropping it.
+                    self._dismiss_suggestions()
+                    ch = seq
             if ch in ("\r", "\n"):
                 if live and not self.input_buffer.strip():
                     continue
@@ -1149,6 +1381,8 @@ class ChatScreenUI:
         self.input_buffer = ""
         self.prompt_active = True
         self.scroll_offset = 0
+        self.line_scroll_offset = 0
+        self._scroll_pinned_top = False
         self.set_processing(False)
         self.refresh()
         try:
@@ -1165,6 +1399,8 @@ class ChatScreenUI:
             self.prompt_active = False
             self.input_buffer = ""
             self.scroll_offset = 0
+            self.line_scroll_offset = 0
+            self._scroll_pinned_top = False
             self.refresh()
 
     # ------------------------------------------------------------------
@@ -1214,7 +1450,7 @@ class ChatScreenUI:
             if should_stop is not None and should_stop():
                 return None
             if is_paused is not None and is_paused():
-                time.sleep(0.02)
+                time.sleep(POWER_MANAGER.pause_poll_interval())
                 continue
             with _raw_terminal_input() as fd:
                 if fd is None:
