@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ui.console import confirm_prompt_text
+
 from typing import Any
 
 from utils.run_logging import RUN_LOGGER, log_event
@@ -99,7 +101,7 @@ async def _recover_on_another_provider(
     ask = input_fn or console.input
     try:
         answer = ask(
-            f"[info]Retry this turn on {runtime.name} · {model}? [y/N]: [/info]"
+            confirm_prompt_text(f"Retry this turn on {runtime.name} · {model}?", default=False, level="info")
         )
     except EOFError, KeyboardInterrupt:
         return None

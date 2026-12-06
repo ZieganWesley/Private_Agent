@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ui.console import confirm_prompt_text
+
 import asyncio
 import json
 import pathlib
@@ -526,7 +528,7 @@ async def _run_memory_maintenance(
 
     console.print(
         "[bold info][Memory maintenance][/bold info] "
-        "Commands: list, sessions, sql list|status, view <ID>, ask <ID> <question>, delete <ID>, "
+        "Commands: list, sessions, sql list|status|delete <ID|session>, view <ID>, ask <ID> <question>, delete <ID>, "
         "learn status|on|off|list|add|correct|propose|suggest|disable|enable|delete, "
         "rag status|list|reindex|reset, data reset, done."
     )
@@ -572,32 +574,35 @@ async def _run_memory_maintenance(
                 "use `sessions` or `sql list` to view all of them.[/dim]"
             )
 
-    def display_sessions() -> None:
+    def display_sessions() -> list[dict]:
         sessions = memory.list_sessions_with_metadata(limit=50)
         if not sessions:
             console.print("[warning]No SQLite conversation sessions found.[/warning]")
-            return
+            return []
         table = Table(
             title=f"SQLite conversation sessions ({len(sessions)})",
             box=None,
             expand=True,
             show_lines=False,
         )
-        table.add_column("Session", style="cyan", no_wrap=True)
+        table.add_column("ID", style="cyan", no_wrap=True)
+        table.add_column("Saved", no_wrap=True)
+        table.add_column("Session", overflow="ellipsis", no_wrap=True)
         table.add_column("Messages", justify="right", no_wrap=True)
-        table.add_column("Last Active", no_wrap=True)
-        table.add_column("Preview", ratio=3)
-        for sess in sessions:
+        table.add_column("Summary", ratio=3)
+        for idx, sess in enumerate(sessions, 1):
             preview = " ".join(str(sess.get("preview") or "").split())
-            if len(preview) > 120:
-                preview = preview[:117] + "..."
+            if len(preview) > 180:
+                preview = preview[:177] + "..."
             table.add_row(
+                str(idx),
+                str(sess.get("last_timestamp") or ""),
                 str(sess.get("session_id") or ""),
                 str(sess.get("message_count") or 0),
-                str(sess.get("last_timestamp") or ""),
                 preview or "—",
             )
         console.print(table)
+        return sessions
 
     try:
         display_memories()
@@ -610,7 +615,7 @@ async def _run_memory_maintenance(
                 command = (
                     await ask(
                         "[info]Maintenance[/info] "
-                        "\\[list / sessions / sql list|status / learn ... / rag ... / done]: "
+                        "\\[list / sessions / sql list|status|delete / learn ... / rag ... / done]: "
                     )
                 ).strip()
             if command.lower() in {"done", "exit", "back", "q"}:
@@ -641,8 +646,35 @@ async def _run_memory_maintenance(
                     f"episodic_memories={memory.count_episodic_memories()}."
                 )
                 continue
+            if command.lower().startswith(("sql delete ", "sessions delete ")):
+                target = command.split(maxsplit=2)[2].strip()
+                sessions = memory.list_sessions_with_metadata(limit=50)
+                target_sid = None
+                if target.isdigit():
+                    idx = int(target)
+                    if 1 <= idx <= len(sessions):
+                        target_sid = str(sessions[idx - 1].get("session_id") or "")
+                else:
+                    for sess in sessions:
+                        if str(sess.get("session_id") or "") == target:
+                            target_sid = target
+                            break
+                if not target_sid:
+                    console.print(f"[warning]SQLite session '{target}' not found.[/warning]")
+                    continue
+                confirm = (
+                    await ask(
+                        confirm_prompt_text(f"Delete SQLite session '{target_sid}' and its history?", default=False)
+                    )
+                ).strip().lower()
+                if confirm in {"y", "yes"}:
+                    memory.clear_history(session_id=target_sid)
+                    console.print(f"[info]Deleted SQLite session {target_sid}.[/info]")
+                else:
+                    console.print("[info]Deletion cancelled.[/info]")
+                continue
             if command.lower().startswith("sql"):
-                console.print("[warning]Use: sql list or sql status.[/warning]")
+                console.print("[warning]Use: sql list, sql status, or sql delete <ID|session>.[/warning]")
                 continue
             if command.lower().startswith("learn"):
                 try:

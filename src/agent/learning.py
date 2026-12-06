@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ui.console import confirm_prompt_text
+
 import logging
 import re
 import sqlite3
@@ -565,7 +567,7 @@ def _offer_skill_capture(
         return
     consent = (
         console.input(
-            "May I draft a reusable Markdown skill from this verified task? [y/N]: "
+            confirm_prompt_text("May I draft a reusable Markdown skill from this verified task?", default=False, level="info")
         )
         .strip()
         .lower()

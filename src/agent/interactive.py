@@ -1,6 +1,7 @@
 """Interactive CLI command/file completion and explicit file context."""
 
 import asyncio
+import contextlib
 import os
 import pathlib
 import re

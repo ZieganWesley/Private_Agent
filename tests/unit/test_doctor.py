@@ -43,7 +43,7 @@ def test_recommend_config():
 
 
 def test_check_config_file_accepts_a_valid_file(tmp_path):
-    path = tmp_path / "private_config.json"
+    path = tmp_path / "private_config.conf"
     path.write_text(
         json.dumps({"agent": {"max_tool_iterations": 5}, "models": {"endpoints": []}}),
         encoding="utf-8",
@@ -53,7 +53,7 @@ def test_check_config_file_accepts_a_valid_file(tmp_path):
 
 
 def test_check_config_file_reports_malformed_json(tmp_path):
-    path = tmp_path / "private_config.json"
+    path = tmp_path / "private_config.conf"
     path.write_text('{"agent": {', encoding="utf-8")
 
     problems = check_config_file(path)
@@ -65,7 +65,7 @@ def test_check_config_file_reports_malformed_json(tmp_path):
 
 
 def test_check_config_file_reports_a_non_object_root(tmp_path):
-    path = tmp_path / "private_config.json"
+    path = tmp_path / "private_config.conf"
     path.write_text("[]", encoding="utf-8")
 
     problems = check_config_file(path)
@@ -75,7 +75,7 @@ def test_check_config_file_reports_a_non_object_root(tmp_path):
 
 
 def test_check_config_file_reports_wrong_section_and_value_types(tmp_path):
-    path = tmp_path / "private_config.json"
+    path = tmp_path / "private_config.conf"
     path.write_text(
         json.dumps(
             {
@@ -94,7 +94,7 @@ def test_check_config_file_reports_wrong_section_and_value_types(tmp_path):
 
 
 def test_check_config_file_accepts_textual_booleans(tmp_path):
-    path = tmp_path / "private_config.json"
+    path = tmp_path / "private_config.conf"
     path.write_text(
         json.dumps({"models": {"raw_completions_enabled": "yes"}}), encoding="utf-8"
     )
@@ -201,7 +201,7 @@ def test_doctor_interactive_manual_fallback_on_decline(monkeypatch):
     assert doctor.doctor_interactive() == 0
     joined = "\n".join(fake.output)
     assert "Manual config changes" in joined
-    assert "private_config.json" in joined
+    assert "private_config.conf" in joined
 
 
 def test_run_doctor_fails_when_the_configuration_has_errors(monkeypatch):
@@ -276,7 +276,7 @@ def test_runtime_suspends_footer_around_doctor():
 def test_doctor_dry_run_prints_diff_without_writing(tmp_path, monkeypatch):
     from diagnostics import doctor
 
-    path = tmp_path / "private_config.json"
+    path = tmp_path / "private_config.conf"
     path.write_text(
         json.dumps({"agent": {"max_context_tokens": 9999}, "memory": {}}),
         encoding="utf-8",

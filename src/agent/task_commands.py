@@ -300,7 +300,12 @@ def _run_task_management(
                 "[warning]No saved task plans are stored in SQLite.[/warning]"
             )
             return
-        table = Table(title="Saved task plans", box=None, expand=True)
+        table = Table(
+            title=f"Saved task plans ({len(tasks)})",
+            box=None,
+            expand=True,
+            show_lines=False,
+        )
         table.add_column("ID", style="cyan", no_wrap=True)
         table.add_column("Status")
         table.add_column("Type")
@@ -408,6 +413,12 @@ def _run_task_management(
             )
         )
 
+    console.print(
+        "[bold info][Tasks][/bold info] "
+        "Commands: list, view <ID>, approve <ID>, resume <ID>, pause <ID>, "
+        "cancel <ID>, verify <ID>, validate <ID>, reconcile <ID>, "
+        "complete <ID>, discard <ID>, delete <ID>, done."
+    )
     show_tasks()
     _task_actions = [
         "list",

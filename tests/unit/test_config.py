@@ -45,7 +45,7 @@ def test_config_uses_per_user_home_path():
     import config
 
     assert (
-        pathlib.Path.home() / ".config" / "private_agent" / "private_config.json"
+        pathlib.Path.home() / ".config" / "private_agent" / "private_config.conf"
         == config.CONFIG_FILE_PATH
     )
 
@@ -67,7 +67,7 @@ def test_config_creates_private_default_file(tmp_path, monkeypatch):
     assert settings["agent"]["visible_reasoning"] is False
     assert settings["tools"]["override_tool_list"] == []
     assert settings["logging"]["debug_enabled"] == 0
-    assert json.loads(config_path.read_text(encoding="utf-8")) == config.DEFAULT_CONFIG
+    assert config._parse_config_text(config_path.read_text(encoding="utf-8")) == config.DEFAULT_CONFIG
     assert stat.S_IMODE(config_path.stat().st_mode) == 0o600
 
 
@@ -83,7 +83,7 @@ def test_default_system_prompt_is_loaded_from_packaged_resource_and_configured(
 
     assert settings["agent"]["system_prompt"] == config.DEFAULT_SYSTEM_PROMPT
     assert "privacy-first AI assistant" in settings["agent"]["system_prompt"]
-    saved = json.loads(config_path.read_text(encoding="utf-8"))
+    saved = config._parse_config_text(config_path.read_text(encoding="utf-8"))
     assert saved["agent"]["system_prompt"] == config.DEFAULT_SYSTEM_PROMPT
 
 
@@ -101,7 +101,7 @@ def test_custom_system_prompt_is_preserved_in_user_config(tmp_path, monkeypatch)
 
     assert settings["agent"]["system_prompt"] == "Follow our project conventions."
     assert (
-        json.loads(config_path.read_text(encoding="utf-8"))["agent"]["system_prompt"]
+        config._parse_config_text(config_path.read_text(encoding="utf-8"))["agent"]["system_prompt"]
         == "Follow our project conventions."
     )
 
@@ -256,7 +256,7 @@ def test_loading_legacy_config_does_not_migrate_flat_keys(tmp_path, monkeypatch)
     monkeypatch.setattr("config.CONFIG_FILE_PATH", config_path)
 
     load_or_create_config()
-    saved_config = json.loads(config_path.read_text(encoding="utf-8"))
+    saved_config = config._parse_config_text(config_path.read_text(encoding="utf-8"))
 
     assert "agent" in saved_config
     assert saved_config["agent"]["max_tool_output_chars"] == 12000
@@ -483,7 +483,7 @@ def test_config_path_honours_environment_variable(tmp_path):
 
     custom = tmp_path / "custom.conf"
     assert config.resolve_config_path({"PRIVATE_AGENT_CONFIG": str(custom)}) == custom
-    default = pathlib.Path.home() / ".config" / "private_agent" / "private_config.json"
+    default = pathlib.Path.home() / ".config" / "private_agent" / "private_config.conf"
     assert config.resolve_config_path({"PRIVATE_AGENT_CONFIG": "  "}) == default
     assert config.resolve_config_path({}) == default
 
@@ -570,3 +570,16 @@ def test_online_endpoints_default_is_empty_and_legacy_key_is_kept():
     assert merged["models"]["online_endpoints"] == []
     assert merged["models"]["preferred_online_endpoint"] == ""
     assert merged["models"]["online_base_url"] == "https://api.openai.com/v1"
+
+
+def test_conf_serialization_has_sections_and_inline_type_value_comments(tmp_path):
+    import config
+
+    conf_path = tmp_path / "private_config.conf"
+    rendered = config.serialize_config(config.DEFAULT_CONFIG, target_path=conf_path)
+    assert "[models]" in rendered
+    assert "[permissions]" in rendered
+    assert "# type: str | values: low, medium, high" in rendered
+    parsed = config._parse_config_text(rendered)
+    assert parsed["models"]["thinking_effort"] == config.DEFAULT_CONFIG["models"]["thinking_effort"]
+    assert parsed["models"]["thinking_enabled_by_default"] is False

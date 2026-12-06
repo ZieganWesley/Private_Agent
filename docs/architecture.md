@@ -92,3 +92,9 @@ security scans and the performance gate. CD (`.github/workflows/CD.yml`) derives
 the next version from Conventional Commits, writes `CHANGELOG.md` and release
 notes, builds and verifies distributions, publishes the GitHub Release, and
 commits the version metadata. See [releasing.md](releasing.md).
+
+## Recent Architectural Additions
+
+- **Adaptive Power & Terminal Lifecycle (`src/ui/power_profile.py`, `src/ui/terminal_shell.py`)**: `AdaptivePowerManager` scales polling, stream repaint intervals, and worker caps across `performance`, `balanced`, and `powersave` tiers; `TerminalShell` owns the alternate-screen buffer and resets extended key/bracketed-paste modes on exit.
+- **Section-Based Config & Migration (`src/config/__init__.py`)**: Default user configuration uses `~/.config/private_agent/private_config.conf` (`[section]` INI with inline `# type: ... | values: ...` comments) with automatic migration from legacy `private_config.json`.
+- **MCP Inspection & Thread-Safe Connectors (`src/tools/mcp/mcp_tools.py`, `src/tools/mcp_connectors/__init__.py`)**: Added `validate_mcp_server_config()`, `inspect_configured_mcp_servers()`, `threading.Lock`-protected connector registry, and `ConfiguredMCPConnector` (sync config validation via `connect()`, async tool loading via `await aconnect()`).

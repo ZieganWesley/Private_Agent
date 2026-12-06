@@ -410,7 +410,6 @@ def _completion_completer():
     commands.update(
         {
             "/thinking": "Toggle thinking.",
-            "/think": "Set thinking.",
             "/through": "Search through.",
             "/theta": "Theta command.",
         }
@@ -418,7 +417,7 @@ def _completion_completer():
     return CommandCompleter(
         Path.cwd(),
         commands=commands,
-        disabled_commands=frozenset(("/thinking", "/think")),
+        disabled_commands=frozenset(("/thinking", "/effort")),
     )
 
 
@@ -729,3 +728,26 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+def bench_adaptive_power_and_ribbon() -> dict[str, float]:
+    """Measure AdaptivePowerManager and responsive 1/2-line ribbon rendering."""
+    import time as _t
+    from io import StringIO
+    from rich.console import Console
+    from ui.chat_screen import ChatScreenUI
+    from ui.power_profile import AdaptivePowerManager
+
+    pm = AdaptivePowerManager()
+    t0 = _t.perf_counter()
+    for _ in range(1000):
+        pm.current_profile()
+    power_ms = (_t.perf_counter() - t0) * 1000.0
+
+    screen = ChatScreenUI(Console(file=StringIO(), width=160, height=30, no_color=True))
+    t1 = _t.perf_counter()
+    for w in (220, 120, 60):
+        for _ in range(50):
+            screen._ribbon_lines(w)
+    ribbon_ms = (_t.perf_counter() - t1) * 1000.0
+    return {"power_profile_1000_ms": power_ms, "ribbon_responsive_150_ms": ribbon_ms}

@@ -226,6 +226,9 @@ today and links to the docs that own each detail.
 
 ## Recent Runtime & UX Refinements
 
-- **Pre-Confirmation Embedding & Reranker Selection**: Multiple embedding/reranker models are selected immediately after model selection so the `Configuration Complete` summary reflects the final choices.
-- **Dynamic `chat` / `rag` / `agentic` Modes**: Mode reflects whether a RAG KB is configured (`rag` vs `chat`) and switches to `agentic` during active mission turn loops.
-- **Mid-Turn `/expand` & Safe Copy/Paste**: `/expand` and `/last` display uncompacted tool results immediately even mid-turn, and `Ctrl+Shift+C`/`Ctrl+Shift+V` are disambiguated from `Ctrl+C`.
+- **Pre-Confirmation Embedding & Reranker Selection**: Multiple embedding/reranker models are selected immediately after `provider` → `model` selection so `Configuration Complete — Ready for Chat` reflects the final choices.
+- **Dynamic `chat` / `rag` / `agentic` Modes**: Mode reflects whether a RAG KB is active (`rag` vs `chat`) and elevates to `agentic` during mission-based turn loops.
+- **Real-Time Status Ribbon & Responsive Folding**: Grouped `│` layout with high-contrast `● READY` / `▸ BUSY` status pill, `think:off(none)` / `think:on(<effort>)`, live `tools:<N>`, and automatic 1-line (wide) / 2-line (medium) / compact 1-line (narrow `<80` cols) folding.
+- **Input, History & `/effort` Cycling**: Up/Down arrows cycle `InMemoryHistory` when completions are closed (`Shift+Up/Down`, `PgUp/PgDn`, `Home/End` scroll); repeated `Tab` on `/effort` cycles `low → medium → high → low` with provider-unsupported efforts struck through, and `Enter` submits completed values directly.
+- **Mid-Turn `/expand` & Safe Copy/Paste**: `/expand` and `/last [N]` display full uncompacted tool results immediately even mid-turn; `Ctrl+Shift+C`/`Ctrl+Shift+V` and bracketed pastes (`ESC[?2004h`) never trigger `KeyboardInterrupt` or `/stop`.
+- **Maintenance, `/tasks` & Unified Prompts**: `/maintenance` supports `sessions`, `sql list`, `sql status`, and `sql delete <ID|session>` with the same `rich.table.Table` layout as episodic memory; `/tasks` shares the unified header/table layout; all runtime confirmations use `ui.console.confirm_prompt_text`.

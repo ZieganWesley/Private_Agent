@@ -99,8 +99,9 @@ live in [ui-architecture.md](ui-architecture.md).
 
 ## Status Ribbon, Input & Mode Updates
 
-- **Grouped Status Ribbon & High-Contrast Status Pill**: The bottom `Status` panel groups items with `│` dividers across two rows at wide terminals, displays the adaptive power tier (`pwr:perf|bal|save`), and highlights the status badge alone with a background fill (`● READY` / `[READY]` on green, `▸ BUSY` / `[BUSY]` on bright yellow/orange with a yellow border when busy), respecting `PRIVATE_AGENT_ACCESSIBLE` and `NO_COLOR`.
-- **Dynamic Session Mode**: Displays `chat` when no RAG knowledge base is configured, `rag` when a RAG KB is active/pending, and `agentic` while running mission-based agentic turn loops.
-- **Terminal Copy/Paste Safety**: Raw input enables bracketed paste (`ESC[?2004h`), `modifyOtherKeys`, and Kitty CSI-u disambiguation so `Ctrl+Shift+C` and `Ctrl+Shift+V` never trigger `KeyboardInterrupt` or `/stop` while plain `Ctrl+C` continues to interrupt or stop turns.
-- **Mid-Turn `/expand` & `/last`**: Running `/expand` or `/last [N]` while a turn is active immediately displays the full uncompacted tool output in the transcript without queuing a steering message.
-- **Canonical Thinking Command**: `/thinking on|off` is the single canonical toggle command (the duplicate `/think` alias was removed; `/think-status` remains for inspecting state).
+- **Grouped Status Ribbon & High-Contrast Status Pill**: The bottom `Status` panel groups items with `│` dividers, adapts between 1 line (wide), 2 lines (medium), and 1 compact primary status line (`< 80` cols), shows `pwr:perf|bal|save`, `think:off(none)` / `think:on(<effort>)`, and live `tools:<N>`, and highlights `● READY` / `[READY]` and `▸ BUSY` / `[BUSY]` with WCAG AA-compliant background fills.
+- **Dynamic Session Mode**: Displays `chat` without RAG, `rag` when a RAG KB is active/pending, and `agentic` during mission-based turn loops.
+- **Input History & Tab Completion**: Up/Down arrows cycle user input history when the completion list is closed; `Tab` on `/effort` cycles all three levels (`low → medium → high`) with unsupported values struck through; `Enter` submits completed `/thinking` and `/effort` arguments directly.
+- **Terminal Copy/Paste Safety**: Raw input enables bracketed paste (`ESC[?2004h`), `modifyOtherKeys`, and Kitty CSI-u disambiguation so `Ctrl+Shift+C` and `Ctrl+Shift+V` never trigger `KeyboardInterrupt` or `/stop`.
+- **Mid-Turn `/expand` & Canonical `/thinking`**: `/expand` and `/last [N]` print uncompacted tool output immediately mid-turn; `/thinking on|off` is the single canonical toggle (`/think` removed; `/think-status` preserved).
+- **Unified Prompts & Tabular Views**: Runtime confirmations use `confirm_prompt_text()` (`[y/N]` / `[Y/n]`), and `/maintenance` + `/tasks` share `rich.table.Table` layouts.

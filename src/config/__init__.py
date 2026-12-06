@@ -1,5 +1,6 @@
 import contextlib
 import inspect
+import configparser
 import json
 import os
 import pathlib
@@ -45,13 +46,13 @@ CONFIG_PATH_ENV_VAR = "PRIVATE_AGENT_CONFIG"
 
 
 def resolve_config_path(environ=None) -> pathlib.Path:
-    """Return the config file path: $PRIVATE_AGENT_CONFIG or ~/.config/private_agent/private_config.json."""
+    """Return the config file path: $PRIVATE_AGENT_CONFIG or ~/.config/private_agent/private_config.conf."""
     override = (environ if environ is not None else os.environ).get(
         CONFIG_PATH_ENV_VAR, ""
     )
     if override.strip():
         return pathlib.Path(override.strip()).expanduser().absolute()
-    return pathlib.Path.home() / ".config" / "private_agent" / "private_config.json"
+    return pathlib.Path.home() / ".config" / "private_agent" / "private_config.conf"
 
 
 CONFIG_FILE_PATH = resolve_config_path()
@@ -131,6 +132,154 @@ def _categorized_config_for_file(config: dict, merged: dict) -> dict:
     return categorized
 
 
+
+_CONFIG_VALUE_HINTS: dict[tuple[str, str], str] = {
+    ("models", "thinking_enabled_by_default"): "type: bool | values: true, false",
+    ("models", "thinking_effort"): "type: str | values: low, medium, high",
+    ("models", "provider_fallback_policy"): "type: str | values: prompt, auto, never",
+    ("models", "streaming"): "type: bool | values: true, false",
+    ("permissions", "mode"): "type: str | values: readonly, ask, auto, full",
+    ("permissions", "permission_mode"): "type: str | values: readonly, ask, auto, full",
+    ("network", "web_research_consent"): "type: str | values: ask, always, never",
+    ("network", "internet_allowed"): "type: bool | values: true, false",
+    ("rag", "enabled"): "type: bool | values: true, false",
+    ("rag", "embedding_provider"): "type: str | values: auto, local, online, none",
+    ("logging", "level"): "type: str | values: DEBUG, INFO, WARNING, ERROR",
+}
+
+
+def _hint_for_option(section: str, key: str, value: Any) -> str:
+    explicit = _CONFIG_VALUE_HINTS.get((section, key))
+    if explicit:
+        return explicit
+    if isinstance(value, bool):
+        return "type: bool | values: true, false"
+    if isinstance(value, int):
+        return "type: int"
+    if isinstance(value, float):
+        return "type: float"
+    if isinstance(value, list):
+        return "type: list (JSON array)"
+    if isinstance(value, dict):
+        return "type: dict (JSON object)"
+    if value is None:
+        return "type: nullable | value: null"
+    return "type: str"
+
+
+def _strip_inline_comment(raw: str) -> str:
+    """Strip ``#`` or ``;`` inline comments outside quoted strings/brackets."""
+    in_quote: str | None = None
+    escaped = False
+    depth = 0
+    for idx, ch in enumerate(raw):
+        if escaped:
+            escaped = False
+            continue
+        if ch == "\\" and in_quote is not None:
+            escaped = True
+            continue
+        if ch in ('"', "'"):
+            if in_quote is None:
+                in_quote = ch
+            elif in_quote == ch:
+                in_quote = None
+            continue
+        if in_quote is None:
+            if ch in "[{":
+                depth += 1
+            elif ch in "]}" and depth > 0:
+                depth -= 1
+            elif depth == 0 and ch in "#;" and (idx == 0 or raw[idx - 1].isspace()):
+                return raw[:idx].rstrip()
+    return raw.rstrip()
+
+
+def _format_conf_value(value: Any) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if value is None:
+        return "null"
+    if isinstance(value, (int, float)):
+        return str(value)
+    if isinstance(value, (list, dict)):
+        return json.dumps(value, ensure_ascii=False)
+    text = str(value)
+    if (
+        not text
+        or "\n" in text
+        or "\r" in text
+        or "#" in text
+        or ";" in text
+        or text[0].isspace()
+        or text[-1].isspace()
+        or text.lower() in {"true", "false", "null"}
+    ):
+        return json.dumps(text, ensure_ascii=False)
+    return text
+
+
+def _parse_conf_value(raw: str) -> Any:
+    cleaned = _strip_inline_comment(raw).strip()
+    if not cleaned:
+        return ""
+    lowered = cleaned.lower()
+    if lowered == "true":
+        return True
+    if lowered == "false":
+        return False
+    if lowered == "null":
+        return None
+    if cleaned[0] in '{["' or cleaned[0].isdigit() or (cleaned[0] == "-" and len(cleaned) > 1):
+        try:
+            return json.loads(cleaned)
+        except json.JSONDecodeError:
+            pass
+    return cleaned
+
+
+def serialize_config(config: dict, *, target_path: pathlib.Path | None = None) -> str:
+    """Serialize ``config`` as section-based ``.conf`` (or JSON when ``.json``)."""
+    path = target_path if target_path is not None else CONFIG_FILE_PATH
+    if path.suffix.lower() == ".json":
+        return json.dumps(config, indent=4)
+    lines = [
+        "# Private Agent Configuration",
+        "# Section-based configuration with parameter types and allowed values.",
+        "",
+    ]
+    for section, values in (config or {}).items():
+        if not isinstance(values, dict):
+            continue
+        lines.append(f"[{section}]")
+        for key, value in values.items():
+            formatted = _format_conf_value(value)
+            hint = _hint_for_option(section, key, value)
+            lines.append(f"{key} = {formatted}  # {hint}")
+        lines.append("")
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def _parse_config_text(content: str) -> dict[str, Any]:
+    """Parse either section-based ``.conf`` or legacy JSON configuration."""
+    stripped = content.lstrip()
+    if stripped.startswith("{"):
+        data = json.loads(content)
+        if not isinstance(data, dict):
+            raise ValueError(
+                f"Configuration root must be a JSON object (dict), got {type(data).__name__}"
+            )
+        return data
+    parser = configparser.ConfigParser(interpolation=None)
+    parser.optionxform = str  # preserve exact key case
+    parser.read_string(content)
+    parsed: dict[str, Any] = {}
+    for section in parser.sections():
+        parsed[section] = {
+            key: _parse_conf_value(val) for key, val in parser.items(section)
+        }
+    return parsed
+
 def _persist_categorized_config(config: dict) -> None:
     """Atomically migrate old flat settings and materialize new categorized defaults."""
     if CONFIG_FILE_PATH.is_symlink():
@@ -140,7 +289,7 @@ def _persist_categorized_config(config: dict) -> None:
             stacklevel=2,
         )
         return
-    normalized = json.dumps(config, indent=4)
+    normalized = serialize_config(config, target_path=CONFIG_FILE_PATH)
     try:
         if CONFIG_FILE_PATH.read_text(encoding="utf-8") == normalized:
             return
@@ -226,6 +375,21 @@ def merge_project_config(config: dict, workspace_root=None) -> dict:
 def load_or_create_config() -> dict:
     """Load the per-user config, creating it with defaults when missing."""
     if not CONFIG_FILE_PATH.exists():
+        legacy_json = CONFIG_FILE_PATH.with_name("private_config.json")
+        if (
+            CONFIG_FILE_PATH.name == "private_config.conf"
+            and legacy_json.is_file()
+            and not legacy_json.is_symlink()
+        ):
+            try:
+                legacy_data = json.loads(legacy_json.read_text(encoding="utf-8"))
+                if isinstance(legacy_data, dict):
+                    merged = _merge_config(legacy_data)
+                    merged = _deep_merge_config(merged, load_project_config())
+                    _persist_categorized_config(_categorized_config_for_file(legacy_data, merged))
+                    return merged
+            except (json.JSONDecodeError, ValueError, OSError):
+                pass
         try:
             CONFIG_FILE_PATH.parent.mkdir(parents=True, exist_ok=True)
             descriptor = os.open(
@@ -234,7 +398,7 @@ def load_or_create_config() -> dict:
                 0o600,
             )
             with os.fdopen(descriptor, "w", encoding="utf-8") as config_file:
-                config_file.write(json.dumps(DEFAULT_CONFIG, indent=4))
+                config_file.write(serialize_config(DEFAULT_CONFIG, target_path=CONFIG_FILE_PATH))
         except FileExistsError:
             pass
         except (ValueError, OSError) as e:
@@ -257,17 +421,14 @@ def load_or_create_config() -> dict:
             merged = _merge_config(DEFAULT_CONFIG)
             return _deep_merge_config(merged, load_project_config())
 
-        config = json.loads(content)
-        if not isinstance(config, dict):
-            raise ValueError(
-                f"Configuration root must be a JSON object (dict), got {type(config).__name__}"
-            )
+        config = _parse_config_text(content)
 
         merged = _merge_config(config)
         merged = _deep_merge_config(merged, load_project_config())
         _persist_categorized_config(_categorized_config_for_file(config, merged))
         return merged
     except (
+        configparser.Error,
         json.JSONDecodeError,
         ValueError,
         IsADirectoryError,

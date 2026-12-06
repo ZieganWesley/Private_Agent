@@ -353,7 +353,7 @@ def run_ui_check(console: Any = None) -> int:
         from ui.startup import startup_section, welcome_panel
 
         pairs = (
-            ("Config file", "/home/example/private_config.json"),
+            ("Config file", "/home/example/private_config.conf"),
             ("RAG documents", "not configured"),
             ("RAG index", "/home/example/.private_agent/rag_index"),
             ("Skills", "/home/example/skills"),

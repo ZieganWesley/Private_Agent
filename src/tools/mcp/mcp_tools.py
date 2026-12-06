@@ -164,3 +164,66 @@ async def load_configured_mcp_tools(server_name: str, server_config: dict) -> li
     if sandbox_dir is not None and not server_tools:
         _remove_mcp_sandbox_dir(sandbox_dir)
     return list(server_tools)
+
+
+def validate_mcp_server_config(server_name: str, server_config: dict) -> dict[str, Any]:
+    """Validate one configured MCP server entry without launching it."""
+    if not isinstance(server_config, dict):
+        raise ValueError(f"MCP server '{server_name}' configuration must be an object.")
+    transport = server_config.get("transport", "stdio")
+    if not isinstance(transport, str) or transport not in {
+        "stdio",
+        "sse",
+        "streamable_http",
+    }:
+        raise ValueError(
+            f"MCP server '{server_name}' has unsupported transport '{transport}'; "
+            "use stdio, sse, or streamable_http."
+        )
+    if transport == "stdio":
+        if (
+            not isinstance(server_config.get("command"), str)
+            or not server_config["command"].strip()
+        ):
+            raise ValueError(f"MCP stdio server '{server_name}' requires a command.")
+    else:
+        url = server_config.get("url")
+        parsed = urllib.parse.urlsplit(url) if isinstance(url, str) else None
+        if (
+            parsed is None
+            or parsed.scheme not in {"http", "https"}
+            or not parsed.hostname
+            or parsed.username
+            or parsed.password
+            or parsed.fragment
+        ):
+            raise ValueError(
+                f"MCP {transport} server '{server_name}' requires a valid HTTP(S) URL."
+            )
+    return {
+        "name": server_name,
+        "transport": transport,
+        "target": server_config.get("command") if transport == "stdio" else server_config.get("url"),
+        "valid": True,
+    }
+
+
+def inspect_configured_mcp_servers(
+    mcp_servers: dict[str, dict] | None,
+) -> list[dict[str, Any]]:
+    """Return status metadata for all configured MCP servers without connecting."""
+    results: list[dict[str, Any]] = []
+    for name, cfg in (mcp_servers or {}).items():
+        try:
+            results.append(validate_mcp_server_config(str(name), cfg))
+        except ValueError as exc:
+            results.append(
+                {
+                    "name": str(name),
+                    "transport": cfg.get("transport", "unknown") if isinstance(cfg, dict) else "invalid",
+                    "target": "",
+                    "valid": False,
+                    "error": str(exc),
+                }
+            )
+    return results

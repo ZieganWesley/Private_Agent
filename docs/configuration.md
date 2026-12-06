@@ -10,7 +10,7 @@ a session.
 
 | Path | Purpose |
 |---|---|
-| `~/.config/private_agent/private_config.json` | User configuration (created with defaults on first run, mode `0600`). |
+| `~/.config/private_agent/private_config.conf` | User configuration (created with defaults on first run, mode `0600`). |
 | `$PRIVATE_AGENT_CONFIG` | Overrides the user configuration path when set to a file path. |
 | `<workspace>/.private_agent/settings.json` | Project configuration, deep-merged over the user file. |
 | `<workspace>/.private_agent/settings.local.json` | Machine-local project overrides, merged last. |
@@ -401,3 +401,9 @@ read from the environment; keys are never written to logs.
 
 - **Multi-Model RAG Selection Order**: When multiple embedding or reranker models are advertised on configured endpoints, interactive setup prompts in sequence—`provider` → `model` → `embedding` (if >1) → `reranker` (if >1)—before rendering `Configuration Complete — Ready for Chat`. Single-model or zero-model setups skip pre-prompts so no downloads or indexing occur prior to confirmation.
 - **Session Modes**: Sessions without a RAG knowledge base run in `chat` mode; sessions with an active/pending RAG KB run in `rag` mode; mission-based agentic turn loops switch the session to `agentic` mode for the duration of the mission.
+
+
+## Section-Based `.conf` Format & Unified Prompts
+
+- **Section-Based Config (`private_config.conf`)**: Default user configuration is stored at `~/.config/private_agent/private_config.conf` in `[section]` INI format with same-line comments documenting each parameter's type and allowed values (e.g., `thinking_effort = medium  # type: str | values: low, medium, high`). Legacy `private_config.json` files are automatically migrated on startup.
+- **Unified Confirmation Prompts & `/tasks` UI**: All runtime `[y/N]` / `[Y/n]` confirmation prompts use `ui.console.confirm_prompt_text`, and `/tasks` shares the `rich.table.Table` + command-inventory layout of `/maintenance`.

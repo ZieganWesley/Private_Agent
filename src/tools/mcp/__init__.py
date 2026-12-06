@@ -14,13 +14,17 @@ from ..network import (  # noqa: E402
 from .mcp_tools import (  # noqa: E402
     _remove_mcp_sandbox_dir,
     close_mcp_sandbox_dirs,
+    inspect_configured_mcp_servers,
     load_configured_mcp_tools,
+    validate_mcp_server_config,
 )
 
 __all__ = [
     "close_mcp_sandbox_dirs",
     "console",
+    "inspect_configured_mcp_servers",
     "load_configured_mcp_tools",
+    "validate_mcp_server_config",
     "mcp_http_client_factory",
     "shutil",
     "tempfile",

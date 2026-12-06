@@ -160,6 +160,8 @@ __all__ = [
     "print_success",
     "print_warning",
     "resolve_style",
+    "confirm_prompt_text",
+    "parse_confirm_answer",
     "success",
     "warning",
 ]
@@ -174,3 +176,28 @@ print_info = info
 print_success = success
 print_warning = warning
 print_error = error
+
+
+def confirm_prompt_text(
+    question: str,
+    *,
+    default: bool = False,
+    level: str = "warning",
+) -> str:
+    """Format a uniform runtime confirmation prompt across all modules."""
+    hint = "Y/n" if default else "y/N"
+    tag = level if level in {"info", "warning", "error", "success"} else "warning"
+    clean = str(question).strip().rstrip(":")
+    return f"[{tag}]{clean} \\[{hint}]: [/{tag}]"
+
+
+def parse_confirm_answer(answer: str | None, *, default: bool = False) -> bool:
+    """Parse a y/n confirmation answer, falling back to ``default`` on empty input."""
+    cleaned = str(answer or "").strip().lower()
+    if not cleaned:
+        return bool(default)
+    if cleaned in {"y", "yes"}:
+        return True
+    if cleaned in {"n", "no"}:
+        return False
+    return bool(default)

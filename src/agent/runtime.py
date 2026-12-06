@@ -1574,12 +1574,14 @@ async def _build_session_setup(
     resume_prompt = (
         (
             lambda latest: _input(
-                f"[info]Resume latest session '{latest}'? \\[Y/n]: [/info]"
+                confirm_prompt_text(f"Resume latest session '{latest}'?", default=True, level="info")
             )
         )
         if interactive and not configuration.enabled
         else None
     )
+    from ui.console import confirm_prompt_text
+
     session_id = resolve_session_id(
         memory,
         resume_session=resume_session,

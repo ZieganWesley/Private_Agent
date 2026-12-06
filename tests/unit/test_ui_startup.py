@@ -62,7 +62,7 @@ def test_every_field_reaches_the_summary():
         startup_section(
             "Configuration",
             (
-                ("Config file", "/tmp/private_config.json"),
+                ("Config file", "/tmp/private_config.conf"),
                 ("RAG documents", "not configured"),
                 ("Skills", "/tmp/skills"),
             ),
@@ -70,7 +70,7 @@ def test_every_field_reaches_the_summary():
     )
     for expected in (
         "Config file:",
-        "/tmp/private_config.json",
+        "/tmp/private_config.conf",
         "RAG documents:",
         "not configured",
         "Skills:",
@@ -80,13 +80,13 @@ def test_every_field_reaches_the_summary():
 
 
 def test_long_paths_fold_instead_of_truncating():
-    path = "/home/someone/projects/private-agent/private_config.json"
+    path = "/home/someone/projects/private-agent/private_config.conf"
     rendered = _render(
         startup_section("Configuration", (("Config file", path),)),
         width=40,
     )
     assert "\u2026" not in rendered
-    assert "".join(rendered.split()).count("private_config.json") == 1
+    assert "".join(rendered.split()).count("private_config.conf") == 1
     assert max(len(line) for line in rendered.splitlines()) <= 40
 
 

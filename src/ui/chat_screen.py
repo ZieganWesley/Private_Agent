@@ -1372,9 +1372,22 @@ class ChatScreenUI:
             if ch in ("\r", "\n"):
                 if live and not self.input_buffer.strip():
                     continue
-                # Enter fills the highlighted completion first, so picking a
-                # command in the list never submits a half-typed line.
-                if self._suggestions and self._accept_selected_suggestion():
+                # Enter fills the highlighted completion first, unless the user
+                # already Tab-cycled to a complete /thinking or /effort value.
+                stripped = self.input_buffer.strip()
+                parts = stripped.split()
+                already_complete_toggle = (
+                    len(parts) == 2
+                    and (
+                        (parts[0] == "/thinking" and parts[1] in {"on", "off"})
+                        or (parts[0] == "/effort" and parts[1] in {"low", "medium", "high"})
+                    )
+                )
+                if (
+                    not already_complete_toggle
+                    and self._suggestions
+                    and self._accept_selected_suggestion()
+                ):
                     continue
                 return self._submit_buffer()
             if ch == "\x03":
