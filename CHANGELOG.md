@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.4.2 - 2026-12-06
+
+## Bug Fixes
+
+- make LoggingConsoleAdapter support context manager protocol
+
 ## v0.4.1 - 2026-12-06
 
 ## Bug Fixes
