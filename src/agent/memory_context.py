@@ -526,7 +526,7 @@ async def _run_memory_maintenance(
 
     console.print(
         "[bold info][Memory maintenance][/bold info] "
-        "Commands: list, view <ID>, ask <ID> <question>, delete <ID>, "
+        "Commands: list, sessions, sql list|status, view <ID>, ask <ID> <question>, delete <ID>, "
         "learn status|on|off|list|add|correct|propose|suggest|disable|enable|delete, "
         "rag status|list|reindex|reset, data reset, done."
     )
@@ -565,6 +565,39 @@ async def _run_memory_maintenance(
                 summary,
             )
         console.print(table)
+        session_count = memory.count_conversation_sessions()
+        if session_count:
+            console.print(
+                f"[dim]SQLite has {session_count} saved conversation session(s); "
+                "use `sessions` or `sql list` to view all of them.[/dim]"
+            )
+
+    def display_sessions() -> None:
+        sessions = memory.list_sessions_with_metadata(limit=50)
+        if not sessions:
+            console.print("[warning]No SQLite conversation sessions found.[/warning]")
+            return
+        table = Table(
+            title=f"SQLite conversation sessions ({len(sessions)})",
+            box=None,
+            expand=True,
+            show_lines=False,
+        )
+        table.add_column("Session", style="cyan", no_wrap=True)
+        table.add_column("Messages", justify="right", no_wrap=True)
+        table.add_column("Last Active", no_wrap=True)
+        table.add_column("Preview", ratio=3)
+        for sess in sessions:
+            preview = " ".join(str(sess.get("preview") or "").split())
+            if len(preview) > 120:
+                preview = preview[:117] + "..."
+            table.add_row(
+                str(sess.get("session_id") or ""),
+                str(sess.get("message_count") or 0),
+                str(sess.get("last_timestamp") or ""),
+                preview or "—",
+            )
+        console.print(table)
 
     try:
         display_memories()
@@ -577,7 +610,7 @@ async def _run_memory_maintenance(
                 command = (
                     await ask(
                         "[info]Maintenance[/info] "
-                        "\\[memory commands / learn ... / rag status|list|reindex|reset / done]: "
+                        "\\[list / sessions / sql list|status / learn ... / rag ... / done]: "
                     )
                 ).strip()
             if command.lower() in {"done", "exit", "back", "q"}:
@@ -597,6 +630,19 @@ async def _run_memory_maintenance(
                 continue
             if command.lower() == "list":
                 display_memories()
+                continue
+            if command.lower() in {"sessions", "sql list"}:
+                display_sessions()
+                continue
+            if command.lower() == "sql status":
+                console.print(
+                    f"[info][SQLite][/info] sessions={memory.count_conversation_sessions()}, "
+                    f"messages={memory.count_conversation_messages()}, "
+                    f"episodic_memories={memory.count_episodic_memories()}."
+                )
+                continue
+            if command.lower().startswith("sql"):
+                console.print("[warning]Use: sql list or sql status.[/warning]")
                 continue
             if command.lower().startswith("learn"):
                 try:

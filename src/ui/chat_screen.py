@@ -332,6 +332,8 @@ class ChatScreenUI:
         self._skills = skills or {}
         self._completer = completer
         self._input_history = input_history
+        self._history_pos: int | None = None
+        self._history_draft: str = ""
         self._suggestions: tuple[Suggestion, ...] = ()
         self._suggestion_index = 0
         self._live_input = False
@@ -1221,14 +1223,57 @@ class ChatScreenUI:
         """The completions currently offered for the input line."""
         return self._suggestions
 
+    def _history_entries(self) -> list[str]:
+        history = self._input_history
+        if history is None:
+            return []
+        if hasattr(history, "get_strings"):
+            raw = list(history.get_strings())
+        elif isinstance(history, (list, tuple)):
+            raw = list(history)
+        else:
+            return []
+        return [str(item) for item in raw if str(item).strip()]
+
+    def _step_history(self, delta: int) -> None:
+        entries = self._history_entries()
+        if not entries:
+            return
+        if delta < 0:
+            if self._history_pos is None:
+                self._history_draft = self.input_buffer
+                self._history_pos = len(entries) - 1
+            else:
+                self._history_pos = max(0, self._history_pos - 1)
+            self.input_buffer = entries[self._history_pos]
+        else:
+            if self._history_pos is None:
+                return
+            nxt = self._history_pos + 1
+            if nxt >= len(entries):
+                self._history_pos = None
+                self.input_buffer = self._history_draft
+            else:
+                self._history_pos = nxt
+                self.input_buffer = entries[nxt]
+        self._dismiss_suggestions()
+        self.refresh()
+
     def _clear_input(self) -> None:
         self.input_buffer = ""
+        self._history_pos = None
+        self._history_draft = ""
         self._dismiss_suggestions()
         self.refresh()
 
     def _submit_buffer(self) -> str:
         result = self.input_buffer.strip()
+        if result and self._input_history is not None and hasattr(self._input_history, "append_string"):
+            with contextlib.suppress(Exception):  # noqa: BLE001 - best effort history append
+                self._input_history.append_string(result)
         self.input_buffer = ""
+        self._history_pos = None
+        self._history_draft = ""
         self._dismiss_suggestions()
         self.scroll_offset = 0
         self.line_scroll_offset = 0
@@ -1253,8 +1298,6 @@ class ChatScreenUI:
         """
         half_page = max(4, self._pane_height() // 2)
         scroll_map = {
-            "[A": 1,
-            "[B": -1,
             "[5~": half_page,
             "[6~": -half_page,
             "[1;2A": 1,
@@ -1306,11 +1349,14 @@ class ChatScreenUI:
                         continue
                     ch = ext_key
                 elif seq.startswith(("[", "O")):
-                    if self._suggestions and seq in {"[A", "[B"}:
-                        # Up walks toward the first completion and Down toward
-                        # the last, matching the list's top-to-bottom order.
-                        self._move_suggestion(-1 if seq == "[A" else 1)
-                        self.refresh()
+                    if seq in {"[A", "[B"}:
+                        if self._suggestions:
+                            # Up walks toward the first completion and Down toward
+                            # the last, matching the list's top-to-bottom order.
+                            self._move_suggestion(-1 if seq == "[A" else 1)
+                            self.refresh()
+                        else:
+                            self._step_history(-1 if seq == "[A" else 1)
                     elif seq in {"[H", "[1~", "OH"}:
                         self.scroll_to_top()
                     elif seq in {"[F", "[4~", "OF"}:

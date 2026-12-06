@@ -146,6 +146,7 @@ class CommandCompleter:
         skills: Mapping[str, Any] | None = None,
         limit: int = MAX_SUGGESTIONS,
         disabled_commands: frozenset[str] | set[str] | None = None,
+        supported_efforts: tuple[str, ...] | list[str] | set[str] | None = None,
     ) -> None:
         self.workspace_root = Path(workspace_root).resolve()
         self.commands = dict(commands or {})
@@ -154,6 +155,11 @@ class CommandCompleter:
         self.skills = dict(skills or {})
         self.limit = max(1, int(limit))
         self.disabled_commands = frozenset(disabled_commands or ())
+        self.supported_efforts = (
+            frozenset(str(e).lower() for e in supported_efforts)
+            if supported_efforts
+            else None
+        )
         self._sorted_commands = sorted(self.commands)
         self._sorted_custom_commands = sorted(self.custom_commands)
 
@@ -283,7 +289,14 @@ class CommandCompleter:
                 end=len(command),
                 replacement=f"{command} {value}",
                 meta=meta,
-                disabled=command in self.disabled_commands,
+                disabled=(
+                    command in self.disabled_commands
+                    or (
+                        command == "/effort"
+                        and self.supported_efforts is not None
+                        and value not in self.supported_efforts
+                    )
+                ),
             )
             for value in values
         )[: self.limit]
@@ -314,7 +327,8 @@ class CommandCompleter:
         # every state so a repeated Tab press flips to another state instead
         # of re-echoing the current line.
         if (thinking or command == "/effort") and prefix in values:
-            matching = list(values)
+            idx = values.index(prefix)
+            matching = list(values[idx + 1 :]) + list(values[: idx + 1])
         else:
             matching = [value for value in values if value.startswith(prefix)]
         return tuple(
@@ -325,7 +339,14 @@ class CommandCompleter:
                 end=len(text),
                 replacement=value,
                 meta=meta,
-                disabled=command in self.disabled_commands,
+                disabled=(
+                    command in self.disabled_commands
+                    or (
+                        command == "/effort"
+                        and self.supported_efforts is not None
+                        and value not in self.supported_efforts
+                    )
+                ),
             )
             for value in matching
         )[: self.limit]

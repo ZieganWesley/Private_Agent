@@ -239,3 +239,41 @@ def test_ribbon_think_off_none_and_realtime_tool_counter():
     assert "think:on(high)" in on_text
     assert "tools:1" in on_text
     ui.close()
+
+
+def test_up_down_arrows_cycle_input_history_and_effort_cycles_all_three(tmp_path):
+    from prompt_toolkit.history import InMemoryHistory
+    from ui.chat_screen import ChatScreenUI
+    from ui.completion import CommandCompleter
+
+    hist = InMemoryHistory()
+    hist.append_string("first query")
+    hist.append_string("second query")
+
+    completer = CommandCompleter(
+        tmp_path,
+        commands={"/thinking": "Toggle thinking", "/effort": "Set effort"},
+        supported_efforts=("low", "medium", "high"),
+    )
+    screen = ChatScreenUI(
+        Console(file=StringIO(), width=100, height=30, no_color=True),
+        workspace_root=tmp_path,
+        input_history=hist,
+        completer=completer,
+    )
+
+    read_fd, write_fd = os.pipe()
+    os.write(write_fd, b"\x1b[A\x1b[A\x1b[B\r")
+    os.close(write_fd)
+    try:
+        assert screen._consume_stream(read_fd, live=False) == "second query"
+    finally:
+        os.close(read_fd)
+
+    read_fd2, write_fd2 = os.pipe()
+    os.write(write_fd2, b"/effort \t\t\t\r")
+    os.close(write_fd2)
+    try:
+        assert screen._consume_stream(read_fd2, live=False) == "/effort high"
+    finally:
+        os.close(read_fd2)

@@ -100,6 +100,10 @@ def start_chat_surface(
         custom_commands=load_custom_slash_commands(workspace_root),
         skills=skills,
         disabled_commands=disabled_commands,
+        supported_efforts=(
+            (capabilities or {}).get("thinking_efforts")
+            or (capabilities or {}).get("reasoning_efforts")
+        ),
     )
     return start_session_surface(
         console=console,
