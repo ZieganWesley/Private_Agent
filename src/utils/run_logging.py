@@ -256,6 +256,12 @@ class LoggingConsoleAdapter:
     def __init__(self, base_console: Console | None = None):
         self._base = base_console or Console()
 
+    def __enter__(self) -> Any:
+        return self._base.__enter__()
+
+    def __exit__(self, *exc: Any) -> Any:
+        return self._base.__exit__(*exc)
+
     def print(self, *values: Any, **kwargs: Any) -> None:
         rendered = render_console_values(*values, **kwargs)
         log_event(
