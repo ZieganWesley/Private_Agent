@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.4.1 - 2026-12-06
+
+## Bug Fixes
+
+- guard console.status calls against tuple-sized consoles
+
 ## v0.4.0 - 2026-12-06
 
 ## Features
