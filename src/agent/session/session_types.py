@@ -33,6 +33,7 @@ class SessionSetup:
     workspace_enabled: bool = True
     rag_enabled: bool | None = None
     rag_detail: str = ""
+    rag_pending: bool = False
     workspace_label: str = ""
     rag_label: str = ""
 

@@ -220,7 +220,31 @@ if os.environ.get("PA_PTY_REAL_SETUP"):
             kind="openai",
         )
     ]
-    runtime._make_selected_local_chat_model = lambda *_args, **_kwargs: _FakeLLM()
+    # provider_selection imports this from agent.model_selection, so the
+    # fake must replace it at the source; patching only the runtime proxy
+    # module would leave the real client (and a real connection) in use.
+    import agent.model_selection as _model_selection
+
+    def _fake_chat_model(*_args, **_kwargs):
+        return _FakeLLM()
+
+    _model_selection._make_selected_local_chat_model = _fake_chat_model
+    # Modules that imported the builder by name bind it at import time, so
+    # the fake must also replace the name in each importer's namespace.
+    import agent.provider_selection as _provider_selection
+    import agent.providers.provider_fallback as _provider_fallback
+
+    _provider_selection._make_selected_local_chat_model = _fake_chat_model
+    _provider_fallback._make_selected_local_chat_model = _fake_chat_model
+    runtime._make_selected_local_chat_model = _fake_chat_model
+    # RAG route resolution needs a live endpoint; the PTY has none, so skip
+    # the interactive on-device prompts and let indexing (if any) start after
+    # confirmation instead.
+    import rag.rag_routes as _rag_routes
+    import rag.rag_startup as _rag_startup
+
+    _rag_routes.resolve_rag_routes = lambda **_kwargs: (None, None)
+    _rag_startup.resolve_rag_routes = lambda **_kwargs: (None, None)
     runtime.inspect_openai_compatible_model_capabilities = lambda *_args, **_kwargs: {
         "tools": False,
         "function_calls": False,
@@ -427,6 +451,7 @@ def run_cli_in_pty(
     resize_delay: float = 0.5,
     reply_delay: float = 0.0,
     emulate_cpr: bool = False,
+    deadline_seconds: float = 30,
     snapshot_path: Path | None = None,
     script_dir: Path | None = None,
     cwd: Path | None = None,
@@ -487,7 +512,7 @@ def run_cli_in_pty(
     pending = deque(replies)
     cursor = 0
     resized = False
-    deadline = time.monotonic() + 30
+    deadline = time.monotonic() + deadline_seconds
 
     def pump(duration: float) -> None:
         """Keep draining the PTY while waiting, so a full-screen redraw

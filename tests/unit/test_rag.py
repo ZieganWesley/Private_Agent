@@ -180,7 +180,8 @@ def test_reset_knowledge_base_refuses_symlinks_and_protected_paths(tmp_path):
     assert target.is_dir()
 
 
-def test_local_data_reset_requires_typed_confirmation(monkeypatch, tmp_path):
+@pytest.mark.asyncio
+async def test_local_data_reset_requires_typed_confirmation(monkeypatch, tmp_path):
     import agent.runtime as agent
 
     index = tmp_path / "chroma"
@@ -190,9 +191,12 @@ def test_local_data_reset_requires_typed_confirmation(monkeypatch, tmp_path):
     memory.save_summary("session", "private summary")
     monkeypatch.setattr(memory_context, "RAG_INDEX_PATH", str(index))
     monkeypatch.setattr(agent.sys, "stdin", MagicMock(isatty=lambda: True))
-    monkeypatch.setattr(agent.console, "input", MagicMock(side_effect=["3", "no"]))
+    answers = iter(["3", "no"])
 
-    memory_context._offer_local_data_reset(memory)
+    async def ask(_prompt):
+        return next(answers)
+
+    await memory_context._offer_local_data_reset(memory, ask)
 
     assert index.is_dir()
     assert memory.load_history("session")[0].content == "private"
@@ -202,7 +206,10 @@ def test_local_data_reset_requires_typed_confirmation(monkeypatch, tmp_path):
     memory.close()
 
 
-def test_local_data_reset_clears_both_stores_after_confirmation(monkeypatch, tmp_path):
+@pytest.mark.asyncio
+async def test_local_data_reset_clears_both_stores_after_confirmation(
+    monkeypatch, tmp_path
+):
     import agent.runtime as agent
 
     index = tmp_path / "chroma"
@@ -212,9 +219,12 @@ def test_local_data_reset_clears_both_stores_after_confirmation(monkeypatch, tmp
     memory.save_summary("session", "private summary")
     monkeypatch.setattr(memory_context, "RAG_INDEX_PATH", str(index))
     monkeypatch.setattr(agent.sys, "stdin", MagicMock(isatty=lambda: True))
-    monkeypatch.setattr(agent.console, "input", MagicMock(side_effect=["3", "RESET"]))
+    answers = iter(["3", "RESET"])
 
-    memory_context._offer_local_data_reset(memory)
+    async def ask(_prompt):
+        return next(answers)
+
+    await memory_context._offer_local_data_reset(memory, ask)
 
     assert not index.exists()
     assert memory.load_history("session") == []

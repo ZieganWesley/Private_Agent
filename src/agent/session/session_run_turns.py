@@ -131,7 +131,7 @@ async def run_turns(
     SessionRuntime(
         memory=memory,
         capabilities=capabilities,
-        llm=selection.llm,
+        llm=llm,
         tools=selection.tools_list,
         permission_mode=permission_mode,
         console=_rt.console,
@@ -155,6 +155,43 @@ async def run_turns(
         llm=llm,
         show_welcome=_rt.SHOW_WELCOME_SCREEN,
     )
+
+    async def maintenance_prompt(prompt: str) -> str:
+        """Ask one maintenance question inside the chat pane.
+
+        ``/maintenance`` runs while the chat surface owns the terminal, so
+        its questions must use the pane's own reader.  A blocking console
+        prompt paints outside the live frame (leaving raw text and debris
+        on the next repaint) and never receives the keys the pane owns.
+        Cancelling the prompt closes maintenance and returns to the chat
+        instead of escaping into a fresh session startup.
+        """
+        if chat_screen is None or not hasattr(chat_screen, "read_line"):
+            return str(
+                await _rt.prompt_user_input(
+                    _rt.console,
+                    _rt.SandboxManager.get_root(),
+                    prompt_message=prompt,
+                    history=cli_input_history,
+                    bottom_toolbar=session_ui.ribbon_text(),
+                )
+            )
+        session_ui.print(prompt)
+        try:
+            return (await chat_screen.read_line()).strip()
+        except _rt.asyncio.CancelledError:
+            # Cancellation belongs to the prompt only; keep the chat task
+            # alive so maintenance closes and returns to the chat loop.
+            task = _rt.asyncio.current_task()
+            if task is not None:
+                while task.cancelling():
+                    task.uncancel()
+            session_ui.print("[info]Maintenance[/info] cancelled; back to the chat.")
+            return "done"
+        except KeyboardInterrupt, EOFError:
+            session_ui.print("[info]Maintenance[/info] cancelled; back to the chat.")
+            return "done"
+
     _local_model_has_answered = False
     _pending_user_input = None
     _steering_channel = None
@@ -437,15 +474,25 @@ async def run_turns(
             if user_input.lower() == "/maintenance":
                 from ..commands import maintenance as _maintenance_command
 
-                vectorstore = await _maintenance_command.handle_maintenance_command(
-                    memory=memory,
-                    llm=llm,
-                    allow_model_episode_context=include_private_context,
-                    local_model_suggestions_allowed=provider_type == "local",
-                    rag_docs_path=docs_input or None,
-                    vectorstore=vectorstore,
-                    on_data_reset=clear_context_after_data_reset,
-                )
+                try:
+                    vectorstore = await _maintenance_command.handle_maintenance_command(
+                        memory=memory,
+                        llm=llm,
+                        allow_model_episode_context=include_private_context,
+                        local_model_suggestions_allowed=provider_type == "local",
+                        rag_docs_path=docs_input or None,
+                        vectorstore=vectorstore,
+                        on_data_reset=clear_context_after_data_reset,
+                        input_fn=maintenance_prompt,
+                    )
+                except KeyboardInterrupt, EOFError, _rt.asyncio.CancelledError:
+                    # The fallback reader is a blocking console prompt; treat
+                    # its cancellation as closing maintenance, never as a
+                    # request to restart session startup.
+                    _rt._acknowledge_interrupt()
+                    session_ui.print(
+                        "[info]Maintenance[/info] cancelled; back to the chat."
+                    )
                 continue
             if user_input.lower() in {"/plan", "/plan on"}:
                 from ..commands import plan as _plan_command

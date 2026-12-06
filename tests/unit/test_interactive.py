@@ -129,6 +129,46 @@ async def test_memory_maintenance_reviews_deletes_and_runs_database_maintenance(
 
 
 @pytest.mark.asyncio
+async def test_memory_maintenance_reads_answers_through_an_async_reader(
+    tmp_path, monkeypatch
+):
+    """A chat session answers maintenance through its in-pane async reader."""
+    from agent import runtime
+
+    memory = PersistentMemory(str(tmp_path / "memory.sqlite"))
+    prompts: list[str] = []
+    printed: list[str] = []
+
+    async def reader(prompt: str) -> str:
+        prompts.append(str(prompt))
+        return "done"
+
+    def blocking_input(_prompt: str) -> str:
+        raise AssertionError("blocking console.input must not be used")
+
+    monkeypatch.setattr(runtime.console, "input", blocking_input)
+    monkeypatch.setattr(
+        runtime.console,
+        "print",
+        lambda *values, **_kwargs: printed.extend(str(value) for value in values),
+    )
+
+    await runtime._run_memory_maintenance(
+        memory,
+        MagicMock(),
+        allow_model_episode_context=True,
+        rag_docs_path=None,
+        vectorstore=None,
+        input_fn=reader,
+    )
+
+    assert prompts, "the maintenance loop never asked through the reader"
+    assert "Maintenance" in prompts[0], prompts
+    assert any("Memory maintenance" in value for value in printed), printed
+    memory.close()
+
+
+@pytest.mark.asyncio
 async def test_memory_maintenance_does_not_send_episode_to_unapproved_online_model(
     tmp_path, monkeypatch
 ):

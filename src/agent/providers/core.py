@@ -395,7 +395,12 @@ def select_online_model(
             default="1",
             prompt="Select endpoint number",
         )
-        if choice and choice.isdigit() and 1 <= int(choice) <= len(endpoints):
+        if choice is None:
+            # Cancelling the endpoint picker must not silently reuse the
+            # saved endpoint and continue configuration.
+            console.print("[warning]Endpoint selection cancelled.[/warning]")
+            return None
+        if choice.isdigit() and 1 <= int(choice) <= len(endpoints):
             selected_endpoint = endpoints[int(choice) - 1]
     configured_url = (
         selected_endpoint.base_url
@@ -568,6 +573,11 @@ def select_online_model(
             prompt="Select model number or enter ID",
             allow_custom=True,
         )
+        if model_input is None:
+            # Ctrl+D in the model picker is a cancellation, not consent to
+            # use the default model.
+            console.print("[warning]Model selection cancelled.[/warning]")
+            return None
         model_name = model_input or default_model
     else:
         model_name = (

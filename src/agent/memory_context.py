@@ -504,7 +504,25 @@ async def _run_memory_maintenance(
     vectorstore: Any,
     local_model_suggestions_allowed: bool = False,
     on_data_reset: Callable[[frozenset[str]], None] | None = None,
+    input_fn: Callable[[str], str] | None = None,
 ) -> Any:
+    async def ask(prompt: str) -> str:
+        """Read a maintenance prompt off the event loop.
+
+        A blocking ``console.input`` on the event loop freezes the chat
+        screen's renderer and input reader, which made maintenance appear
+        unresponsive.  Reading in a worker keeps the loop live while the
+        themed console pauses the alternate screen for the prompt.  A chat
+        session passes its in-pane async reader instead, so the question is
+        answered through the live surface rather than a raw console prompt.
+        """
+        import inspect
+
+        reader = input_fn if input_fn is not None else console.input
+        if inspect.iscoroutinefunction(reader):
+            return str(await reader(prompt))
+        return str(await asyncio.to_thread(reader, prompt))
+
     console.print(
         "[bold info][Memory maintenance][/bold info] "
         "Commands: list, view <ID>, ask <ID> <question>, delete <ID>, "
@@ -550,14 +568,16 @@ async def _run_memory_maintenance(
     try:
         display_memories()
         while True:
-            command = console.input(
-                "[info]Maintenance[/info] "
-                "[memory commands / learn ... / rag status|list|reindex|reset / done]: "
+            command = (
+                await ask(
+                    "[info]Maintenance[/info] "
+                    "[memory commands / learn ... / rag status|list|reindex|reset / done]: "
+                )
             ).strip()
             if command.lower() in {"done", "exit", "back", "q"}:
                 break
             if command.lower() == "data reset":
-                reset_scopes = _offer_local_data_reset(memory)
+                reset_scopes = await _offer_local_data_reset(memory, ask)
                 if "chroma" in reset_scopes:
                     vectorstore = None
                 if reset_scopes and on_data_reset is not None:
@@ -642,9 +662,11 @@ async def _run_memory_maintenance(
                     continue
                 if rag_action == "reset":
                     confirmation = (
-                        console.input(
-                            "[error]Delete the configured local RAG index? "
-                            "Type 'reset rag' to confirm: [/error]"
+                        (
+                            await ask(
+                                "[error]Delete the configured local RAG index? "
+                                "Type 'reset rag' to confirm: [/error]"
+                            )
                         )
                         .strip()
                         .lower()
@@ -672,9 +694,11 @@ async def _run_memory_maintenance(
                     )
                     continue
                 confirmation = (
-                    console.input(
-                        f"[warning]Reindex local documents from '{rag_docs_path}'? "
-                        "Type 'reindex rag' to confirm: [/warning]"
+                    (
+                        await ask(
+                            f"[warning]Reindex local documents from '{rag_docs_path}'? "
+                            "Type 'reindex rag' to confirm: [/warning]"
+                        )
                     )
                     .strip()
                     .lower()
@@ -810,9 +834,11 @@ async def _run_memory_maintenance(
                     )
             else:
                 confirmation = (
-                    console.input(
-                        f"[error]Delete episodic memory {entry_id} only? "
-                        f"Type 'delete {entry_id}' to confirm: [/error]"
+                    (
+                        await ask(
+                            f"[error]Delete episodic memory {entry_id} only? "
+                            f"Type 'delete {entry_id}' to confirm: [/error]"
+                        )
                     )
                     .strip()
                     .lower()
@@ -893,13 +919,18 @@ def _prune_memory_retention(
     return {**retention, "skill_files_deleted": removed_files}
 
 
-def _offer_local_data_reset(memory: PersistentMemory) -> frozenset[str]:
+async def _offer_local_data_reset(
+    memory: PersistentMemory,
+    ask: Callable[[str], Any],
+) -> frozenset[str]:
     if not sys.stdin.isatty():
         return frozenset()
     selection = (
-        console.input(
-            "[warning]Local data reset: [1] Chroma knowledge index, "
-            "[2] SQLite conversation memory, [3] both (Enter to skip): [/warning]"
+        (
+            await ask(
+                "[warning]Local data reset: [1] Chroma knowledge index, "
+                "[2] SQLite conversation memory, [3] both (Enter to skip): [/warning]"
+            )
         )
         .strip()
         .lower()
@@ -909,9 +940,11 @@ def _offer_local_data_reset(memory: PersistentMemory) -> frozenset[str]:
     if scope is None:
         return frozenset()
     reset_scopes: set[str] = set()
-    confirmation = console.input(
-        f"[error]This permanently resets {'ChromaDB' if scope == 'chroma' else 'SQLite memory' if scope == 'sqlite' else 'ChromaDB and SQLite memory'}. "
-        "Type RESET to confirm: [/error]"
+    confirmation = (
+        await ask(
+            f"[error]This permanently resets {'ChromaDB' if scope == 'chroma' else 'SQLite memory' if scope == 'sqlite' else 'ChromaDB and SQLite memory'}. "
+            "Type RESET to confirm: [/error]"
+        )
     ).strip()
     if confirmation != "RESET":
         console.print(
@@ -968,6 +1001,31 @@ async def _initialize_rag_for_docs(
     existing_index = _pathlib.Path(rag_index_path) / "chroma.sqlite3"
     if existing_index.exists():
         rag_init_started = time.monotonic()
+        import inspect as _inspect
+
+        loop = asyncio.get_running_loop()
+
+        def confirm_rebuild(detail: str) -> bool:
+            """Ask before replacing a damaged index, even from a worker thread.
+
+            Indexing runs off the event loop, so a chat session's async
+            reader must be scheduled back onto the loop; calling it here
+            would return an unawaited coroutine and silently skip the
+            rebuild confirmation.
+            """
+            message = (
+                f"[warning]RAG index state is damaged: {detail}\n"
+                "Preserve the existing index as a timestamped backup and rebuild? "
+                "Type REBUILD to confirm: [/warning]"
+            )
+            if _inspect.iscoroutinefunction(input_fn):
+                answer = asyncio.run_coroutine_threadsafe(
+                    input_fn(message), loop
+                ).result()
+            else:
+                answer = input_fn(message)
+            return str(answer).strip() == "REBUILD"
+
         try:
             with console.status(
                 "[bold info]Indexing local knowledge base...[/bold info]"
@@ -976,14 +1034,7 @@ async def _initialize_rag_for_docs(
                     initialize_knowledge_base_fn,
                     docs_input,
                     index_path=rag_index_path,
-                    confirm_rebuild=lambda detail: (
-                        input_fn(
-                            f"[warning]RAG index state is damaged: {detail}\n"
-                            "Preserve the existing index as a timestamped backup and rebuild? "
-                            "Type REBUILD to confirm: [/warning]"
-                        ).strip()
-                        == "REBUILD"
-                    ),
+                    confirm_rebuild=confirm_rebuild,
                 )
         except Exception as exc:  # noqa: BLE001 - Chroma/embedding failures must not block startup
             vectorstore = None

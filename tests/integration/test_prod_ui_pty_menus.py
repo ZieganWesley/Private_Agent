@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 
 import pytest
-from pty_cli import plain_text, run_cli_in_pty
+from pty_cli import PROMPT_MARKER, plain_text, run_cli_in_pty
 
 pytestmark = pytest.mark.skipif(
     sys.platform == "win32", reason="PTY tests require a POSIX terminal"
@@ -25,21 +25,21 @@ def _run(tmp_path, driver, *, extra_env=None):
 
 
 def test_pty_real_menus_render_once_and_advance(tmp_path):
-    def drive(d):
-        d.write(b"n\n")
-        d.pump(2.0)
-        d.write(b"2\n")
-        d.pump(2.0)
-        d.write(b"1\n")
-        d.pump(2.0)
-        d.write(b"1\n")
-        d.pump(2.0)
-        d.write(b"y\n")
-        d.pump(2.0)
-        d.write(b"exit\n")
-        d.pump(1.0)
-
-    raw, _ = _run(tmp_path, drive)
+    # Answer each question when its own prompt appears, so a slow stage can
+    # never consume the answer meant for the next menu.
+    raw, _ = run_cli_in_pty(
+        tmp_path,
+        replies=(
+            (b"Resume latest", b"n\n"),
+            (b"Agent Permission Mode", b"2\n"),
+            (b"Choose provider", b"1\n"),
+            (b"Select model choice", b"1\n"),
+            (b"Enter chat window now?", b"y\n"),
+            (PROMPT_MARKER, b"exit\n"),
+        ),
+        extra_env=_base_env(),
+        reply_delay=0.2,
+    )
     plain = plain_text(raw)
 
     assert "Resume latest" in plain, plain

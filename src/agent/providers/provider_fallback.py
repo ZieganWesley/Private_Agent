@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from utils.run_logging import RUN_LOGGER, log_event
 
 from ..model_selection import (
@@ -19,6 +21,13 @@ _TOOL_UNSUPPORTED_MARKERS = (
     "tool calling is not supported",
     "tools are not supported",
 )
+
+
+def _inspect_capabilities(runtime: Any, model: str) -> dict[str, Any]:
+    """Inspect a model through the runtime hook, so callers can override it."""
+    from .. import runtime as runtime_module
+
+    return runtime_module.inspect_openai_compatible_model_capabilities(runtime, model)
 
 
 def _bind_tools(llm, tools_list):
@@ -197,9 +206,9 @@ async def _invoke_initial_model_with_fallback(
                     candidate
                     for candidate in available_models
                     if candidate != selected_model
-                    and inspect_openai_compatible_model_capabilities(
-                        selected_local_runtime, candidate
-                    )["tools"]
+                    and _inspect_capabilities(selected_local_runtime, candidate)[
+                        "tools"
+                    ]
                     is True
                 ),
                 None,

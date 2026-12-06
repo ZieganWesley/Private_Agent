@@ -30,6 +30,7 @@ class SelectedProvider:
     rag_signature: Any
     rag_last_check: float
     rag_task: Any
+    setup: Any = None
 
 
 async def select_provider(
@@ -102,6 +103,59 @@ async def select_provider(
     if selection is None:
         return None
 
+    # Ask for the enter/reconfigure decision before starting RAG models or
+    # resolving the deferred provider client.  A reconfigure pass must not
+    # download or initialize anything.
+    confirmed = await _rt._confirm_provider_selection(
+        configuration=setup.configuration,
+        selection=selection,
+        permission_mode=permission_mode,
+        rag_path=docs_input,
+        rag_active=is_rag_active,
+        session_id=session_id,
+        input_provider=input_provider,
+        rag_pending=bool(getattr(setup, "rag_pending", False)),
+    )
+    if confirmed is None:
+        return "reconfigure"
+
+    if getattr(setup, "rag_pending", False):
+        # The configuration page deferred all RAG work; load the knowledge
+        # base only now that the user confirmed entering the chat.
+        (
+            vectorstore,
+            is_rag_active,
+            rag_signature,
+            rag_task,
+            rag_last_check,
+        ) = await _rt._initialize_confirmed_rag(
+            docs_input=docs_input,
+            local_runtimes=local_runtimes,
+            interactive=interactive,
+            input_fn=input_provider,
+            rag_index_path=_rt.RAG_INDEX_PATH,
+            app_config=_rt.APP_CONFIG,
+        )
+        from dataclasses import replace
+
+        if is_rag_active:
+            mode_label = (
+                "[info]Skilled Private Agent[/info]"
+                if loaded_skills
+                else "[info]Private Agent[/info]"
+            )
+        setup = replace(
+            setup,
+            vectorstore=vectorstore,
+            is_rag_active=is_rag_active,
+            rag_signature=rag_signature,
+            rag_last_check=rag_last_check,
+            rag_task=rag_task,
+            rag_pending=False,
+            rag_detail="" if is_rag_active else "index unavailable",
+            mode_label=mode_label,
+        )
+
     (
         vectorstore,
         is_rag_active,
@@ -118,18 +172,6 @@ async def select_provider(
         rag_last_check=rag_last_check,
     )
 
-    confirmed = await _rt._confirm_provider_selection(
-        configuration=setup.configuration,
-        selection=selection,
-        permission_mode=permission_mode,
-        rag_path=docs_input,
-        rag_active=is_rag_active,
-        session_id=session_id,
-        input_provider=input_provider,
-    )
-    if confirmed is None:
-        return "reconfigure"
-
     (
         provider_label,
         provider_type,
@@ -139,6 +181,14 @@ async def select_provider(
         llm_with_tools,
         tools_list,
     ) = confirmed
+
+    # Everything the configuration stage printed (the gate's summary and any
+    # deferred RAG/model startup logs) belongs to the configuration screen;
+    # clear it only now, right before the chat surface starts, so the last
+    # stage's output never bleeds onto the chat page.
+    from ui.config_flow import finish_configuration_screen
+
+    finish_configuration_screen(getattr(setup, "configuration", None))
 
     return SelectedProvider(
         selection=selection,
@@ -161,4 +211,5 @@ async def select_provider(
         rag_signature=rag_signature,
         rag_last_check=rag_last_check,
         rag_task=rag_task,
+        setup=setup,
     )

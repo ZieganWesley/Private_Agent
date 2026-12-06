@@ -2251,8 +2251,12 @@ async def test_cli_requires_rebuild_confirmation_before_preserving_corrupt_rag_i
     monkeypatch.setattr(indexing, "Chroma", RecoverableChroma)
     monkeypatch.setattr(
         agent,
+        # The deferred index rebuild confirmation now comes before the
+        # first chat prompt, after the enter choice resolved the provider.
         "prompt_user_input",
-        AsyncMock(side_effect=["Summarize the local recovery guide", "exit"]),
+        AsyncMock(
+            side_effect=["REBUILD", "Summarize the local recovery guide", "exit"]
+        ),
     )
     model.responses = [
         AIMessage(content="The guide covers local recovery."),
@@ -3771,7 +3775,9 @@ async def test_cli_auto_uses_project_workspace_rag_and_skills(
     assert agent._SESSION_INFO["Workspace"] == str(workspace.resolve())
     assert initialize_rag.call_args.args[0] == str(rag.resolve())
     assert load_skills.call_args.args[0] == str(skills.resolve())
-    assert len(inputs.call_args_list) == 3
+    # The recorded provider resumes automatically, so only the provider and
+    # model pickers ask on the console.
+    assert len(inputs.call_args_list) == 2
 
 
 @pytest.mark.asyncio

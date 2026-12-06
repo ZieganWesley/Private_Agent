@@ -39,7 +39,32 @@ from .providers.provider_resume import (
 from .providers import (
     has_saved_online_config as _has_saved_online_config,
 )
+from .deferred_model import DeferredModel
 from .session.session_state import SESSION_INFO as _SESSION_INFO
+
+
+def _deferred_bind_tools(llm: Any, tools_list: list[Any]) -> Any:
+    """Bind tools once a deferred model resolves, never before confirmation.
+
+    A runtime's model may not expose ``bind_tools`` at all; that failure must
+    not abort configuration, so the resolved model is used without tools.
+    """
+    if not isinstance(llm, DeferredModel):
+        return _bind_tools(llm, tools_list)
+
+    def _build() -> Any:
+        resolved = llm.resolve()
+        binder = getattr(resolved, "bind_tools", None)
+        if binder is None:
+            return resolved
+        try:
+            return binder(tools_list)
+        except Exception:  # noqa: BLE001 - the model may reject tools
+            return resolved
+
+    return DeferredModel(_build)
+
+
 from .session.session_types import ProviderPreference, ProviderSelection
 
 
@@ -218,9 +243,26 @@ def _local_location_refusal(name: str, args: Any, local_session: bool) -> str | 
     return None
 
 
+def _runtime_tool_state() -> tuple[dict[str, Any], frozenset[str], bool]:
+    """Read the tool registry through the runtime module.
+
+    The runtime module is the compatibility surface that tests and callers
+    patch; reading it here (instead of copying values into this module)
+    keeps those overrides local to the test that sets them.
+    """
+    from . import runtime as runtime_module
+
+    return (
+        getattr(runtime_module, "AVAILABLE_TOOLS", {}),
+        frozenset(getattr(runtime_module, "OVERRIDE_TOOL_LIST", frozenset())),
+        bool(getattr(runtime_module, "ONLINE_PERMISSION_OVERRIDE", False)),
+    )
+
+
 def _device_tools_allowed(provider_type: str) -> bool:
     """Local-only (location/media) tools: Local provider, or the explicit override."""
-    return provider_type == "local" or ONLINE_PERMISSION_OVERRIDE
+    _, _, online_override = _runtime_tool_state()
+    return provider_type == "local" or online_override
 
 
 def _tool_unavailable_reason(
@@ -262,9 +304,10 @@ def _tools_for_model(
     capabilities: dict,
     isolation_warning: str | None,
 ) -> list:
+    available_tools, override_tool_list, _ = _runtime_tool_state()
     return [
         tool_object
-        for name, tool_object in AVAILABLE_TOOLS.items()
+        for name, tool_object in available_tools.items()
         if _tool_unavailable_reason(
             name,
             provider_type=provider_type,
@@ -272,7 +315,7 @@ def _tools_for_model(
             isolation_warning=isolation_warning,
         )
         is None
-        or name in OVERRIDE_TOOL_LIST
+        or name in override_tool_list
     ]
 
 
@@ -395,7 +438,7 @@ async def _choose_provider(
         )
     preselected_model: str | None = None
     if flagged_runtime is not None:
-        provider_choice = str(local_runtimes.index(flagged_runtime) + 1)
+        provider_choice: str | None = str(local_runtimes.index(flagged_runtime) + 1)
         console.print(
             f"[success][Provider flag][/success] Using {flagged_runtime.name} "
             "(from --provider)."
@@ -431,17 +474,22 @@ async def _choose_provider(
     else:
         from ui.menu import select_menu
 
-        provider_choice = (
-            select_menu(
-                "Choose provider",
-                [(value, label) for value, label in _arrow_choices],
-                console=console,
-                input_fn=_input,
-                default=default_choice,
-                prompt="Choose provider",
-            )
-            or default_choice
+        provider_choice = select_menu(
+            "Choose provider",
+            [(value, label) for value, label in _arrow_choices],
+            console=console,
+            input_fn=_input,
+            default=default_choice,
+            prompt="Choose provider",
+            allow_cancel=True,
         )
+        if provider_choice is None:
+            # Cancelling the picker must exit, not fall back to the default
+            # provider and continue the configuration flow.
+            preference.exit_requested = True
+            return None
+        provider_choice = str(provider_choice)
+    assert provider_choice is not None
     if provider_choice == "0":
         preference.exit_requested = True
         return None
@@ -564,13 +612,15 @@ async def _choose_provider(
                 default="1",
                 prompt="Select model choice",
             )
+            if _model_choice is None:
+                # Cancelling the model picker aborts configuration; choosing
+                # the first model would silently start an unintended provider.
+                console.print("[warning][Model][/warning] Model selection cancelled.")
+                return None
             try:
                 selected_model = available_models[int(_model_choice or "") - 1]
             except TypeError, ValueError, IndexError:
                 selected_model = available_models[0]
-        console.print(
-            f"[success][Info] Initializing local model client for: {selected_model}[/success]"
-        )
         capabilities = _rt.inspect_openai_compatible_model_capabilities(
             local_runtime, selected_model
         )
@@ -596,33 +646,31 @@ async def _choose_provider(
                 capabilities = _rt.inspect_openai_compatible_model_capabilities(
                     local_runtime, selected_model
                 )
-        try:
-            llm = _make_selected_local_chat_model(
-                local_runtime,
-                selected_model,
+
+        # Keep the summary usable before confirmation: remember the
+        # constructor instead of building the provider client now.  The
+        # confirmation gate resolves it only when the user chooses to enter
+        # the chat rather than reconfigure.
+        def _build_local_model(
+            runtime: Any = local_runtime,
+            model: str = selected_model,
+            caps: dict[str, Any] = capabilities,
+        ) -> Any:
+            # Log (and build) the client only when the deferred model is
+            # actually resolved, i.e. after the confirmation gate, so the
+            # configuration page never prints a model-init line.
+            console.print(
+                f"[success][Info] Initializing local model client for: {model}[/success]"
+            )
+            return _make_selected_local_chat_model(
+                runtime,
+                model,
                 thinking_enabled=thinking_enabled,
                 thinking_effort=thinking_effort,
-                capabilities=capabilities,
+                capabilities=caps,
             )
-        except Exception as exc:  # noqa: BLE001 - provider constructors raise library-specific errors
-            log_event(
-                RUN_LOGGER,
-                "provider.local_model_initialization_failed",
-                level=logging.ERROR,
-                runtime=local_runtime.name,
-                model=selected_model,
-                error_type=type(exc).__name__,
-                exc_info=True,
-            )
-            hint = optional_dependency_hint(local_runtime.kind, exc)
-            console.print(
-                f"[error]Could not initialize {local_runtime.name} "
-                f"model '{selected_model}' ({type(exc).__name__}). "
-                "Choose another runtime or online mode.[/error]"
-            )
-            if hint:
-                console.print(f"[warning]{hint}[/warning]")
-            return None
+
+        llm = DeferredModel(_build_local_model)
         tools_list = _tools_for_model(
             provider_type=provider_type,
             capabilities=capabilities,
@@ -632,7 +680,7 @@ async def _choose_provider(
             llm_with_tools = llm
         else:
             try:
-                llm_with_tools = _bind_tools(llm, tools_list)
+                llm_with_tools = _deferred_bind_tools(llm, tools_list)
             except Exception as exc:  # noqa: BLE001 - bind_tools errors depend on the runtime; continue without tools
                 fallback_model = next(
                     (
@@ -662,14 +710,25 @@ async def _choose_provider(
                     capabilities = _rt.inspect_openai_compatible_model_capabilities(
                         local_runtime, selected_model
                     )
-                    llm = _make_selected_local_chat_model(
-                        local_runtime,
-                        selected_model,
-                        thinking_enabled=thinking_enabled,
-                        thinking_effort=thinking_effort,
-                        capabilities=capabilities,
-                    )
-                    llm_with_tools = _bind_tools(llm, tools_list)
+
+                    def _build_fallback_model(
+                        runtime: Any = local_runtime,
+                        model: str = selected_model,
+                        caps: dict[str, Any] = capabilities,
+                    ) -> Any:
+                        console.print(
+                            f"[success][Info] Initializing local model client for: {model}[/success]"
+                        )
+                        return _make_selected_local_chat_model(
+                            runtime,
+                            model,
+                            thinking_enabled=thinking_enabled,
+                            thinking_effort=thinking_effort,
+                            capabilities=caps,
+                        )
+
+                    llm = DeferredModel(_build_fallback_model)
+                    llm_with_tools = _deferred_bind_tools(llm, tools_list)
         log_event(
             RUN_LOGGER,
             "providers.local_runtime_selected",
@@ -704,8 +763,8 @@ async def _choose_provider(
             loaded_skills=loaded_skills,
             rag_index_path=RAG_INDEX_PATH,
             app_config=_rt.APP_CONFIG,
-            initialize_knowledge_base_fn=initialize_knowledge_base,
-            knowledge_base_signature_fn=knowledge_base_signature,
+            initialize_knowledge_base_fn=_rt.initialize_knowledge_base,
+            knowledge_base_signature_fn=_rt.knowledge_base_signature,
             previous_task=_ACTIVE_RAG_TASK,
         )
         if online_rag is not None:

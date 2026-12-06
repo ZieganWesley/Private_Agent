@@ -216,9 +216,11 @@ class _suppress_terminal_errors:
         )
 
 
-def _rag_label(path: str, active: bool) -> str:
+def _rag_label(path: str, active: bool, *, pending: bool = False) -> str:
     if not path:
         return "disabled"
+    if pending:
+        return "pending confirmation"
     return "active" if active else "inactive"
 
 
@@ -344,6 +346,7 @@ def build_configuration_summary(
     workspace: str,
     rag_path: str = "",
     rag_active: bool = False,
+    rag_pending: bool = False,
     session_id: str = "",
     mode: str = "agentic",
     capabilities: Any = None,
@@ -475,7 +478,7 @@ def build_configuration_summary(
     section("RAG & Retrieval")
     add(
         "Local RAG",
-        f"{_rag_label(rag_path, rag_active)} · {rag_path or '—'}",
+        f"{_rag_label(rag_path, rag_active, pending=rag_pending)} · {rag_path or '—'}",
     )
     add(
         "Embedding",
@@ -703,6 +706,7 @@ def run_configuration_gate(
     workspace: str,
     rag_path: str,
     rag_active: bool,
+    rag_pending: bool = False,
     session_id: str,
     capabilities: Any = None,
     context_limit: Any = None,
@@ -725,6 +729,7 @@ def run_configuration_gate(
             workspace=workspace,
             rag_path=rag_path,
             rag_active=rag_active,
+            rag_pending=rag_pending,
             session_id=session_id,
             capabilities=capabilities,
             context_limit=context_limit,
@@ -737,9 +742,19 @@ def run_configuration_gate(
         input_fn=input_fn,
     )
     if action == "enter":
+        # Keep the configuration screen (and its last log output) owned by
+        # the runtime until the post-confirmation work is done, so those
+        # logs cannot land on the chat page.  The caller finishes it with
+        # ``finish_configuration_screen`` right before the chat starts.
         controller.complete()
-        controller.finish()
     return action
+
+
+def finish_configuration_screen(controller: ConfigurationController | None) -> None:
+    """Leave the isolated configuration screens once, after confirmation work."""
+    if controller is None or not controller.enabled:
+        return
+    controller.finish()
 
 
 __all__ = [
@@ -751,6 +766,7 @@ __all__ = [
     "choose_session_for_configuration",
     "config_progress_banner",
     "confirm_enter_chat",
+    "finish_configuration_screen",
     "provider_label_for",
     "provider_readiness_panel",
     "resolve_rag_path",

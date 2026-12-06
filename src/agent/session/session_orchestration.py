@@ -123,6 +123,57 @@ def start_chat_surface(
     )
 
 
+async def initialize_confirmed_rag(
+    *,
+    docs_input: str,
+    local_runtimes: list[Any],
+    interactive: bool,
+    input_fn: Any,
+    rag_index_path: str,
+    app_config: Any,
+) -> tuple[Any, bool, Any, Any, float]:
+    """Load the knowledge base only after the user confirmed entering chat.
+
+    The configuration page defers every RAG concern, so route resolution,
+    model downloads and indexing all happen here instead.
+    """
+    if not docs_input:
+        return None, False, None, None, 0.0
+    from rag.rag_startup import initialize_rag_session
+    from ui.console import console
+
+    from .. import runtime as runtime_module
+
+    (
+        vectorstore,
+        is_rag_active,
+        rag_signature,
+        rag_task,
+        rag_last_check,
+    ) = await initialize_rag_session(
+        docs_input=docs_input,
+        local_runtimes=local_runtimes,
+        console=console,
+        interactive=interactive,
+        # A non-interactive caller may not pass an input provider; the
+        # deferred rebuild confirmation still has to be answerable.
+        input_fn=(
+            input_fn if input_fn is not None else runtime_module.prompt_user_input
+        ),
+        rag_index_path=rag_index_path,
+        app_config=app_config,
+        # Resolve through the runtime module so callers that replace these
+        # hooks (tests, doctor) keep control of the knowledge-base startup.
+        initialize_knowledge_base_fn=runtime_module.initialize_knowledge_base,
+        knowledge_base_signature_fn=runtime_module.knowledge_base_signature,
+    )
+    if rag_task is not None:
+        runtime_module._ACTIVE_RAG_TASK = runtime_module._track_background_task(
+            rag_task, "background_rag_init"
+        )
+    return vectorstore, is_rag_active, rag_signature, rag_task, rag_last_check
+
+
 async def finalize_selected_rag(
     *,
     selection: Any,
@@ -175,6 +226,7 @@ async def confirm_provider_selection(
     rag_active: bool,
     session_id: str,
     input_provider: Any,
+    rag_pending: bool = False,
 ) -> tuple[str, str, str, dict, Any, Any, list] | None:
     """Run the configuration gate, or discard startup when it asks to reconfigure."""
     from sandbox import SandboxManager
@@ -206,6 +258,7 @@ async def confirm_provider_selection(
         workspace=str(SandboxManager.get_root()),
         rag_path=rag_path,
         rag_active=rag_active,
+        rag_pending=rag_pending,
         session_id=session_id,
         capabilities=capabilities,
         context_limit=context_limit,
@@ -218,6 +271,9 @@ async def confirm_provider_selection(
     if action == "reconfigure":
         await _discard_session_startup()
         return None
+    from ..deferred_model import resolve_selection_models
+
+    selection = resolve_selection_models(selection)
     return (
         provider_label_for(selection),
         selection.provider_type,
@@ -232,5 +288,6 @@ async def confirm_provider_selection(
 __all__ = [
     "confirm_provider_selection",
     "finalize_selected_rag",
+    "initialize_confirmed_rag",
     "start_chat_surface",
 ]

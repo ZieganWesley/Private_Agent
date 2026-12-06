@@ -110,6 +110,7 @@ from .commands.mission_runtime import mission_slash_command as _mission_slash_co
 from .session.session_orchestration import (
     confirm_provider_selection as _confirm_provider_selection,
     finalize_selected_rag as _finalize_selected_rag,
+    initialize_confirmed_rag as _initialize_confirmed_rag,
     start_chat_surface as _start_chat_surface,
 )
 from .steering_session import begin_steering_turn
@@ -236,9 +237,6 @@ def _tool_unavailable_reason(
     isolation_warning: str | None,
 ) -> str | None:
     """Compatibility wrapper that honors runtime monkeypatches."""
-    provider_selection.ONLINE_PERMISSION_OVERRIDE = ONLINE_PERMISSION_OVERRIDE
-    provider_selection.AVAILABLE_TOOLS = AVAILABLE_TOOLS
-    provider_selection.OVERRIDE_TOOL_LIST = OVERRIDE_TOOL_LIST
     return provider_selection._tool_unavailable_reason(
         name,
         provider_type=provider_type,
@@ -254,9 +252,6 @@ def _tools_for_model(
     isolation_warning: str | None,
 ) -> list:
     """Compatibility wrapper that honors runtime monkeypatches."""
-    provider_selection.ONLINE_PERMISSION_OVERRIDE = ONLINE_PERMISSION_OVERRIDE
-    provider_selection.AVAILABLE_TOOLS = AVAILABLE_TOOLS
-    provider_selection.OVERRIDE_TOOL_LIST = OVERRIDE_TOOL_LIST
     return provider_selection._tools_for_model(
         provider_type=provider_type,
         capabilities=capabilities,
@@ -1474,28 +1469,15 @@ async def _build_session_setup(
         invocation_root=invocation_root,
         input_fn=_input,
     )
-    global _ACTIVE_RAG_TASK
-    from rag.rag_startup import initialize_rag_session
-
-    (
-        vectorstore,
-        is_rag_active,
-        rag_signature,
-        rag_task,
-        rag_last_check,
-    ) = await initialize_rag_session(
-        docs_input=docs_input,
-        local_runtimes=local_runtimes,
-        console=console,
-        interactive=interactive,
-        input_fn=_input,
-        rag_index_path=RAG_INDEX_PATH,
-        app_config=APP_CONFIG,
-        initialize_knowledge_base_fn=initialize_knowledge_base,
-        knowledge_base_signature_fn=knowledge_base_signature,
-    )
-    if rag_task is not None:
-        _ACTIVE_RAG_TASK = _track_background_task(rag_task, "background_rag_init")
+    # Defer the whole knowledge-base startup (embedding/reranker route
+    # resolution, model loading and indexing) until the user confirms
+    # entering the chat.  A reconfigure pass must not touch the index.
+    vectorstore = None
+    is_rag_active = False
+    rag_signature = None
+    rag_task = None
+    rag_last_check = 0.0
+    rag_pending = bool(docs_input)
     configuration.complete_step(ConfigStep.RAG_RUNTIME)
     skills_folder_input = (
         skills_folder_default
@@ -1667,7 +1649,8 @@ async def _build_session_setup(
         configuration=configuration,
         workspace_enabled=True,
         rag_enabled=bool(docs_input),
-        rag_detail="" if is_rag_active or not docs_input else "index unavailable",
+        rag_detail=("" if not rag_pending else "index pending confirmation"),
+        rag_pending=rag_pending,
         workspace_label=str(SandboxManager.get_root()),
         rag_label=docs_input,
     )

@@ -331,6 +331,9 @@ async def _run_agent_cli_session(
             continue
         if isinstance(selected, str):
             return "reconfigure"
+        if getattr(selected, "setup", None) is not None:
+            # Confirmation may have loaded the deferred RAG state.
+            setup = selected.setup
         _turns_result = await _run_turns_phase(
             selected=selected,
             memory=memory,

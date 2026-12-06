@@ -96,6 +96,32 @@ def pytest_terminal_summary(terminalreporter):
             terminalreporter.write_line(nodeid)
 
 
+@pytest.fixture(autouse=True)
+def _restore_workspace_root():
+    """Restore the sandbox root after a test that changes it.
+
+    Profiling tests point the root at their own temporary workspace; without
+    restoring it, later tests would auto-detect that stale directory as the
+    project workspace.
+    """
+    original = SandboxManager.root_dir
+    yield
+    SandboxManager.root_dir = original
+
+
+@pytest.fixture(autouse=True)
+def _isolate_provider_state(tmp_path, monkeypatch):
+    """Keep the developer's remembered provider out of every test.
+
+    Integration tests otherwise resume whatever provider an earlier test
+    persisted into ``~/.config/private_agent``, which made them
+    order-dependent and unable to script their own pickers.
+    """
+    monkeypatch.setenv(
+        "PRIVATE_AGENT_PROVIDER_STATE", str(tmp_path / "last_provider.json")
+    )
+
+
 @pytest.fixture
 def temp_db():
     with tempfile.NamedTemporaryFile(delete=False, suffix=".db") as temporary_file:
