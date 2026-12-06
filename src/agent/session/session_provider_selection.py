@@ -115,7 +115,10 @@ async def select_provider(
                 registry=EndpointRegistry.from_config(_rt.APP_CONFIG),
                 console=_ui_console,
                 interactive=interactive,
-                embedding_enabled=str(getattr(_rt, "EMBEDDING_PROVIDER", "")).strip().lower() != "none",
+                embedding_enabled=str(getattr(_rt, "EMBEDDING_PROVIDER", ""))
+                .strip()
+                .lower()
+                != "none",
             )
         except Exception:  # noqa: BLE001 - fall back to post-confirm route resolution
             preselected_routes = None

@@ -9,7 +9,6 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field, fields
 from typing import Any
 
-from rich.console import Group
 from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
@@ -71,7 +70,9 @@ class SessionStats:
     summary_tokens: int = 0
     summary_seconds: float = 0.0
     summary_saved: bool = False
-    _lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False, compare=False)
+    _lock: threading.Lock = field(
+        default_factory=threading.Lock, init=False, repr=False, compare=False
+    )
 
     def record_model_call(
         self,
@@ -206,9 +207,13 @@ def build_stats_table(stats: SessionStats, info: dict[str, Any]) -> Panel:
     for idx, (group_title, rows) in enumerate(groups):
         if idx > 0:
             table.add_row("", "")
-        table.add_row(Text(f"── {group_title} ──", style=resolve_style("accent_alt")), Text(""))
+        table.add_row(
+            Text(f"── {group_title} ──", style=resolve_style("accent_alt")), Text("")
+        )
         for metric, val in rows:
-            table.add_row(Text(str(metric), style=resolve_style("value")), Text(str(val)))
+            table.add_row(
+                Text(str(metric), style=resolve_style("value")), Text(str(val))
+            )
 
     return Panel(
         table,

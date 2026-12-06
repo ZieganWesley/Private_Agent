@@ -70,9 +70,8 @@ class TerminalShell:
         if not self._entered:
             return
         self._entered = False
-        with _LOCK:
-            with contextlib.suppress(ValueError):
-                _ACTIVE_SHELLS.remove(self)
+        with _LOCK, contextlib.suppress(ValueError):
+            _ACTIVE_SHELLS.remove(self)
         restored = False
         with contextlib.suppress(AttributeError, OSError, ValueError):
             if hasattr(self.console, "set_alt_screen"):

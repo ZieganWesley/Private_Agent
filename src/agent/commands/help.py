@@ -28,14 +28,14 @@ def print_help(
     console: Any = None,
 ) -> None:
     """Print the help tree, paging it when the reader is on a terminal."""
+    from ui.chat_screen import active_chat_screen
+
     from ..interactive import (
         help_page_lines,
         help_renderable,
         print_help_pages,
         wait_for_next_help_page,
     )
-
-    from ui.chat_screen import active_chat_screen
 
     renderable = help_renderable(grouped)
     target = console if console is not None else session_ui.console

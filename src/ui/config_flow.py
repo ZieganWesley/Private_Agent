@@ -493,7 +493,9 @@ def build_configuration_summary(
     add("Permission Mode", permission)
     add("Workspace", workspace)
     add("Session", session_id or "new session")
-    resolved_mode = mode if mode is not None else ("rag" if (rag_active or rag_pending) else "chat")
+    resolved_mode = (
+        mode if mode is not None else ("rag" if (rag_active or rag_pending) else "chat")
+    )
     add("Mode", resolved_mode)
 
     return Panel(

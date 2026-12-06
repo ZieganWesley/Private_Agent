@@ -232,7 +232,10 @@ def runtime_info_panel(
 
     rows: list[tuple[str, Any]] = [
         ("Model", Text(sanitize_terminal_text(model), style="bold")),
-        ("Provider", Text(sanitize_terminal_text(provider), style=resolve_style("accent"))),
+        (
+            "Provider",
+            Text(sanitize_terminal_text(provider), style=resolve_style("accent")),
+        ),
         ("RAG Dir", Text(sanitize_terminal_text(rag), style=resolve_style("muted"))),
         ("Isolation", Text(str(isolation), style=resolve_style("border.success"))),
     ]

@@ -1,6 +1,6 @@
+import configparser
 import contextlib
 import inspect
-import configparser
 import json
 import os
 import pathlib
@@ -132,7 +132,6 @@ def _categorized_config_for_file(config: dict, merged: dict) -> dict:
     return categorized
 
 
-
 _CONFIG_VALUE_HINTS: dict[tuple[str, str], str] = {
     ("models", "thinking_enabled_by_default"): "type: bool | values: true, false",
     ("models", "thinking_effort"): "type: str | values: low, medium, high",
@@ -230,7 +229,11 @@ def _parse_conf_value(raw: str) -> Any:
         return False
     if lowered == "null":
         return None
-    if cleaned[0] in '{["' or cleaned[0].isdigit() or (cleaned[0] == "-" and len(cleaned) > 1):
+    if (
+        cleaned[0] in '{["'
+        or cleaned[0].isdigit()
+        or (cleaned[0] == "-" and len(cleaned) > 1)
+    ):
         try:
             return json.loads(cleaned)
         except json.JSONDecodeError:
@@ -271,7 +274,8 @@ def _parse_config_text(content: str) -> dict[str, Any]:
             )
         return data
     parser = configparser.ConfigParser(interpolation=None)
-    parser.optionxform = str  # preserve exact key case
+    # Preserve exact key case.
+    parser.optionxform = str  # type: ignore[method-assign, assignment]
     parser.read_string(content)
     parsed: dict[str, Any] = {}
     for section in parser.sections():
@@ -279,6 +283,7 @@ def _parse_config_text(content: str) -> dict[str, Any]:
             key: _parse_conf_value(val) for key, val in parser.items(section)
         }
     return parsed
+
 
 def _persist_categorized_config(config: dict) -> None:
     """Atomically migrate old flat settings and materialize new categorized defaults."""
@@ -386,9 +391,11 @@ def load_or_create_config() -> dict:
                 if isinstance(legacy_data, dict):
                     merged = _merge_config(legacy_data)
                     merged = _deep_merge_config(merged, load_project_config())
-                    _persist_categorized_config(_categorized_config_for_file(legacy_data, merged))
+                    _persist_categorized_config(
+                        _categorized_config_for_file(legacy_data, merged)
+                    )
                     return merged
-            except (json.JSONDecodeError, ValueError, OSError):
+            except json.JSONDecodeError, ValueError, OSError:
                 pass
         try:
             CONFIG_FILE_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -398,7 +405,9 @@ def load_or_create_config() -> dict:
                 0o600,
             )
             with os.fdopen(descriptor, "w", encoding="utf-8") as config_file:
-                config_file.write(serialize_config(DEFAULT_CONFIG, target_path=CONFIG_FILE_PATH))
+                config_file.write(
+                    serialize_config(DEFAULT_CONFIG, target_path=CONFIG_FILE_PATH)
+                )
         except FileExistsError:
             pass
         except (ValueError, OSError) as e:

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from ui.console import confirm_prompt_text
-
 import asyncio
 import json
 import pathlib
@@ -32,10 +30,11 @@ from config import (
 )
 from database import PersistentMemory
 from repository_intelligence.memory_ranking import rank_memories
+from ui.console import confirm_prompt_text
 from utils.run_logging import RUN_LOGGER
 
 from .console import console, resolve_style
-from .learning import _run_learning_maintenance, _run_learning_suggestion
+from .learning import _run_learning_suggestion
 from .prompts import token_count as _token_count
 
 
@@ -660,13 +659,22 @@ async def _run_memory_maintenance(
                             target_sid = target
                             break
                 if not target_sid:
-                    console.print(f"[warning]SQLite session '{target}' not found.[/warning]")
+                    console.print(
+                        f"[warning]SQLite session '{target}' not found.[/warning]"
+                    )
                     continue
                 confirm = (
-                    await ask(
-                        confirm_prompt_text(f"Delete SQLite session '{target_sid}' and its history?", default=False)
+                    (
+                        await ask(
+                            confirm_prompt_text(
+                                f"Delete SQLite session '{target_sid}' and its history?",
+                                default=False,
+                            )
+                        )
                     )
-                ).strip().lower()
+                    .strip()
+                    .lower()
+                )
                 if confirm in {"y", "yes"}:
                     memory.clear_history(session_id=target_sid)
                     console.print(f"[info]Deleted SQLite session {target_sid}.[/info]")
@@ -674,7 +682,9 @@ async def _run_memory_maintenance(
                     console.print("[info]Deletion cancelled.[/info]")
                 continue
             if command.lower().startswith("sql"):
-                console.print("[warning]Use: sql list, sql status, or sql delete <ID|session>.[/warning]")
+                console.print(
+                    "[warning]Use: sql list, sql status, or sql delete <ID|session>.[/warning]"
+                )
                 continue
             if command.lower().startswith("learn"):
                 try:
@@ -828,7 +838,10 @@ async def _run_memory_maintenance(
                                     f"[warning]RAG state is damaged: {detail}\n"
                                     "Preserve the old index and rebuild? Type REBUILD: [/warning]"
                                 )
-                                if (input_fn is not None and not asyncio.iscoroutinefunction(input_fn))
+                                if (
+                                    input_fn is not None
+                                    and not asyncio.iscoroutinefunction(input_fn)
+                                )
                                 else console.input(
                                     f"[warning]RAG state is damaged: {detail}\n"
                                     "Preserve the old index and rebuild? Type REBUILD: [/warning]"

@@ -1574,7 +1574,9 @@ async def _build_session_setup(
     resume_prompt = (
         (
             lambda latest: _input(
-                confirm_prompt_text(f"Resume latest session '{latest}'?", default=True, level="info")
+                confirm_prompt_text(
+                    f"Resume latest session '{latest}'?", default=True, level="info"
+                )
             )
         )
         if interactive and not configuration.enabled

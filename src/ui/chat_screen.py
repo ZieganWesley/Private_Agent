@@ -41,10 +41,10 @@ from .completion import Suggestion
 from .console import resolve_style
 from .markdown_view import markdown_renderable
 from .markup import sanitize_terminal_text
+from .power_profile import POWER_MANAGER
 from .startup import capability_icons, ready_header
 from .state import StatusState
-from .power_profile import POWER_MANAGER
-from .theme import ACCESSIBLE_ENV, REDUCED_MOTION_ENV
+from .theme import ACCESSIBLE_ENV
 from .transcript_model import TranscriptModel
 
 _ACTIVE_SCREEN: ChatScreenUI | None = None
@@ -274,8 +274,8 @@ def _read_bracketed_paste(fd: int, *, timeout: float = 0.05) -> str:
         if not raw:
             break
         buf.append(raw)
-        if len(buf) >= len(marker) and "".join(buf[-len(marker):]) == marker:
-            del buf[-len(marker):]
+        if len(buf) >= len(marker) and "".join(buf[-len(marker) :]) == marker:
+            del buf[-len(marker) :]
             break
     pasted = "".join(buf).replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
     return "".join(ch for ch in pasted if ch.isprintable())
@@ -676,7 +676,7 @@ class ChatScreenUI:
         items: list[RenderableType] = list(self.history)
         streaming = self.streaming_renderable
         has_streaming = streaming is not None
-        if has_streaming:
+        if streaming is not None:
             items.append(streaming)
 
         total = len(items)
@@ -768,7 +768,10 @@ class ChatScreenUI:
                 Text.assemble(
                     ("You › ", resolve_style("input.prompt")),
                     (self.input_buffer, resolve_style("input.text")),
-                    ("" if os.environ.get(ACCESSIBLE_ENV) else "█", resolve_style("input.cursor")),
+                    (
+                        "" if os.environ.get(ACCESSIBLE_ENV) else "█",
+                        resolve_style("input.cursor"),
+                    ),
                 )
             )
             if self._live_input:
@@ -815,9 +818,13 @@ class ChatScreenUI:
         accent = resolve_style(f"ribbon.accent.{suffix}")
         status_style = resolve_style(f"ribbon.status.{suffix}")
         meta = resolve_style("ribbon.meta")
-        ctx_style = resolve_style(_context_style(state.context_tokens, state.context_maximum))
+        ctx_style = resolve_style(
+            _context_style(state.context_tokens, state.context_maximum)
+        )
         pwr_raw = POWER_MANAGER.current_profile().mode
-        pwr = {"performance": "perf", "balanced": "bal", "powersave": "save"}.get(pwr_raw, pwr_raw)
+        pwr = {"performance": "perf", "balanced": "bal", "powersave": "save"}.get(
+            pwr_raw, pwr_raw
+        )
 
         model = escape(str(state.model or ""))
         provider = escape(str(state.provider or state.provider_mode or ""))
@@ -829,7 +836,9 @@ class ChatScreenUI:
             effort = "none"
         else:
             thinking = "on"
-            api_effort = caps_map.get("thinking_effort") or caps_map.get("reasoning_effort")
+            api_effort = caps_map.get("thinking_effort") or caps_map.get(
+                "reasoning_effort"
+            )
             effort = escape(str(state.thinking_effort or api_effort or "medium"))
         permission = escape(str(state.permission_mode))
         tools_used = state.tools_used
@@ -880,7 +889,11 @@ class ChatScreenUI:
 
         available = max(width - 4, 20)
         # 1. Wide terminal: fit all ribbon groups on a single line.
-        single_parts = [*row_top_parts, f"{sep} {row_bottom_parts[0]}", *row_bottom_parts[1:]]
+        single_parts = [
+            *row_top_parts,
+            f"{sep} {row_bottom_parts[0]}",
+            *row_bottom_parts[1:],
+        ]
         single_line = " · ".join(single_parts).replace(f" · {sep} ", f" {sep} ")
         if self._ribbon_fits(single_line, available):
             return [single_line]
@@ -1010,7 +1023,11 @@ class ChatScreenUI:
             POWER_MANAGER.set_module_active("streaming", True)
             POWER_MANAGER.mark_activity("stream")
         now = time.monotonic()
-        if force or now - self._last_stream_refresh >= POWER_MANAGER.stream_refresh_interval():
+        if (
+            force
+            or now - self._last_stream_refresh
+            >= POWER_MANAGER.stream_refresh_interval()
+        ):
             self._last_stream_refresh = now
             self.refresh()
 
@@ -1066,7 +1083,6 @@ class ChatScreenUI:
     def _start_live(self) -> None:
         if self._live is not None or not self._started:
             return
-        from .terminal_shell import terminal_shell_active
 
         self._live = Live(
             self.render(),
@@ -1268,7 +1284,11 @@ class ChatScreenUI:
 
     def _submit_buffer(self) -> str:
         result = self.input_buffer.strip()
-        if result and self._input_history is not None and hasattr(self._input_history, "append_string"):
+        if (
+            result
+            and self._input_history is not None
+            and hasattr(self._input_history, "append_string")
+        ):
             with contextlib.suppress(Exception):  # noqa: BLE001 - best effort history append
                 self._input_history.append_string(result)
         self.input_buffer = ""
@@ -1376,12 +1396,9 @@ class ChatScreenUI:
                 # already Tab-cycled to a complete /thinking or /effort value.
                 stripped = self.input_buffer.strip()
                 parts = stripped.split()
-                already_complete_toggle = (
-                    len(parts) == 2
-                    and (
-                        (parts[0] == "/thinking" and parts[1] in {"on", "off"})
-                        or (parts[0] == "/effort" and parts[1] in {"low", "medium", "high"})
-                    )
+                already_complete_toggle = len(parts) == 2 and (
+                    (parts[0] == "/thinking" and parts[1] in {"on", "off"})
+                    or (parts[0] == "/effort" and parts[1] in {"low", "medium", "high"})
                 )
                 if (
                     not already_complete_toggle

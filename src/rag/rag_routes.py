@@ -263,8 +263,6 @@ def choose_rerank_route(
     return route
 
 
-
-
 def preselect_multiple_rag_routes(
     *,
     runtimes: Any,

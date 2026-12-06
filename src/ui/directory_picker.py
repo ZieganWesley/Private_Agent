@@ -13,13 +13,12 @@ from typing import Any
 
 from rich.console import Group
 from rich.live import Live
-
-from .power_profile import POWER_MANAGER
 from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
 from .console import resolve_style
+from .power_profile import POWER_MANAGER
 
 
 @dataclass(frozen=True)

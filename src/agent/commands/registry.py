@@ -160,7 +160,7 @@ _HELP_GROUP_MEMBERS: dict[str, list[str]] = {
         "/plan",
         "/code",
         "/thinking",
-            "/effort",
+        "/effort",
         "/think-status",
         "/top",
         "/bottom",

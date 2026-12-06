@@ -12,7 +12,6 @@ import os
 import select
 import sys
 import threading
-import time
 from collections.abc import Callable
 from typing import Protocol, runtime_checkable
 
@@ -126,7 +125,9 @@ class InputChannel:
                     self._paused_ack.set()
                     self._wake.clear()
                     if self._paused.is_set() and not self._stop.is_set():
-                        self._wake.wait(timeout=max(0.25, POWER_MANAGER.pause_poll_interval()))
+                        self._wake.wait(
+                            timeout=max(0.25, POWER_MANAGER.pause_poll_interval())
+                        )
                     continue
                 try:
                     line = screen.read_live_line(

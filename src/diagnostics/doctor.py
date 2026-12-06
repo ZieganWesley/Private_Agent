@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from ui.console import confirm_prompt_text
-
 import contextlib
 import copy
 import difflib
@@ -25,7 +23,7 @@ from platform_support import (
     format_install_command,
     system_dependency_status,
 )
-from ui.console import console
+from ui.console import confirm_prompt_text, console
 from ui.status_view import StatusSection, status_panel
 
 ENDPOINT_PROBE_TIMEOUT_SECONDS = 0.75
@@ -616,7 +614,15 @@ def doctor_interactive() -> int:
     for key, value in info.items():
         console.print(f"  {key}: {value}")
     try:
-        answer = console.input(confirm_prompt_text("Is this information correct?", default=False, level="info")).strip().lower()
+        answer = (
+            console.input(
+                confirm_prompt_text(
+                    "Is this information correct?", default=False, level="info"
+                )
+            )
+            .strip()
+            .lower()
+        )
     except EOFError, KeyboardInterrupt:
         answer = ""
     if answer not in {"y", "yes"}:

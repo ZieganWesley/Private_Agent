@@ -203,7 +203,9 @@ def validate_mcp_server_config(server_name: str, server_config: dict) -> dict[st
     return {
         "name": server_name,
         "transport": transport,
-        "target": server_config.get("command") if transport == "stdio" else server_config.get("url"),
+        "target": server_config.get("command")
+        if transport == "stdio"
+        else server_config.get("url"),
         "valid": True,
     }
 
@@ -220,7 +222,9 @@ def inspect_configured_mcp_servers(
             results.append(
                 {
                     "name": str(name),
-                    "transport": cfg.get("transport", "unknown") if isinstance(cfg, dict) else "invalid",
+                    "transport": cfg.get("transport", "unknown")
+                    if isinstance(cfg, dict)
+                    else "invalid",
                     "target": "",
                     "valid": False,
                     "error": str(exc),

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from ui.console import confirm_prompt_text
-
 import logging
 import re
 import sqlite3
@@ -21,6 +19,7 @@ from config import (
 )
 from database import PersistentMemory
 from skills import create_skill_file
+from ui.console import confirm_prompt_text
 
 from .console import console, resolve_style
 
@@ -567,7 +566,11 @@ def _offer_skill_capture(
         return
     consent = (
         console.input(
-            confirm_prompt_text("May I draft a reusable Markdown skill from this verified task?", default=False, level="info")
+            confirm_prompt_text(
+                "May I draft a reusable Markdown skill from this verified task?",
+                default=False,
+                level="info",
+            )
         )
         .strip()
         .lower()
@@ -752,7 +755,9 @@ async def _run_learning_maintenance_async(
             )
         )
         if (
-            await _ask("Review this task-derived proposal? Type PREVIEW TASK LEARNING: ")
+            await _ask(
+                "Review this task-derived proposal? Type PREVIEW TASK LEARNING: "
+            )
         ).strip() != "PREVIEW TASK LEARNING":
             console.print("[warning]Learning proposal cancelled.[/warning]")
             return

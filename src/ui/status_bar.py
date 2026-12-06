@@ -22,9 +22,9 @@ from typing import Any
 from rich.console import Console
 from rich.live import Live
 
+from .power_profile import POWER_MANAGER
 from .ribbon import ribbon_text, status_ribbon
 from .state import StatusState
-from .power_profile import POWER_MANAGER
 from .theme import ACCESSIBLE_ENV, NO_COLOR_ENV
 
 _ACTIVE_FOOTERS: dict[int, StatusBar] = {}

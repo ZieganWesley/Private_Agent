@@ -711,8 +711,7 @@ class RepositoryIndex:
                     )
             except Exception:  # noqa: BLE001 - fall back to sequential parsing
                 return [
-                    _parse_file_impl(path, rel, suffix)
-                    for path, rel, suffix in pending
+                    _parse_file_impl(path, rel, suffix) for path, rel, suffix in pending
                 ]
         payloads = [(str(path), rel, suffix) for path, rel, suffix in pending]
         chunk_size = max(1, len(payloads) // (worker_cap * 4))

@@ -70,14 +70,10 @@ def start_chat_surface(
         import agent.runtime as _runtime_mod
 
         if _runtime_mod._thinking_commands_disabled_for(capabilities):
-            disabled_commands.update(
-                {"/thinking", "/effort", "/think-status"}
-            )
+            disabled_commands.update({"/thinking", "/effort", "/think-status"})
     except Exception:  # noqa: BLE001 - capability lookup is best effort
         if not bool((capabilities or {}).get("thinking")):
-            disabled_commands.update(
-                {"/thinking", "/effort", "/think-status"}
-            )
+            disabled_commands.update({"/thinking", "/effort", "/think-status"})
     try:
         from agent.commands import registry as _registry
 

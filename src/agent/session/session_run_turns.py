@@ -159,6 +159,7 @@ async def run_turns(
     async def maintenance_prompt(prompt: str) -> str:
         """Ask one maintenance question inside the chat pane."""
         import re as _re
+
         from rich.markup import MarkupError
         from rich.text import Text
 
@@ -571,7 +572,7 @@ async def run_turns(
             if _footer_action == "thinking" and user_input in {
                 "/thinking on",
                 "/thinking off",
-                            }:
+            }:
                 from ..commands import think as _think_command
 
                 thinking_enabled, new_llm, new_llm_with_tools = (
@@ -1815,7 +1816,9 @@ async def run_turns(
                     )
                 return response
 
-            from ..commands.mission_runtime import active_mission_controls_hint as _active_mission_hint
+            from ..commands.mission_runtime import (
+                active_mission_controls_hint as _active_mission_hint,
+            )
 
             _turn_mode = (
                 "agentic"

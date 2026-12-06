@@ -441,8 +441,12 @@ def start_session_surface(
     return session_ui, screen
 
 
-__all__ = ["SessionUI", "close_active_sessions",
-    "notify_tool_call", "start_session_surface"]
+__all__ = [
+    "SessionUI",
+    "close_active_sessions",
+    "notify_tool_call",
+    "start_session_surface",
+]
 
 
 def notify_tool_call() -> None:

@@ -84,7 +84,7 @@ def _help_groups() -> dict[str, list[str]]:
             "/plan",
             "/code",
             "/thinking",
-                    "/effort",
+            "/effort",
             "/think-status",
             "/top",
             "/bottom",
@@ -347,9 +347,10 @@ def _resize_refresh_hook(on_resize: Callable[[], None]) -> Callable[[], None]:
 
             loop = asyncio.get_running_loop()
             if hasattr(_signal, "SIGWINCH"):
-                resized = asyncio.Event()
+                resize_event = asyncio.Event()
+                resized: asyncio.Event | None = resize_event
                 try:
-                    loop.add_signal_handler(_signal.SIGWINCH, resized.set)
+                    loop.add_signal_handler(_signal.SIGWINCH, resize_event.set)
                 except NotImplementedError, RuntimeError, ValueError:
                     resized = None
                 if resized is not None:
@@ -363,7 +364,9 @@ def _resize_refresh_hook(on_resize: Callable[[], None]) -> Callable[[], None]:
                             last_size = size
                             await run_in_terminal(on_resize)
                     finally:
-                        with contextlib.suppress(NotImplementedError, RuntimeError, ValueError):
+                        with contextlib.suppress(
+                            NotImplementedError, RuntimeError, ValueError
+                        ):
                             loop.remove_signal_handler(_signal.SIGWINCH)
             from ui.power_profile import POWER_MANAGER
 

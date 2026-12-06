@@ -930,7 +930,7 @@ def search_workspace_symbols(
                     matches.append(f"{relative}:{line_number}: {line.strip()[:300]}")
                     if len(matches) >= limit:
                         break
-            except (_SearchLimitExceeded, UnicodeDecodeError):
+            except _SearchLimitExceeded, UnicodeDecodeError:
                 continue
             if len(matches) >= limit:
                 break
