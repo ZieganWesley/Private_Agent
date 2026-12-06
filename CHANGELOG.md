@@ -1,5 +1,101 @@
 # Changelog
 
+## v0.4.3 - 2026-12-06
+
+## Highlights
+
+- Reworked the full-screen terminal surface around an owned alternate screen,
+  safe paste/key handling, and responsive status ribbon.
+- Added adaptive power management for free-threaded Python 3.14, with bounded
+  worker pools and event-driven waits instead of busy loops.
+- Migrated user configuration to the section-based `private_config.conf` format
+  and added richer maintenance, task, and RAG-route flows.
+
+## Terminal lifecycle and input
+
+- `TerminalShell` now owns alternate-screen entry/exit (`ESC[?1049h` /
+  `ESC[?1049l`), restores cursor/SGR/input modes on exit, and registers an
+  `atexit` safety net. Pre-existing scrollback is preserved.
+- `ChatScreenUI` uses `Live(..., screen=True, auto_refresh=False)` with explicit
+  repaints, an `RLock`, and deferred `SIGWINCH` resizing to avoid signal-handler
+  deadlocks.
+- Line-level scrolling with `Shift+Up`/`Shift+Down`, `PgUp`/`PgDn`, `Home`/`End`,
+  and `/up`/`/down`.
+- Up/Down cycle input history when completion is closed, preserving drafts;
+  when completion is open they navigate suggestions.
+- `/effort` and `/thinking` completion rotate through all candidates, honour
+  provider-declared `supported_efforts`, strike through disabled entries, and
+  submit immediately once a complete argument is selected.
+- Bracketed paste, `modifyOtherKeys`, and Kitty CSI-u disambiguation prevent
+  pasted `Ctrl+C`/newlines from interrupting or stopping a turn, while plain
+  `Ctrl+C` still interrupts.
+
+## Status ribbon, modes, and commands
+
+- Responsive ribbon: one line on wide terminals, two lines at medium widths
+  (`>= 80` columns), and a compact primary line below 80 columns.
+- High-contrast `READY`/`BUSY` status pill verified at WCAG 4.5:1 across
+  16-colour, 256-colour, and truecolor themes; emoji removed from `src/`.
+- Live ribbon updates on every `SessionUI` binding/setter change, including
+  thinking/effort, tool calls, RAG state, and power profile.
+- Dynamic session modes: `chat` without an active RAG KB, `rag` with an active
+  or pending KB, and `agentic` during mission turn loops.
+- Mid-turn `/expand` and `/last [N]` render full tool output immediately without
+  queuing a steering message.
+- Removed the duplicate `/think` alias; `/thinking` and `/think-status` remain.
+
+## Startup, maintenance, and configuration
+
+- Multi-model RAG route selection runs after provider/model selection and before
+  `Configuration Complete — Ready for Chat` whenever more than one embedding or
+  reranker model is available.
+- Unified `[y/N]` / `[Y/n]` prompts through `confirm_prompt_text()` and
+  `parse_confirm_answer()`.
+- `/maintenance` adds `sessions`, `sql list`, `sql status`, and
+  `sql delete <ID|session>` with confirmation, using the same table layout as
+  episodic memory. `/tasks` shares that header and table design.
+- User configuration moved to `~/.config/private_agent/private_config.conf`
+  with section-based keys, same-line type/value comments, quote-aware comment
+  stripping, atomic `0o600` writes, symlink guards, and migration from
+  `private_config.json`.
+
+## Performance and concurrency
+
+- `AdaptivePowerManager` selects `performance`, `balanced`, or `powersave`
+  polling intervals, stream repaint cadence, and worker caps from active modules
+  and idle time.
+- Replaced busy-spin waits with `InputChannel._wake` (`threading.Event`) and
+  `SIGWINCH` handlers in `interactive._watch_resize`.
+- Repository indexing uses a bounded `ThreadPoolExecutor` on free-threaded
+  Python and a capped `ProcessPoolExecutor` on GIL builds.
+- Workspace text and symbol searches stream files line by line; the RAG chunk
+  cache is lock-guarded and bounded to 256 files.
+- `SessionStats`, `StatusBar`, and `TranscriptModel` are explicitly lock-guarded.
+- `scripts/perf_check.py` now records adaptive-power and responsive-ribbon
+  timings as informational reference values alongside the gated ratios.
+- CI and the weekly perf workflow upload the full `perf-report.txt` artifact,
+  so a failing gate exposes its exact ratios instead of a truncated job log.
+- Re-recorded the performance baseline on the GitHub Actions Ubuntu 26.04
+  runner. The UI ratios moved `0.0021 -> 0.0034` and scroll render moved
+  `0.0043 -> 0.0055` across two runs with ~15% variance; the old UI values
+  came from the 2-core Azure reference machine, and v0.4.2 / this release
+  measured the same on one machine, so this is a baseline correction, not a
+  code regression.
+
+## MCP and verification
+
+- Added `validate_mcp_server_config()`, `inspect_configured_mcp_servers()`,
+  thread-safe connector locking, and `ConfiguredMCPConnector` with sync
+  validation and async tool loading.
+- Added regression coverage for power profiles, UI command interactions, chat
+  screen input, and recent UI/power/mode/RAG changes.
+- Added import and CLI `--help` smoke tests plus coverage for the perf
+  completion benchmark's disabled-command policy and adaptive reference values.
+- Resolved the CI lint/type blockers in `src/` (import order, formatting, and
+  three type-narrowing fixes) without behavior changes.
+- Full suite: 2030 passed, 17 skipped, 0 failed (Python 3.14, 2.4 GB virtual
+  memory limit).
+
 ## v0.4.2 - 2026-12-06
 
 ## Bug Fixes
