@@ -18,7 +18,8 @@ code quality, with the fixes applied and the remaining follow-ups.
 - **Medium** Heavy optional imports (RAG, media, skills, learning) are lazy, so
   the core import stays inside the 1.5 s CI budget
   (`scripts/check_import_budget.py`).
-- **Medium** Repository indexing uses process-pool parsing for 8+ files
+- **Medium** Repository indexing uses a bounded thread pool on free-threaded
+  Python 3.14 and capped process-pool parsing on GIL builds for 8+ files
   (`src/repository_intelligence/indexer.py`).
 - **Medium** Targeted performance benchmarks (startup import, RAG refresh,
   scroll render, completion, calculator/tool evaluation, sandbox path
@@ -124,7 +125,7 @@ Guard tests: `tests/unit/test_ui_boundaries.py`, `tests/unit/test_status.py`,
 
 - **Low** Ruff lint and format checks pass, and both run with mypy in
   pre-commit (`.pre-commit-config.yaml`); the full hook chain passes.
-- **Low** The full test suite passes: 1919 passed, 18 skipped, 0 failed.
+- **Low** The full test suite passes: 2018 passed, 17 skipped, 0 failed.
 - **Low** MyPy is blocking for every module in `[tool.mypy] files`, which
   covers all of `src`, and runs in CI without `continue-on-error`; the
   `psutil` annotation relies on the `types-psutil` stub declared in the dev

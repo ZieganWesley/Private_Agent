@@ -92,7 +92,9 @@ def test_maintenance_menu_runs_inside_the_chat_pane_and_returns(tmp_path):
 
     # The menu and its question are part of the chat transcript, not a raw
     # prompt painted below the live frame.
-    assert "Commands: list, sessions, sql list|status|delete" in maintenance, maintenance
+    assert "Commands: list, sessions, sql list|status|delete" in maintenance, (
+        maintenance
+    )
     assert "ask <ID> <question>" in maintenance, maintenance
     assert "[Memory maintenance]" in maintenance, maintenance
     assert "Maintenance [" in maintenance, maintenance

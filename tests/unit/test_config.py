@@ -67,7 +67,10 @@ def test_config_creates_private_default_file(tmp_path, monkeypatch):
     assert settings["agent"]["visible_reasoning"] is False
     assert settings["tools"]["override_tool_list"] == []
     assert settings["logging"]["debug_enabled"] == 0
-    assert config._parse_config_text(config_path.read_text(encoding="utf-8")) == config.DEFAULT_CONFIG
+    assert (
+        config._parse_config_text(config_path.read_text(encoding="utf-8"))
+        == config.DEFAULT_CONFIG
+    )
     assert stat.S_IMODE(config_path.stat().st_mode) == 0o600
 
 
@@ -101,7 +104,9 @@ def test_custom_system_prompt_is_preserved_in_user_config(tmp_path, monkeypatch)
 
     assert settings["agent"]["system_prompt"] == "Follow our project conventions."
     assert (
-        config._parse_config_text(config_path.read_text(encoding="utf-8"))["agent"]["system_prompt"]
+        config._parse_config_text(config_path.read_text(encoding="utf-8"))["agent"][
+            "system_prompt"
+        ]
         == "Follow our project conventions."
     )
 
@@ -581,5 +586,8 @@ def test_conf_serialization_has_sections_and_inline_type_value_comments(tmp_path
     assert "[permissions]" in rendered
     assert "# type: str | values: low, medium, high" in rendered
     parsed = config._parse_config_text(rendered)
-    assert parsed["models"]["thinking_effort"] == config.DEFAULT_CONFIG["models"]["thinking_effort"]
+    assert (
+        parsed["models"]["thinking_effort"]
+        == config.DEFAULT_CONFIG["models"]["thinking_effort"]
+    )
     assert parsed["models"]["thinking_enabled_by_default"] is False

@@ -115,6 +115,13 @@ def test_main_accepts_check_and_rejects_combining_it_with_update(capsys):
     )
 
 
+def test_adaptive_power_benchmark_reports_numeric_samples():
+    result = perf_check.bench_adaptive_power_and_ribbon()
+
+    assert set(result) == {"power_profile_1000_ms", "ribbon_responsive_150_ms"}
+    assert all(isinstance(value, float) and value >= 0 for value in result.values())
+
+
 def test_committed_baseline_covers_every_compared_benchmark():
     baseline = json.loads(perf_check.BASELINE_PATH.read_text(encoding="utf-8"))
 

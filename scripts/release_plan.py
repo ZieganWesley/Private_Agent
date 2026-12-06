@@ -252,6 +252,23 @@ def determine_bump(entries: list[Entry], commits: list[Commit]) -> str:
     return "none"
 
 
+def _release_notes_override(version: str, cwd: Path | str | None = None) -> str | None:
+    """Return curated release notes committed under ``docs/release-notes``.
+
+    A maintainer can commit ``docs/release-notes/vX.Y.Z.md`` to give a release
+    a hand-written, detailed description instead of the generated commit
+    list. The file must start with a Markdown heading; a missing heading is
+    added so the changelog renderer can split it from its body.
+    """
+    path = _project_dir(cwd) / "docs" / "release-notes" / f"v{version}.md"
+    if not path.is_file():
+        return None
+    text = path.read_text(encoding="utf-8").strip()
+    if not text.startswith("#"):
+        text = f"# private-agent v{version}\n\n{text}"
+    return text.rstrip() + "\n"
+
+
 def _render_notes(
     version: str, entries: tuple[Entry, ...], merged_prs: tuple[int, ...]
 ) -> str:
@@ -357,7 +374,9 @@ def build_plan(
         next_version = version if bump == "none" else bump_version(version, bump)
         has_changes = bump != "none"
 
-    notes = _render_notes(next_version, entries, merged_prs)
+    notes = _release_notes_override(next_version, cwd) or _render_notes(
+        next_version, entries, merged_prs
+    )
     return ReleasePlan(
         current_version=version,
         previous_tag=previous_tag,

@@ -168,3 +168,7 @@ General optimization techniques (with their measurement rules) live in
 
 - **`AdaptivePowerManager` (`src/ui/power_profile.py`)**: Dynamically selects `performance` (`0.05s` poll, `~24 Hz` stream repaint cap, up to `4` workers), `balanced` (`0.15s` poll, `15 Hz` repaint, up to `2` workers), or `powersave` (`0.50s` poll, `4 Hz` repaint cap, `1` worker) based on active modules and idle time (`2s` burst, `15s` warm-idle threshold).
 - **Zero-Spin Event Waits**: `InputChannel` uses `self._wake` (`threading.Event`) for pause/resume/stop synchronization, and `interactive._watch_resize` uses `SIGWINCH` signal handlers on POSIX instead of fixed `10 Hz` polling.
+- **Informational Benchmarks**: `scripts/perf_check.py` records
+  `power_profile_1000_ms` and `ribbon_responsive_150_ms` in
+  `reference_seconds`. They are visible in the report but are not compared
+  against the baseline, so they cannot fail the performance gate.

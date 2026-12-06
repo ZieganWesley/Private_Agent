@@ -12,7 +12,9 @@ from rich.console import Console
 from rich.text import Text
 
 
-def test_indexer_uses_thread_pool_when_gil_disabled(monkeypatch, tmp_path: Path) -> None:
+def test_indexer_uses_thread_pool_when_gil_disabled(
+    monkeypatch, tmp_path: Path
+) -> None:
     """Under free-threading (_is_gil_enabled() == False), indexing must use threads."""
     from repository_intelligence.indexer import RepositoryIndex
 
@@ -81,7 +83,7 @@ def test_iter_utf8_lines_streams_and_skips_binary(tmp_path: Path) -> None:
     """_iter_utf8_lines must stream text lines and abort cleanly on binary bytes."""
     import pytest
 
-    from tools.filesystem import _SearchLimitExceeded, _iter_utf8_lines
+    from tools.filesystem import _iter_utf8_lines, _SearchLimitExceeded
 
     text_file = tmp_path / "sample.py"
     text_file.write_text("alpha\nbeta\ngamma\n", encoding="utf-8")
@@ -102,7 +104,12 @@ def test_iter_utf8_lines_streams_and_skips_binary(tmp_path: Path) -> None:
 def test_transcript_model_and_status_bar_thread_safety() -> None:
     """TranscriptModel and StatusBar must tolerate concurrent updates without races."""
     from ui.state import StatusState
-    from ui.status_bar import StatusBar, get_active_footer, register_active_footer, unregister_active_footer
+    from ui.status_bar import (
+        StatusBar,
+        get_active_footer,
+        register_active_footer,
+        unregister_active_footer,
+    )
     from ui.transcript_model import TranscriptModel
 
     model = TranscriptModel(limit=500)

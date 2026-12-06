@@ -200,7 +200,9 @@ def test_removed_footer_commands_are_no_longer_advertised():
 
 def test_capability_icons_uses_unknown_and_no_states():
     assert capability_icons(None) == "T- F- S- R- V- A-"
-    assert capability_icons({"tools": "unknown", "vision": "yes"}) == "T? F- S- R- V✓ A-"
+    assert (
+        capability_icons({"tools": "unknown", "vision": "yes"}) == "T? F- S- R- V✓ A-"
+    )
 
 
 def test_runtime_info_panel_stacks_key_values_on_narrow_terminals():

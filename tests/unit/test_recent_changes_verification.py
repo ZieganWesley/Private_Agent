@@ -7,7 +7,6 @@ import time
 from io import StringIO
 from types import SimpleNamespace
 
-import pytest
 from rich.console import Console
 
 
@@ -140,9 +139,9 @@ def test_start_chat_surface_binds_mode_without_typeerror(tmp_path):
 
 def test_adaptive_power_profile_and_ribbon_status_pill(monkeypatch):
     from ui.chat_screen import ChatScreenUI
+    from ui.console import resolve_style
     from ui.power_profile import AdaptivePowerManager
     from ui.state import StatusState
-    from ui.console import resolve_style
 
     monkeypatch.delenv("PRIVATE_AGENT_REDUCED_MOTION", raising=False)
     monkeypatch.delenv("PRIVATE_AGENT_ACCESSIBLE", raising=False)
@@ -196,7 +195,9 @@ def test_ctrl_shift_copy_paste_and_mid_turn_expand(tmp_path, monkeypatch):
     ctrl = TurnController()
     printed = []
     fake_ui = SimpleNamespace(print=lambda item: printed.append(item))
-    ch = InputChannel(ctrl, screen=screen, session_ui=fake_ui, enabled=True, is_tty=True)
+    ch = InputChannel(
+        ctrl, screen=screen, session_ui=fake_ui, enabled=True, is_tty=True
+    )
     ch.submit("/expand")
     assert printed
     assert ctrl.drain() == []
@@ -243,6 +244,7 @@ def test_ribbon_think_off_none_and_realtime_tool_counter():
 
 def test_up_down_arrows_cycle_input_history_and_effort_cycles_all_three(tmp_path):
     from prompt_toolkit.history import InMemoryHistory
+
     from ui.chat_screen import ChatScreenUI
     from ui.completion import CommandCompleter
 

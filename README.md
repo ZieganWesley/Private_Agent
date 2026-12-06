@@ -113,7 +113,7 @@ ratios against a calibration workload, so they are hardware independent.
 |---|---:|---|
 | Core import time (`cli`, `agent.runtime`, `config`) | 0.870 s | 1.50 s budget, `scripts/check_import_budget.py` |
 | Startup import (wall clock, reference) | 1.078 s | informational |
-| Full test suite | 1919 passed, 18 skipped | `pytest -q` (~130 s) |
+| Full test suite | 2018 passed, 17 skipped | `pytest -q` (~142 s) |
 | Deep profiling workloads | 13 compared | `scripts/regenerate_deep_profiling_baseline.py --check` |
 | Repository index (185 files, 2600 symbols) | 1.145 s (was 1.847 s) | `scripts/benchmark_rag.py` |
 

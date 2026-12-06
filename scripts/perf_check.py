@@ -519,6 +519,31 @@ def measure_startup_ratio(pairs: int = STARTUP_PAIRS) -> tuple[float, float, flo
     )
 
 
+def bench_adaptive_power_and_ribbon() -> dict[str, float]:
+    """Measure AdaptivePowerManager and responsive 1/2-line ribbon rendering."""
+    import time as _t
+    from io import StringIO
+
+    from rich.console import Console
+
+    from ui.chat_screen import ChatScreenUI
+    from ui.power_profile import AdaptivePowerManager
+
+    pm = AdaptivePowerManager()
+    t0 = _t.perf_counter()
+    for _ in range(1000):
+        pm.current_profile()
+    power_ms = (_t.perf_counter() - t0) * 1000.0
+
+    screen = ChatScreenUI(Console(file=StringIO(), width=160, height=30, no_color=True))
+    t1 = _t.perf_counter()
+    for w in (220, 120, 60):
+        for _ in range(50):
+            screen._ribbon_lines(w)
+    ribbon_ms = (_t.perf_counter() - t1) * 1000.0
+    return {"power_profile_1000_ms": power_ms, "ribbon_responsive_150_ms": ribbon_ms}
+
+
 def collect_results() -> dict:
     """Measure everything once and return seconds, ratios and calibration."""
     gc.disable()
@@ -582,6 +607,7 @@ def collect_results() -> dict:
         )
     cpu_calibration = measure_inprocess_calibration()
     token_seconds, counted_tokens = measure_offline_token_count()
+    adaptive = bench_adaptive_power_and_ribbon()
     gc.enable()
     return {
         "ratios": {
@@ -608,6 +634,8 @@ def collect_results() -> dict:
             "keystroke_latency": round(keystroke_seconds, 3),
             "populated_repaint": round(repaint_seconds, 3),
             "offline_token_count": round(token_seconds, 3),
+            "power_profile_1000_ms": round(adaptive["power_profile_1000_ms"], 3),
+            "ribbon_responsive_150_ms": round(adaptive["ribbon_responsive_150_ms"], 3),
         },
         "offline_token_count": counted_tokens,
     }
@@ -728,26 +756,3 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-
-
-def bench_adaptive_power_and_ribbon() -> dict[str, float]:
-    """Measure AdaptivePowerManager and responsive 1/2-line ribbon rendering."""
-    import time as _t
-    from io import StringIO
-    from rich.console import Console
-    from ui.chat_screen import ChatScreenUI
-    from ui.power_profile import AdaptivePowerManager
-
-    pm = AdaptivePowerManager()
-    t0 = _t.perf_counter()
-    for _ in range(1000):
-        pm.current_profile()
-    power_ms = (_t.perf_counter() - t0) * 1000.0
-
-    screen = ChatScreenUI(Console(file=StringIO(), width=160, height=30, no_color=True))
-    t1 = _t.perf_counter()
-    for w in (220, 120, 60):
-        for _ in range(50):
-            screen._ribbon_lines(w)
-    ribbon_ms = (_t.perf_counter() - t1) * 1000.0
-    return {"power_profile_1000_ms": power_ms, "ribbon_responsive_150_ms": ribbon_ms}

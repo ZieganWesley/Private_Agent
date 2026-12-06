@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import contextlib
 import io
 from pathlib import Path
@@ -39,7 +38,10 @@ def test_maintenance_prompt_markup_escapes_literal_brackets() -> None:
     except MarkupError as exc:  # pragma: no cover - regression guard
         pytest.fail(f"Maintenance prompt failed Rich markup parsing: {exc}")
 
-    assert "[memory commands / learn ... / rag status|list|reindex|reset / done]:" in t1.plain
+    assert (
+        "[memory commands / learn ... / rag status|list|reindex|reset / done]:"
+        in t1.plain
+    )
     assert "[1] Chroma knowledge index" in t2.plain
     assert "[2] SQLite conversation memory" in t2.plain
     assert "[3] both" in t2.plain
@@ -73,7 +75,9 @@ def test_help_command_skips_raw_input_paging_when_chat_screen_active(
     from ui.session_ui import SessionUI
 
     buf = io.StringIO()
-    con = Console(file=buf, width=100, height=12, force_terminal=True, color_system=None)
+    con = Console(
+        file=buf, width=100, height=12, force_terminal=True, color_system=None
+    )
     sui = SessionUI(console=con, status_bar=False)
     screen = ChatScreenUI(con, sui._current_state)
 
@@ -161,7 +165,9 @@ def test_menu_and_session_picker_reject_non_ascii_digits() -> None:
     from ui.session_picker import RecentSession, select_recent_session
 
     buf = io.StringIO()
-    con = Console(file=buf, width=80, height=24, force_terminal=False, color_system=None)
+    con = Console(
+        file=buf, width=80, height=24, force_terminal=False, color_system=None
+    )
 
     chosen = select_menu(
         "Mode",
@@ -220,7 +226,9 @@ def test_chat_screen_line_scrolling_reaches_top_of_single_long_block() -> None:
     assert "Scrolled +" in top_out
 
 
-def test_chat_screen_accessible_and_sanitized_metadata(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_chat_screen_accessible_and_sanitized_metadata(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """ChatScreenUI ribbon must drop emojis in accessible mode; startup/session_picker must strip ANSI."""
     from ui.chat_screen import ChatScreenUI
     from ui.session_picker import RecentSession, recent_sessions_table
@@ -288,8 +296,8 @@ def test_mid_turn_expand_shows_full_output_without_steering() -> None:
 
 def test_ribbon_groups_and_highlights_busy_status(monkeypatch):
     from ui.chat_screen import ChatScreenUI
-    from ui.state import StatusState
     from ui.console import resolve_style
+    from ui.state import StatusState
 
     monkeypatch.delenv("PRIVATE_AGENT_ACCESSIBLE", raising=False)
     screen = ChatScreenUI(
@@ -313,6 +321,7 @@ def test_ribbon_groups_and_highlights_busy_status(monkeypatch):
 
 def test_preselect_multiple_rag_routes_prompts_only_when_multiple(monkeypatch):
     from types import SimpleNamespace
+
     import rag.rag_routes as rr
 
     emb_a = rr.ModelRoute("embedding", "llama.cpp", "emb-a", "http://127.0.0.1:1")
@@ -325,12 +334,12 @@ def test_preselect_multiple_rag_routes_prompts_only_when_multiple(monkeypatch):
     monkeypatch.setattr(
         rr,
         "choose_embedding_route",
-        lambda routes, **_k: (called.append(("emb", len(routes))) or routes[1]),
+        lambda routes, **_k: called.append(("emb", len(routes))) or routes[1],
     )
     monkeypatch.setattr(
         rr,
         "choose_rerank_route",
-        lambda routes, **_k: (called.append(("rer", len(routes))) or routes[0]),
+        lambda routes, **_k: called.append(("rer", len(routes))) or routes[0],
     )
     res = rr.preselect_multiple_rag_routes(
         runtimes=(),

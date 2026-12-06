@@ -33,6 +33,12 @@ Legacy `build-<sha>-<run>` tags are ignored by the planner.
 Re-running the release step for the same version does not add a second
 changelog section: an existing `## vX.Y.Z` heading is left as it is.
 
+To give a release hand-written, detailed notes, commit
+`docs/release-notes/vX.Y.Z.md` with a Markdown heading. The planner uses that
+file verbatim for both `CHANGELOG.md` and the GitHub release notes instead of
+generating a commit list; the normal generated notes remain the fallback when
+the file is absent.
+
 A maintainer only needs to merge the change or trigger the workflow. The
 `[skip ci]` release commit prevents a release loop, and CD also refuses to run
 for a commit whose message starts with `chore(release):`.

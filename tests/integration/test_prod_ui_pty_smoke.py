@@ -81,9 +81,7 @@ def test_prod_ui_pty_refreshes_the_chat_layout_after_a_height_resize(tmp_path):
     assert screen.count("You ›") == 1, screen
     assert "caps:" in screen, screen
     assert (
-        screen.index("Conversation")
-        < screen.index("You ›")
-        < screen.index("Status")
+        screen.index("Conversation") < screen.index("You ›") < screen.index("Status")
     ), screen
 
 
@@ -182,9 +180,7 @@ def test_prod_ui_pty_refreshes_the_chat_layout_after_a_height_shrink(tmp_path):
     assert screen.count("caps:") == 1, screen
     assert screen.count("You ›") == 1, screen
     assert (
-        screen.index("Conversation")
-        < screen.index("You ›")
-        < screen.index("Status")
+        screen.index("Conversation") < screen.index("You ›") < screen.index("Status")
     ), screen
 
 

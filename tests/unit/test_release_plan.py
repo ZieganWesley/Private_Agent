@@ -219,6 +219,24 @@ def test_forced_release_version_skips_automatic_bump(tmp_path):
     assert plan.has_changes is True
 
 
+def test_curated_release_notes_override_generated_notes(tmp_path):
+    root = _repo(tmp_path)
+    notes_dir = root / "docs" / "release-notes"
+    notes_dir.mkdir(parents=True)
+    (notes_dir / "v2.0.0.md").write_text(
+        "# private-agent v2.0.0\n\n## Highlights\n\n- Curated release detail.\n",
+        encoding="utf-8",
+    )
+
+    plan = build_plan(cwd=root)
+
+    assert plan.bump == "major"
+    assert plan.next_version == "2.0.0"
+    assert plan.notes.startswith("# private-agent v2.0.0")
+    assert "Curated release detail." in plan.notes
+    assert "## Other Changes" not in plan.notes
+
+
 def test_parse_commit_handles_scope_and_breaking_footer():
     entry = parse_commit(
         Commit(
