@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.4.0 - 2026-12-06
+
+## Features
+
+- complete config-to-chat flow with deferred model/RAG init
+
 ## v0.3.17 - 2026-12-05
 
 ## Build & Maintenance
