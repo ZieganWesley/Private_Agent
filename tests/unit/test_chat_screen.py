@@ -328,9 +328,37 @@ def test_chat_screen_finalize_does_not_overwrite_later_tool_output():
 
 def test_chat_screen_processing_toggles_the_ribbon():
     console = Console(file=StringIO(), width=100, height=30, no_color=True)
+
     screen = ChatScreenUI(console)
 
     screen.set_processing(True)
     assert "⏳ busy" in _render(screen.render())
     screen.set_processing(False)
     assert "[● ready]" in _render(screen.render())
+
+
+def test_tuple_sized_console_does_not_crash_chat_screen_or_provider_selection():
+    """A console whose ``size`` is a plain tuple must not crash size reads."""
+    from io import StringIO
+
+    from rich.console import Console
+
+    class TupleConsole(Console):
+        @property
+        def size(self):
+            return (80, 24)
+
+    console = TupleConsole(file=StringIO(), width=80, height=24, no_color=True)
+
+    from ui.chat_screen import ChatScreenUI
+
+    screen = ChatScreenUI(console)
+    # Chat-screen size paths (sync, pane width, ribbon width).
+    assert screen._sync_console_size() == (80, 24)
+    layout = screen.render()
+    assert layout is not None
+
+    # Provider-selection width path.
+    from agent.provider_selection import _console_size
+
+    assert _console_size(console)[0] == 80

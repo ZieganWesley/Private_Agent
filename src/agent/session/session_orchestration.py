@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 from config import STATUS_BAR, WEB_RESEARCH_CONSENT
+from ui.console import console_size as _console_size
 
 from .session_state import SESSION_INFO
 
@@ -118,7 +119,7 @@ def start_chat_surface(
         input_history=input_history,
         non_interactive=non_interactive,
         show_welcome=show_welcome,
-        banner=presentation.ready_header(width=console.size.width),
+        banner=presentation.ready_header(width=_console_size(console)[0]),
         completer=completer,
     )
 

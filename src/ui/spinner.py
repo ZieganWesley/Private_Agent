@@ -186,7 +186,7 @@ class StatusIndicator:
                 self._render(), spinner=spinner, spinner_style=style
             )
             status.start()
-        except ValueError, OSError, RuntimeError:
+        except AttributeError, TypeError, ValueError, OSError, RuntimeError:
             self._status = None
             return self
         self._status = status

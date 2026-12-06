@@ -111,6 +111,39 @@ def _level_function(level: str):
     return printer
 
 
+def console_size(console: Any) -> tuple[int, int]:
+    """Return ``(width, height)`` for *console*, tolerating a tuple size.
+
+    Some consoles (and test doubles) expose ``size`` as a plain ``(w, h)``
+    tuple rather than a Rich ``ConsoleDimensions`` object, so every caller
+    goes through here instead of touching ``.width``/``.height`` directly.
+    """
+    size = getattr(console, "size", None)
+    if isinstance(size, tuple):
+        width = size[0] if len(size) > 0 else None
+        height = size[1] if len(size) > 1 else None
+    elif size is not None:
+        width = getattr(size, "width", None)
+        height = getattr(size, "height", None)
+    else:
+        width = getattr(console, "width", None)
+        height = getattr(console, "height", None)
+    if width is None or height is None:
+        try:
+            import shutil
+
+            terminal = shutil.get_terminal_size()
+            width = getattr(terminal, "columns", None)
+            height = getattr(terminal, "lines", None)
+        except OSError, ValueError:
+            width = None
+            height = None
+    try:
+        return int(width or 80), int(height or 25)
+    except TypeError, ValueError:
+        return 80, 25
+
+
 console = build_console()
 console_global = console
 

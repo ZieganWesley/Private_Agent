@@ -1149,9 +1149,20 @@ async def run_turns(
                             "updating the index..."
                         )
                         refresh_started = _rt.time.monotonic()
-                        with _rt.console.status(
-                            "[bold info]Refreshing local knowledge index...[/bold info]"
-                        ):
+                        try:
+                            status_ctx = _rt.console.status(
+                                "[bold info]Refreshing local knowledge index...[/bold info]"
+                            )
+                        except AttributeError, TypeError, ValueError:
+                            status_ctx = None
+                        if status_ctx is not None:
+                            with status_ctx:
+                                refreshed = await _rt.asyncio.to_thread(
+                                    _rt.initialize_knowledge_base,
+                                    docs_input,
+                                    index_path=_rt.RAG_INDEX_PATH,
+                                )
+                        else:
                             refreshed = await _rt.asyncio.to_thread(
                                 _rt.initialize_knowledge_base,
                                 docs_input,
@@ -1205,9 +1216,22 @@ async def run_turns(
             if vectorstore and include_private_context:
                 rag_search_started = _rt.time.monotonic()
                 try:
-                    with _rt.console.status(
-                        "[bold info]Searching local knowledge...[/bold info]"
-                    ):
+                    try:
+                        status_ctx = _rt.console.status(
+                            "[bold info]Searching local knowledge...[/bold info]"
+                        )
+                    except AttributeError, TypeError, ValueError:
+                        status_ctx = None
+                    if status_ctx is not None:
+                        with status_ctx:
+                            _rag_budget = _rt.rag_budget_for(_context_allocation)
+                            relevant_docs = await _rt._retrieve_rag_documents(
+                                vectorstore,
+                                user_input,
+                                include_coding_guidance=code_related_request,
+                                budget_tokens=_rag_budget,
+                            )
+                    else:
                         _rag_budget = _rt.rag_budget_for(_context_allocation)
                         relevant_docs = await _rt._retrieve_rag_documents(
                             vectorstore,

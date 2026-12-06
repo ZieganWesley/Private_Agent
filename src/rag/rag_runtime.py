@@ -33,7 +33,16 @@ async def finalize_rag_selection(
     if rag_task is not None:
         try:
             if not rag_task.done():
-                with console.status("[bold info]Finishing RAG index...[/bold info]"):
+                try:
+                    status_ctx = console.status(
+                        "[bold info]Finishing RAG index...[/bold info]"
+                    )
+                except AttributeError, TypeError, ValueError:
+                    status_ctx = None
+                if status_ctx is not None:
+                    with status_ctx:
+                        vectorstore = await rag_task
+                else:
                     vectorstore = await rag_task
             else:
                 vectorstore = rag_task.result()

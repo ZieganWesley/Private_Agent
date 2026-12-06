@@ -4,6 +4,7 @@ import importlib.util
 import logging
 import re
 from typing import Any, cast, TYPE_CHECKING
+from ui.console import console_size as _console_size
 from ui.startup import ready_header
 
 from config import (
@@ -881,7 +882,7 @@ async def _choose_provider(
                 rag_active=is_rag_active,
                 skills=len(loaded_skills),
                 capabilities=capabilities,
-                width=console.size.width,
+                width=_console_size(console)[0],
             )
         )
         console.print(

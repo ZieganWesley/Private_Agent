@@ -1027,9 +1027,21 @@ async def _initialize_rag_for_docs(
             return str(answer).strip() == "REBUILD"
 
         try:
-            with console.status(
-                "[bold info]Indexing local knowledge base...[/bold info]"
-            ):
+            try:
+                status_ctx = console.status(
+                    "[bold info]Indexing local knowledge base...[/bold info]"
+                )
+            except AttributeError, TypeError, ValueError:
+                status_ctx = None
+            if status_ctx is not None:
+                with status_ctx:
+                    vectorstore = await asyncio.to_thread(
+                        initialize_knowledge_base_fn,
+                        docs_input,
+                        index_path=rag_index_path,
+                        confirm_rebuild=confirm_rebuild,
+                    )
+            else:
                 vectorstore = await asyncio.to_thread(
                     initialize_knowledge_base_fn,
                     docs_input,

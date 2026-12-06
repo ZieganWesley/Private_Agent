@@ -90,7 +90,12 @@ def _sync_console_size() -> tuple[int, int]:
             return cols, rows
     except OSError:
         pass
-    return console.size.width, console.size.height
+    _size = console.size
+    if isinstance(_size, tuple):
+        return int(_size[0] or 80), int(_size[1] or 25)
+    return int(getattr(_size, "width", 80) or 80), int(
+        getattr(_size, "height", 25) or 25
+    )
 
 
 def _install_sigwinch_handler() -> None:

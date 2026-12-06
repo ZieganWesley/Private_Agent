@@ -155,7 +155,11 @@ async def _choose_provider(**_kwargs):
             rag_active=False,
             skills=0,
             capabilities={},
-            width=runtime.console.size.width,
+            width=(
+                runtime.console.size[0]
+                if isinstance(runtime.console.size, tuple)
+                else getattr(runtime.console.size, "width", 80)
+            ),
         )
     )
     model = _FakeLLM()

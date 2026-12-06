@@ -1374,9 +1374,19 @@ async def _build_session_setup(
             continue
         mcp_started = time.monotonic()
         try:
-            with console.status(
-                f"[bold info]Connecting to MCP server {server_name}...[/bold info]"
-            ):
+            try:
+                status_ctx = console.status(
+                    f"[bold info]Connecting to MCP server {server_name}...[/bold info]"
+                )
+            except AttributeError, TypeError, ValueError:
+                status_ctx = None
+            if status_ctx is not None:
+                with status_ctx:
+                    discovered_tools = await load_configured_mcp_tools(
+                        server_name,
+                        server_config,
+                    )
+            else:
                 discovered_tools = await load_configured_mcp_tools(
                     server_name,
                     server_config,

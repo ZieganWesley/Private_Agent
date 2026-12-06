@@ -171,7 +171,14 @@ async def finalize_online_rag(
         return None
     vectorstore, is_rag_active, rag_signature, rag_last_check, rag_task = state
     if rag_task is not None:
-        with console.status("[bold info]Finishing RAG index...[/bold info]"):
+        try:
+            status_ctx = console.status("[bold info]Finishing RAG index...[/bold info]")
+        except AttributeError, TypeError, ValueError:
+            status_ctx = None
+        if status_ctx is not None:
+            with status_ctx:
+                vectorstore = await rag_task
+        else:
             vectorstore = await rag_task
         is_rag_active = vectorstore is not None
         rag_signature = (

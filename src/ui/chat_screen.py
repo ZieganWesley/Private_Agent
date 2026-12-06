@@ -420,14 +420,18 @@ class ChatScreenUI:
     # ------------------------------------------------------------------
 
     def _sync_console_size(self) -> tuple[int, int]:
-        with contextlib.suppress(AttributeError, OSError, ValueError):
-            cols, rows = shutil.get_terminal_size(
-                fallback=(self.console.size.width, self.console.size.height)
-            )
+        from .console import console_size as _console_size
+
+        width, height = _console_size(self.console)
+        with contextlib.suppress(AttributeError, OSError, ValueError, TypeError):
+            cols, rows = shutil.get_terminal_size(fallback=(width, height))
             if cols > 0 and rows > 0:
-                self.console.size = (cols, rows)
+                with contextlib.suppress(
+                    AttributeError, OSError, ValueError, TypeError
+                ):
+                    self.console.size = (cols, rows)
                 return cols, rows
-        return self.console.size.width, self.console.size.height
+        return _console_size(self.console)
 
     def _rendered_height(self, renderable: RenderableType, width: int) -> int:
         probe = Console(
@@ -547,7 +551,9 @@ class ChatScreenUI:
     ) -> Panel:
         if pane_h is None:
             pane_h = self._pane_height()
-        pane_w = max(self.console.size.width - 2, 24)
+        from .console import console_size as _console_size
+
+        pane_w = max(_console_size(self.console)[0] - 2, 24)
         effective_width = max(pane_w - 4, 20)
         available_lines = max(1, pane_h - 2)
 
@@ -745,7 +751,9 @@ class ChatScreenUI:
 
     def _render_ribbon(self, rows: list[str] | None = None) -> Panel:
         if rows is None:
-            rows = self._ribbon_lines(self.console.size.width)
+            from .console import console_size as _console_size
+
+            rows = self._ribbon_lines(_console_size(self.console)[0])
         state = self._state()
         busy = self._processing or state.processing
         suffix = "busy" if busy else "ready"
