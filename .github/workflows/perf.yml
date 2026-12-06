@@ -31,6 +31,15 @@ jobs:
 
       - name: Run Performance Benchmark
         run: |
-          python scripts/perf_check.py
+          set -o pipefail
+          python scripts/perf_check.py | tee perf-report.txt
+
+      - name: Upload Performance Report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: performance-report
+          path: perf-report.txt
+          if-no-files-found: warn
 
       

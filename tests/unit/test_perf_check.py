@@ -63,6 +63,8 @@ def _sample(rag_ratio, rag_seconds):
             "keystroke_latency": 0.001,
             "populated_repaint": 0.001,
             "offline_token_count": 1.0,
+            "power_profile_1000_ms": 4.0,
+            "ribbon_responsive_150_ms": 3.0,
         },
         "offline_token_count": 601,
     }
@@ -75,6 +77,10 @@ def test_median_results_records_the_median_of_repeated_measurements():
 
     assert combined["ratios"]["rag_refresh"] == pytest.approx(0.07)
     assert combined["reference_seconds"]["rag_refresh"] == pytest.approx(0.012)
+    assert combined["reference_seconds"]["power_profile_1000_ms"] == pytest.approx(4.0)
+    assert combined["reference_seconds"]["ribbon_responsive_150_ms"] == pytest.approx(
+        3.0
+    )
     assert combined["offline_token_count"] == 601
 
 
@@ -120,6 +126,15 @@ def test_adaptive_power_benchmark_reports_numeric_samples():
 
     assert set(result) == {"power_profile_1000_ms", "ribbon_responsive_150_ms"}
     assert all(isinstance(value, float) and value >= 0 for value in result.values())
+
+
+def test_completion_benchmark_uses_the_current_disabled_command_policy():
+    completer = perf_check._completion_completer()
+
+    assert "/think" not in completer.commands
+    assert "/thinking" in completer.commands
+    assert "/thinking" in completer.disabled_commands
+    assert "/effort" in completer.disabled_commands
 
 
 def test_committed_baseline_covers_every_compared_benchmark():

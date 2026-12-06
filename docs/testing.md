@@ -45,7 +45,7 @@ pytest tests/integration/test_prod_ui_pty_smoke.py -q
   `tests/unit/deep_profiling_baseline.json` — deep RAG/tools/sandbox
   profiling coverage with recorded deterministic metrics.
 
-Current baseline on this machine: 2018 passed, 17 skipped, 0 failed (~142 s).
+Current baseline on this machine: 2030 passed, 17 skipped, 0 failed (~143 s).
 
 ## PTY smoke coverage
 
@@ -85,7 +85,8 @@ an assertion.
 - `bandit -r src -ll` and `pip-audit`
 - `python scripts/perf_check.py --check` — performance benchmark gate
   (startup, RAG refresh, scroll render, completion, tool evaluation, sandbox
-  validation)
+  validation, keystroke latency and repaint). The gate uploads
+  `perf-report.txt` so a failure can be diagnosed from the exact ratios.
 
 `.github/workflows/perf.yml` runs the performance benchmark gate on a weekly
 schedule and on demand.

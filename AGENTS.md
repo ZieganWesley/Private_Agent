@@ -63,8 +63,10 @@ disabled-command UX.
 - Profile with `python -X importtime` and `cProfile` before optimizing.
 - Measure against the recorded baselines rather than claiming a speedup:
   `python scripts/perf_check.py` (startup, RAG refresh, scroll render,
-  completion) and `tests/unit/test_deep_profiling.py` (RAG/tools/sandbox
-  deterministic workloads).
+  completion, tool evaluation, sandbox validation, keystroke latency and
+  repaint; adaptive power and responsive ribbon are recorded as references)
+  and `tests/unit/test_deep_profiling.py` (RAG/tools/sandbox deterministic
+  workloads).
 
 ## Developer Checks
 Install the development extras once:

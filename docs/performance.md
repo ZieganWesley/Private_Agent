@@ -20,26 +20,38 @@ and sum both sides, so a slow phase of the machine cancels out instead of
 landing on one sample. Only `ratios` is compared in `scripts/perf_baseline.json`;
 `reference_seconds` is context and never gates.
 
-Measured on the recorded 2-core Linux machine (Python 3.14) on 2026-12-03:
+Measured on GitHub Actions `ubuntu-latest` (Ubuntu 26.04, Python 3.14.10)
+on 2026-12-06:
 
-| Benchmark | Measured ratio | Baseline ratio | Reference |
+| Benchmark | Current CI ratio | Gate baseline | Reference |
 |---|---:|---:|---:|
-| Startup import (`import agent.runtime`, child process) | 4.4097 | 4.468 | 1.078 s |
-| RAG refresh (300-file corpus) | 0.0592 | 0.0854 | 0.012 s |
-| Scroll render (populated screen) | 0.0090 | 0.0090 | 0.002 s |
-| Completion (large slash catalogue) | 0.0057 | 0.0054 | 0.001 s |
-| Calculator/tool evaluation | 0.0011 | 0.0010 | ~0 s |
-| Sandbox path validation (allowed + denied) | 0.0002 | 0.0002 | ~0 s |
+| Startup import (`import agent.runtime`, child process) | 1.4151 | 1.5456 | 0.761 s |
+| RAG refresh (300-file corpus) | 0.0171 | 0.0200 | 0.008 s |
+| Scroll render (populated screen) | 0.0048 | 0.0043 | 0.002 s |
+| Completion (large slash catalogue) | 0.0000 | 0.0030 | ~0 s |
+| Calculator/tool evaluation | 0.0004 | 0.0005 | ~0 s |
+| Sandbox path validation (allowed + denied) | 0.0001 | 0.0001 | ~0 s |
+| Keystroke latency (live input repaint) | 0.0029 | 0.0029 | 0.001 s |
+| Populated repaint | 0.0029 | 0.0029 | 0.001 s |
+| Adaptive power profile (1000 calls) | 1.198 ms | reference only | 1.198 ms |
+| Responsive ribbon (150 renders) | 77.188 ms | reference only | 77.188 ms |
 
-Calibration on that run: 0.2052 s in process, 0.2487 s in a child process;
+Calibration on that run: 0.4848 s in process, 0.5230 s in a child process;
 601 offline tokens counted.
+
+The two UI microbenchmarks (`keystroke_latency` and `populated_repaint`)
+were re-recorded on this runner at `0.0029`. The previous `0.0021` baseline
+came from the older 2-core Azure machine; v0.4.2 and the current code measure
+the same on the same machine (`0.0032 -> 0.0031` and `0.0034 -> 0.0033`), so
+this is a runner/baseline correction rather than a code regression. The other
+ratios keep the stricter earlier measurements because they still pass on CI.
 
 Related gates:
 
 | Gate | Result | Command |
 |---|---|---|
 | Core import budget (`cli`, `agent.runtime`, `config`) | 0.870 s of 1.50 s | `python scripts/check_import_budget.py` |
-| Full suite | 1919 passed, 18 skipped (~130 s) | `pytest -q` |
+| Full suite | 2030 passed, 17 skipped (~143 s) | `pytest -q` |
 | Deep profiling workloads | 13 compared | `python scripts/regenerate_deep_profiling_baseline.py --check` |
 | Repository index (185 files, 2600 symbols) | 1.145 s, was 1.847 s | `python scripts/benchmark_rag.py` |
 
