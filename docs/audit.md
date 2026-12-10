@@ -127,7 +127,7 @@ Guard tests: `tests/unit/test_ui_boundaries.py`, `tests/unit/test_status.py`,
 
 - **Low** Ruff lint and format checks pass, and both run with mypy in
   pre-commit (`.pre-commit-config.yaml`); the full hook chain passes.
-- **Low** The full test suite passes: 2030 passed, 17 skipped, 0 failed.
+- **Low** The full test suite passes: 2033 passed, 17 skipped, 0 failed.
 - **Low** MyPy is blocking for every module in `[tool.mypy] files`, which
   covers all of `src`, and runs in CI without `continue-on-error`; the
   `psutil` annotation relies on the `types-psutil` stub declared in the dev
@@ -143,10 +143,10 @@ Guard tests: `tests/unit/test_ui_boundaries.py`, `tests/unit/test_status.py`,
   overrides, every section and default, endpoint fields and validation rules.
   It previously described a JSON-only user file, which no longer matched the
   loader after the v0.4.3 migration.
-- **Medium** `private-agent --doctor` still parses the user file as JSON in
-  `src/diagnostics/doctor.py`, so the default `.conf` is reported as invalid
-  and `--doctor --dry-run` proposes a JSON diff. The configuration loader and
-  tests cover the new format; the doctor validator needs the same parser.
+- **Fixed** `private-agent --doctor` now validates the user file with the same
+  parser as the loader. A valid section-based `.conf` passes, a malformed
+  `.conf` reports an INI error instead of a JSON error, and
+  `--doctor --dry-run` renders the proposal in the configured format.
 - **Low** `README.md`, `AGENTS.md`, `installation.md`, `features.md`,
   `testing.md`, `performance.md`, `ui.md`, `releasing.md` and the optimization
   guide were updated for the new config path, the 2.4 GB test limit, the 20%
@@ -166,10 +166,6 @@ Guard tests: `tests/unit/test_ui_boundaries.py`, `tests/unit/test_status.py`,
 ## Follow-ups
 
 Developer view:
-
-- Make `private-agent --doctor` validate `.conf` with the same parser as the
-  loader and render the dry-run diff in the configured format
-  (`src/diagnostics/doctor.py`, `tests/unit/test_doctor.py`).
 
 - Keep blocking MyPy over all of `src` and annotate new modules as they are
   added instead of narrowing the check.

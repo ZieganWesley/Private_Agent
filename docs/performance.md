@@ -53,7 +53,7 @@ Related gates:
 | Gate | Result | Command |
 |---|---|---|
 | Core import budget (`cli`, `agent.runtime`, `config`) | 0.870 s of 1.50 s | `python scripts/check_import_budget.py` |
-| Full suite | 2030 passed, 17 skipped (176.73 s) | `pytest -q` |
+| Full suite | 2033 passed, 17 skipped (239.22 s) | `pytest -q` |
 | Deep profiling workloads | 13 compared | `python scripts/regenerate_deep_profiling_baseline.py --check` |
 | Repository index (185 files, 2600 symbols) | 1.145 s, was 1.847 s | `python scripts/benchmark_rag.py` |
 

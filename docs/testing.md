@@ -51,8 +51,8 @@ pytest tests/integration/test_prod_ui_pty_smoke.py -q
   `tests/unit/deep_profiling_baseline.json` — deep RAG/tools/sandbox
   profiling coverage with recorded deterministic metrics.
 
-Current baseline on this machine: 2030 passed, 17 skipped, 0 failed
-(176.73 s), run with `ulimit -v 2400000`.
+Current baseline on this machine: 2033 passed, 17 skipped, 0 failed
+(239.22 s), run with `ulimit -v 2400000`.
 
 ## PTY smoke coverage
 

@@ -64,6 +64,27 @@ def test_check_config_file_reports_malformed_json(tmp_path):
     assert "line 1" in problems[0].message
 
 
+def test_check_config_file_accepts_section_based_conf(tmp_path):
+    path = tmp_path / "private_config.conf"
+    path.write_text(
+        "[agent]\nmax_tool_iterations = 5\n\n[models]\nendpoints = []\n",
+        encoding="utf-8",
+    )
+
+    assert check_config_file(path) == []
+
+
+def test_check_config_file_reports_malformed_conf(tmp_path):
+    path = tmp_path / "private_config.conf"
+    path.write_text("[agent\nmax_tool_iterations = 5\n", encoding="utf-8")
+
+    problems = check_config_file(path)
+
+    assert [problem.severity for problem in problems] == ["error"]
+    assert "not valid configuration" in problems[0].message
+    assert "JSON" not in problems[0].message
+
+
 def test_check_config_file_reports_a_non_object_root(tmp_path):
     path = tmp_path / "private_config.conf"
     path.write_text("[]", encoding="utf-8")
@@ -71,7 +92,7 @@ def test_check_config_file_reports_a_non_object_root(tmp_path):
     problems = check_config_file(path)
 
     assert [problem.severity for problem in problems] == ["error"]
-    assert "must contain a JSON object" in problems[0].message
+    assert "not valid configuration" in problems[0].message
 
 
 def test_check_config_file_reports_wrong_section_and_value_types(tmp_path):
@@ -302,3 +323,35 @@ def test_doctor_dry_run_prints_diff_without_writing(tmp_path, monkeypatch):
     assert path.read_text() == before
     joined = "\n".join(fake.output)
     assert "max_context_tokens" in joined
+
+
+def test_doctor_dry_run_keeps_the_conf_format(tmp_path, monkeypatch):
+    from diagnostics import doctor
+
+    path = tmp_path / "private_config.conf"
+    path.write_text(
+        "[agent]\nmax_context_tokens = 9999  # type: int\n", encoding="utf-8"
+    )
+
+    fake = _FakeConsole("n")
+    monkeypatch.setattr(doctor, "console", fake)
+    monkeypatch.setattr(
+        doctor,
+        "analyze_machine",
+        lambda: {
+            "cpu_count": 8,
+            "memory_gb": 16.0,
+            "platform": "x",
+            "python": "3",
+            "disk_free_gb": 10.0,
+            "home": "/tmp",
+        },
+    )
+
+    before = path.read_text()
+    assert doctor.doctor_dry_run(path) == 0
+    assert path.read_text() == before
+    joined = "\n".join(fake.output)
+    assert "[agent]" in joined
+    assert "max_context_tokens = 9999" in joined
+    assert '"agent":' not in joined

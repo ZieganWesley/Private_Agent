@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import configparser
 import contextlib
 import copy
 import difflib
@@ -118,7 +119,7 @@ def check_config_file(path: Path | None = None) -> list[ConfigProblem]:
     Returns an empty list when the file is missing (it is created with defaults on
     first run) or when it is structurally valid.
     """
-    from config import DEFAULT_CONFIG
+    from config import DEFAULT_CONFIG, parse_config_text
 
     path = _config_path() if path is None else Path(path)
     problems: list[ConfigProblem] = []
@@ -144,7 +145,7 @@ def check_config_file(path: Path | None = None) -> list[ConfigProblem]:
         )
         return problems
     try:
-        config = json.loads(text)
+        config = parse_config_text(text)
     except json.JSONDecodeError as exc:
         problems.append(
             ConfigProblem(
@@ -154,11 +155,21 @@ def check_config_file(path: Path | None = None) -> list[ConfigProblem]:
             )
         )
         return problems
+    except (configparser.Error, ValueError, OSError) as exc:
+        detail = str(exc).splitlines()[0] or type(exc).__name__
+        problems.append(
+            ConfigProblem(
+                "error",
+                f"{path} is not valid configuration: {detail}.",
+            )
+        )
+        return problems
     if not isinstance(config, dict):
         problems.append(
             ConfigProblem(
                 "error",
-                f"{path} must contain a JSON object, found {_type_label(config)}.",
+                f"{path} must contain a configuration object, "
+                f"found {_type_label(config)}.",
             )
         )
         return problems
@@ -551,8 +562,10 @@ def doctor_dry_run(path: Path | None = None) -> int:
             current_text = ""
 
     try:
-        current_config = json.loads(current_text) if current_text.strip() else {}
-    except json.JSONDecodeError, ValueError:
+        from config import parse_config_text
+
+        current_config = parse_config_text(current_text) if current_text.strip() else {}
+    except configparser.Error, json.JSONDecodeError, ValueError, OSError:
         current_config = {}
     if not isinstance(current_config, dict):
         current_config = {}
@@ -577,7 +590,9 @@ def doctor_dry_run(path: Path | None = None) -> int:
         else:
             agent_section[key] = value
 
-    proposed_text = json.dumps(proposed_config, indent=4)
+    from config import serialize_config
+
+    proposed_text = serialize_config(proposed_config, target_path=target)
     if proposed_text and not proposed_text.endswith("\n"):
         proposed_text += "\n"
     if not current_text.endswith("\n") and current_text:

@@ -120,7 +120,7 @@ that slower run and leaves 20% headroom while still failing real regressions.
 |---|---:|---|
 | Core import time (`cli`, `agent.runtime`, `config`) | 0.870 s | 1.50 s budget, `scripts/check_import_budget.py` |
 | Startup import (wall clock, reference) | 0.994 s | informational |
-| Full test suite | 2030 passed, 17 skipped | `pytest -q` (~177 s) |
+| Full test suite | 2033 passed, 17 skipped | `pytest -q` (~239 s) |
 | Deep profiling workloads | 13 compared | `scripts/regenerate_deep_profiling_baseline.py --check` |
 | Repository index (185 files, 2600 symbols) | 1.145 s (was 1.847 s) | `scripts/benchmark_rag.py` |
 

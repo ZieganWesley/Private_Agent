@@ -263,6 +263,11 @@ def serialize_config(config: dict, *, target_path: pathlib.Path | None = None) -
     return "\n".join(lines).rstrip() + "\n"
 
 
+def parse_config_text(content: str) -> dict[str, Any]:
+    """Parse either section-based ``.conf`` or legacy JSON configuration."""
+    return _parse_config_text(content)
+
+
 def _parse_config_text(content: str) -> dict[str, Any]:
     """Parse either section-based ``.conf`` or legacy JSON configuration."""
     stripped = content.lstrip()
