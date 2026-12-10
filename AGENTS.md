@@ -35,7 +35,7 @@ machine unless an online provider or research request is approved.
   skills, missions, provider records.
 - `src/sandbox/` — Linux/macOS command isolation.
 - `src/code_tasks/` — isolated coding workspaces and tests.
-- `src/config/` — settings, defaults and the validated config summary.
+- `src/config/` — section-based `.conf` loading and migration, defaults, typed settings and the validated config summary.
 
 `agent/__init__.py` is a compatibility facade that falls back to the helper
 module that now owns each exported name.
@@ -50,6 +50,14 @@ module that now owns each exported name.
 6. Bound in-memory context: trim `chat_history`, compact when threshold is met,
    and avoid storing unbounded tool output.
 7. Add tests in `tests/unit` or `tests/integration` and run `pytest -q`.
+
+## Configuration
+User settings live in `~/.config/private_agent/private_config.conf` as
+`[section]` INI; project overrides stay JSON in `.private_agent/settings.json`
+and `settings.local.json`. Add new defaults to `src/config/defaults.py`, read
+them through `src/config/settings.py`, and document them in
+[docs/configuration.md](docs/configuration.md). Legacy `private_config.json`
+files are migrated on first load.
 
 ## Feature List
 See [docs/features.md](docs/features.md) for features, use cases and the
@@ -83,7 +91,8 @@ ruff format --check .
 mypy
 python scripts/check_import_budget.py
 python scripts/perf_check.py --check
-pytest -q
+# Linux: keep the suite inside the CI memory ceiling.
+ulimit -v 2400000 && pytest -q
 ```
 
 Supplementary checks:

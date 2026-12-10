@@ -136,6 +136,22 @@ Guard tests: `tests/unit/test_ui_boundaries.py`, `tests/unit/test_status.py`,
 - **Low** The import budget gate fails on a near-doubling startup regression,
   using the median of five runs.
 
+## Documentation and configuration pass
+
+- **Medium** The configuration guide now matches the shipped section-based
+  `private_config.conf` format: file locations, INI syntax, project JSON
+  overrides, every section and default, endpoint fields and validation rules.
+  It previously described a JSON-only user file, which no longer matched the
+  loader after the v0.4.3 migration.
+- **Medium** `private-agent --doctor` still parses the user file as JSON in
+  `src/diagnostics/doctor.py`, so the default `.conf` is reported as invalid
+  and `--doctor --dry-run` proposes a JSON diff. The configuration loader and
+  tests cover the new format; the doctor validator needs the same parser.
+- **Low** `README.md`, `AGENTS.md`, `installation.md`, `features.md`,
+  `testing.md`, `performance.md`, `ui.md`, `releasing.md` and the optimization
+  guide were updated for the new config path, the 2.4 GB test limit, the 20%
+  performance-gate allowance and the current benchmark set.
+
 ## Fixed During Audit
 
 - Packaging: added `platform_support` to `py-modules`.
@@ -151,9 +167,12 @@ Guard tests: `tests/unit/test_ui_boundaries.py`, `tests/unit/test_status.py`,
 
 Developer view:
 
-- Broaden blocking MyPy from the ten configured packages to the rest of
-  `src` (`agent`, `database`, `rag`, `tools`, `providers`, …) once lazy
-  `__getattr__` imports and sqlite row typing are covered.
+- Make `private-agent --doctor` validate `.conf` with the same parser as the
+  loader and render the dry-run diff in the configured format
+  (`src/diagnostics/doctor.py`, `tests/unit/test_doctor.py`).
+
+- Keep blocking MyPy over all of `src` and annotate new modules as they are
+  added instead of narrowing the check.
 - Extend deep profiling to more sandbox and code-task paths, keeping the
   deterministic metrics in `tests/unit/deep_profiling_baseline.json`.
 - Add structured debug events around tool execution and model selection without

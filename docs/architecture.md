@@ -9,7 +9,10 @@ terminal chrome: [ui-architecture.md](ui-architecture.md).
 
 ## Runtime flow
 
-1. `src/cli.py` parses flags and starts the session loop.
+1. `src/cli.py` parses flags, resolves the configuration path and starts the
+   session loop. `src/config/` reads the user's section-based
+   `private_config.conf`, migrates a legacy `private_config.json`, and merges
+   the project's JSON overrides.
 2. `agent/runtime.py` prepares the session (`_prepare_session`,
    `_build_session_setup`) and binds the selected provider.
 3. `agent/provider_selection.py` selects a local runtime (Ollama, LM Studio,
@@ -50,7 +53,7 @@ cli.py
 
 | Area | Modules | Responsibility |
 |---|---|---|
-| Entry point | `src/cli.py`, `src/config/` | Flags, configuration loading and validation. |
+| Entry point | `src/cli.py`, `src/config/` | Flags; section-based `.conf` loading, migration, project JSON merge and typed settings. |
 | Orchestration | `src/agent/runtime.py` | Session loop, startup, tool authorization, shutdown. |
 | Provider selection | `src/agent/provider_selection.py` | Local/online provider and model selection. |
 | Turn execution | `src/agent/turn_executor.py` | Context assembly, model calls, tool loop. |

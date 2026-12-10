@@ -39,6 +39,22 @@ highlight, Enter fills the command, Tab completes), `/help` shows help, and
 `exit` leaves. See [features.md](features.md) for the input behaviour and
 [configuration.md](configuration.md) for every setting.
 
+## Configuration
+
+The first run creates `~/.config/private_agent/private_config.conf` with defaults
+and mode `0600`. It uses `[section]` headings and `key = value` lines; arrays and
+objects use JSON syntax. A legacy `private_config.json` is migrated on load, and
+project overrides stay JSON in `.private_agent/settings.json` and
+`settings.local.json`.
+
+Use another file for one session with:
+
+```bash
+private-agent --config /path/to/private_config.conf
+```
+
+Every key and default is documented in [configuration.md](configuration.md).
+
 ## Diagnostics
 
 ```bash
@@ -52,7 +68,8 @@ python scripts/ui_check.py
 ```
 
 This is a development aid and is not shipped. See [testing.md](testing.md) for
-the checks CI runs.
+the checks CI runs, including the 2.4 GB virtual-memory limit used for the test
+suite on Linux.
 
 ## Platform setup
 

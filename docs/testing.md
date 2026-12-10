@@ -14,7 +14,8 @@ The project targets Python 3.14.
 ## Running tests
 
 ```sh
-pytest -q                          # full suite
+# CI runs the suite under a 2.4 GB virtual-memory ceiling on Linux.
+ulimit -v 2400000 && pytest -q
 pytest tests/unit -q               # unit tests
 pytest tests/integration -q         # integration tests
 pytest -k "permission and full" -q  # focused selection
@@ -41,11 +42,17 @@ pytest tests/integration/test_prod_ui_pty_smoke.py -q
   steering and `Ctrl+C`.
 - `tests/integration/` — the agent runtime session loop, RAG route startup, and
   the PTY tests that drive the shipped CLI through a pseudo-terminal.
+- `tests/unit/test_smoke.py` — imports the public packages and runs the CLI
+  `--help`, so a broken entry point or missing module fails before the full
+  suite starts.
+- `tests/unit/test_config.py` — section-based `.conf` parsing, default-file
+  creation, legacy JSON loading, project overrides and typed value validation.
 - `tests/unit/test_deep_profiling.py` and
   `tests/unit/deep_profiling_baseline.json` — deep RAG/tools/sandbox
   profiling coverage with recorded deterministic metrics.
 
-Current baseline on this machine: 2030 passed, 17 skipped, 0 failed (~143 s).
+Current baseline on this machine: 2030 passed, 17 skipped, 0 failed
+(176.73 s), run with `ulimit -v 2400000`.
 
 ## PTY smoke coverage
 
@@ -78,7 +85,8 @@ an assertion.
   all of `src`
 - `python scripts/check_import_budget.py` — core import must stay within 1.5 s
   (median of five runs), which also acts as the startup budget assertion
-- the smoke job, which asserts the import-time budget before running the suite
+- the smoke job on Linux, ARM and macOS, which imports the public packages and
+  records the import-time budget
 - `pytest -q` — full suite on the Linux runners
 - PTY smoke coverage (`tests/integration/test_prod_ui_pty_smoke.py`,
   `test_prod_ui_pty_menus.py`, `test_prod_ui_pty_live_input.py`)
@@ -86,7 +94,8 @@ an assertion.
 - `python scripts/perf_check.py --check` — performance benchmark gate
   (startup, RAG refresh, scroll render, completion, tool evaluation, sandbox
   validation, keystroke latency and repaint). The gate uploads
-  `perf-report.txt` so a failure can be diagnosed from the exact ratios.
+  `perf-report.txt` so a failure can be diagnosed from the exact ratios, and
+  allows 20% growth over the recorded baseline before failing.
 
 `.github/workflows/perf.yml` runs the performance benchmark gate on a weekly
 schedule and on demand.

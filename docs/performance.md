@@ -41,9 +41,10 @@ Calibration on that run: 0.6012 s in process, 0.6460 s in a child process;
 
 The baseline uses the slower of two consecutive CI runs. The first run
 measured UI ratios of `0.0029` and scroll `0.0048`; the second run's
-calibration workload was 24% slower and every ratio rose 10-17%, so recording
-the second run leaves 20% headroom for runner variance. The old `0.0021` UI
-values came from the 2-core Azure reference machine, not a code regression:
+calibration workload was 24% slower and every ratio rose 10-17%. Recording the
+second run leaves the gate's fixed 20% growth allowance for runner variance.
+The old `0.0021` UI values came from the 2-core Azure reference machine, not a
+code regression:
 v0.4.2 and the current code measured the same on one machine
 (`0.0032 -> 0.0031` and `0.0034 -> 0.0033`).
 
@@ -52,17 +53,20 @@ Related gates:
 | Gate | Result | Command |
 |---|---|---|
 | Core import budget (`cli`, `agent.runtime`, `config`) | 0.870 s of 1.50 s | `python scripts/check_import_budget.py` |
-| Full suite | 2030 passed, 17 skipped (~143 s) | `pytest -q` |
+| Full suite | 2030 passed, 17 skipped (176.73 s) | `pytest -q` |
 | Deep profiling workloads | 13 compared | `python scripts/regenerate_deep_profiling_baseline.py --check` |
 | Repository index (185 files, 2600 symbols) | 1.145 s, was 1.847 s | `python scripts/benchmark_rag.py` |
 
 ## Measuring
 
-- `python scripts/perf_check.py --check` (the default comparison) compares
-  startup import, RAG refresh, scroll render, completion, calculator/tool
-  evaluation and sandbox path validation against the recorded ratios in
-  `scripts/perf_baseline.json`. `--check` and the plain run are the same
-  comparison, and `--check` cannot be combined with `--update-baseline`.
+- `python scripts/perf_check.py --check` (the default comparison) compares all
+  eight gated ratios against `scripts/perf_baseline.json`: startup import, RAG
+  refresh, scroll render, completion, calculator/tool evaluation, sandbox path
+  validation, keystroke latency and populated repaint. The gate fails when a
+  ratio grows by more than `GROWTH_LIMIT` (20%). `--check` and the plain run are
+  the same comparison, and `--check` cannot be combined with
+  `--update-baseline`. Adaptive power and responsive ribbon are measured into
+  `reference_seconds` only and never gate.
 - `python scripts/check_import_budget.py` — the core import must stay within
   1.5 s (median of five runs); CI fails on a near-doubling regression.
 - `tests/unit/test_deep_profiling.py` — profiles RAG chunking, calculator AST
@@ -161,7 +165,9 @@ dependency-level work.
 
 ## Changing a baseline
 
-Only after a reviewed, intentional change, and never to make a gate pass:
+Only after a reviewed, intentional change, and never to make a gate pass. The
+gate allows 20% growth (`GROWTH_LIMIT = 0.20`) and measures changed code on the
+same runner before a baseline change is considered:
 
 ```bash
 python scripts/perf_check.py --update-baseline
@@ -170,7 +176,7 @@ python scripts/regenerate_deep_profiling_baseline.py
 
 `--update-baseline` takes several measurements and keeps the median, so a single
 slow phase cannot widen the threshold; state the measured before/after numbers
-when you record it.
+and the CI run that produced them when you record it.
 
 The gate runs in `.github/workflows/perf.yml` on a weekly schedule and on demand,
 and in the `performance` job of `.github/workflows/CI.yml`.

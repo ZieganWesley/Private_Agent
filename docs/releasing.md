@@ -28,7 +28,9 @@ Legacy `build-<sha>-<run>` tags are ignored by the planner.
    (embedded in the release notes) and a checksum list of the final files,
    verifies the CLI, publishes the GitHub Release and its `vX.Y.Z` tag, then
    commits the version and changelog back to `main` as
-   `chore(release): vX.Y.Z [skip ci]`.
+   `chore(release): vX.Y.Z [skip ci]`. The release notes are the curated
+   `docs/release-notes/vX.Y.Z.md` when present, so document the user-visible
+   changes there before triggering CD.
 
 Re-running the release step for the same version does not add a second
 changelog section: an existing `## vX.Y.Z` heading is left as it is.
@@ -64,7 +66,9 @@ changes”.
       weekly `.github/workflows/perf.yml` run is green.
 - [ ] Deep profiling baseline is current
       (`python scripts/regenerate_deep_profiling_baseline.py --check`).
-- [ ] Docs are current: `docs/testing.md`, `docs/audit.md` counts, and this page.
+- [ ] Docs are current across `docs/`, including `configuration.md`,
+      `testing.md`, `performance.md`, `audit.md` and this page; run the
+      documentation link/format check if one is configured.
 - [ ] `python scripts/release_plan.py --dry-run` shows the expected version,
       bump and grouped notes.
 - [ ] CD builds and verifies the built CLI, then publishes the `vX.Y.Z` GitHub

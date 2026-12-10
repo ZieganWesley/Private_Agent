@@ -100,4 +100,6 @@ Apply these while writing code in this repository (see AGENTS.md):
 - Prefer bounded queues/deques and explicit cleanup for caches.
 - Profile with `python -X importtime` and `cProfile` before optimizing, and
   compare against the recorded baselines with `python scripts/perf_check.py`.
-- Run `pytest -q` and `private-agent --doctor` after changes.
+  The gate allows 20% growth; do not update the baseline to hide a regression.
+- Run `ulimit -v 2400000 && pytest -q` (Linux) and
+  `private-agent --doctor` after changes.

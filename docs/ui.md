@@ -14,9 +14,10 @@ live in [ui-architecture.md](ui-architecture.md).
   `/up`, `/down`, `/top`, `/bottom`), and scroll position subtitle
   (`ui/chat_screen.py`, `ui/transcript_model.py`).
 - Input pane: `You ›` prompt, live steering hint, and the completion list.
-- Sleek `Status` ribbon: emoji-free two-row statusline (`● READY` / `▸ BUSY`,
-  provider/model, mode, think, perm, net, context %, tools, bg, ws, rag,
-  skills, and `T/F/S/R/V/A` caps), packed to terminal width.
+- Responsive, emoji-free `Status` ribbon (`● READY` / `▸ BUSY`, provider/model,
+  mode, think, perm, net, context %, tools, bg, ws, rag, skills, and
+  `T/F/S/R/V/A` caps), packed to one line on wide terminals, two lines at
+  medium widths, and a compact primary line below 80 columns.
 - Exit statistics: grouped `Session Statistics` table (`Session & Environment`,
   `Timing & Tokens`, `Model, Tools & Memory`) printed after `TerminalShell`
   restores the primary screen.

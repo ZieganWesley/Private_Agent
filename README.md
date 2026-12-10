@@ -13,8 +13,9 @@ online provider or a research request is approved.
 ## How a session flows
 
 1. `private-agent` parses flags (`src/cli.py`) and loads the merged
-   configuration (`~/.config/private_agent/private_config.json` plus the
-   project's `.private_agent/settings.json`).
+   configuration (`~/.config/private_agent/private_config.conf` plus the
+   project's `.private_agent/settings.json`). The user file is section-based
+   INI; legacy `private_config.json` files are migrated on first load.
 2. The runtime starts the session, selects a provider and model
    (`agent/provider_selection.py`), and binds it once.
 3. The chat surface (`agent/session/session_orchestration.py` →
@@ -119,7 +120,7 @@ that slower run and leaves 20% headroom while still failing real regressions.
 |---|---:|---|
 | Core import time (`cli`, `agent.runtime`, `config`) | 0.870 s | 1.50 s budget, `scripts/check_import_budget.py` |
 | Startup import (wall clock, reference) | 0.994 s | informational |
-| Full test suite | 2030 passed, 17 skipped | `pytest -q` (~143 s) |
+| Full test suite | 2030 passed, 17 skipped | `pytest -q` (~177 s) |
 | Deep profiling workloads | 13 compared | `scripts/regenerate_deep_profiling_baseline.py --check` |
 | Repository index (185 files, 2600 symbols) | 1.145 s (was 1.847 s) | `scripts/benchmark_rag.py` |
 
@@ -180,7 +181,7 @@ Categories:
 
 - [Installation](docs/installation.md) — install paths, extras, WSL, macOS, Termux.
 - [Features](docs/features.md) — every capability, disabled-command UX and `THINKING_OVERRIDE`.
-- [Configuration](docs/configuration.md) — every key, default and validation rule.
+- [Configuration](docs/configuration.md) — the section-based `.conf` format, every key and default, project overrides and validation rules.
 - [Architecture](docs/architecture.md) — runtime flow and module map.
 - [UI and accessibility](docs/ui.md) — full-screen surface, accessible mode, palette.
 - [UI architecture](docs/ui-architecture.md) — surface ownership, footer modes, guard tests.

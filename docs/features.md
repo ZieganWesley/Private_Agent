@@ -7,7 +7,9 @@ today and links to the docs that own each detail.
 
 1. `src/cli.py` parses flags (`--doctor`, `--config`, `--resume`,
    `--list-sessions`, `--session`, `--sandbox-allow-network`, `--light`,
-   `--accessible`, `--debug-log`) and starts the session loop.
+   `--accessible`, `--debug-log`) and starts the session loop. The user
+   configuration is section-based `private_config.conf`; project overrides stay
+   JSON under `.private_agent/`.
 2. `agent/runtime.py` prepares the session and binds the provider; provider and
    model selection live in `agent/provider_selection.py`.
 3. `agent/session/session_orchestration.py` starts the chat surface through
@@ -170,6 +172,9 @@ today and links to the docs that own each detail.
 
 ## Operations
 
+- Section-based user configuration (`~/.config/private_agent/private_config.conf`),
+  legacy JSON migration, project `settings.json`/`settings.local.json`
+  overrides, `PRIVATE_AGENT_CONFIG` and `--config`.
 - `private-agent --doctor` diagnostics and `--list-sessions` inventory.
 - Opt-in redacted JSONL debug logs (`PRIVATE_AGENT_DEBUG=1` or
   `logging.debug_enabled`), owner-only under
