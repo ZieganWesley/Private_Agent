@@ -85,8 +85,8 @@ an assertion.
   all of `src`
 - `python scripts/check_import_budget.py` — core import must stay within 1.5 s
   (median of five runs), which also acts as the startup budget assertion
-- the smoke job on Linux, ARM and macOS, which imports the public packages and
-  records the import-time budget
+- the smoke job on Linux, ARM and macOS, which imports the public packages;
+  the absolute import-time budget runs on the Linux jobs where it is calibrated
 - `pytest -q` — full suite on the Linux runners
 - PTY smoke coverage (`tests/integration/test_prod_ui_pty_smoke.py`,
   `test_prod_ui_pty_menus.py`, `test_prod_ui_pty_live_input.py`)

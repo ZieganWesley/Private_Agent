@@ -133,6 +133,7 @@ jobs:
           python -c "import cli, agent.runtime, config; print('core import ok')"
 
       - name: Import Time Budget
+        if: runner.os == 'Linux'
         run: |
           python scripts/check_import_budget.py > import_time.txt
           cat import_time.txt
