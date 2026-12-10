@@ -1,5 +1,39 @@
 # Changelog
 
+## v0.4.5 - 2026-12-10
+
+## Bug Fixes
+
+- `private-agent --doctor` now validates the user configuration with the same
+  parser as the configuration loader. A valid section-based
+  `private_config.conf` no longer reports a JSON error.
+- A malformed `.conf` file reports `not valid configuration` with the parser
+  line, instead of the old JSON-only message. A malformed JSON file still
+  reports its JSON line and column.
+- `private-agent --doctor --dry-run` now builds the proposal in the configured
+  format, so a `.conf` file gets a `.conf` diff instead of a JSON rewrite.
+- Added `config.parse_config_text()` as the public parser wrapper. Diagnostics
+  and other callers now share one parser instead of reading the file format
+  themselves.
+
+## Tests
+
+- Added coverage for a valid section-based `.conf`, a malformed `.conf`, and a
+  dry-run that keeps the `.conf` format.
+- Updated the non-object root test for the shared parser.
+
+## Documentation
+
+- `docs/audit.md` records the fix and removes the doctor follow-up.
+- Updated the test counts and suite time in `README.md`, `docs/testing.md` and
+  `docs/performance.md`.
+
+## Verification
+
+- Full suite with `ulimit -v 2400000`: **2033 passed, 17 skipped, 0 failed**
+  in 239.22 s.
+- Focused configuration and doctor tests: **60 passed**.
+
 ## v0.4.4 - 2026-12-10
 
 ## Documentation
