@@ -220,9 +220,10 @@ today and links to the docs that own each detail.
 
 - Conventional Commits drive the next version (major/minor/patch), the
   `CHANGELOG.md` section and the release notes.
-- CD builds and verifies the distributions, publishes the `vX.Y.Z` GitHub
-  Release with notes, an asset manifest and `SHA256SUMS.txt`, then commits the
-  version metadata back to `main`.
+- CD builds and verifies the distributions plus a standalone executable for
+  Linux and macOS (`scripts/build_binary.py`, PyInstaller one-file), publishes
+  the `vX.Y.Z` GitHub Release with notes, the binaries, an asset manifest and
+  `SHA256SUMS.txt`, then commits the version metadata back to `main`.
 - Manual dispatch and explicit `vX.Y.Z` tags are supported for hotfixes and
   retries. See [releasing.md](releasing.md).
 - The release plan, changelog and version bump can be reproduced locally with

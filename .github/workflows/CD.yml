@@ -18,7 +18,89 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  binary:
+    # Standalone executables are built on each supported platform and attached
+    # to the GitHub Release next to the wheel and the source archive. Windows
+    # is intentionally absent: the application refuses native Windows and
+    # points users at WSL.
+    if: |
+      (
+        github.event_name == 'workflow_run' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        !startsWith(github.event.workflow_run.head_commit.message || '', 'chore(release):')
+      ) || (
+        github.event_name == 'workflow_dispatch' &&
+        github.ref == 'refs/heads/main'
+      ) || (
+        github.event_name == 'push' &&
+        startsWith(github.ref, 'refs/tags/v')
+      )
+    name: binary (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux-x86_64
+          - os: macos-15-intel
+            platform: macos-x86_64
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.14"
+
+      - name: Plan release version
+        id: plan
+        run: |
+          python scripts/release_plan.py --github-output "$GITHUB_OUTPUT"
+
+      - name: Install build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e . pyinstaller==6.22.3
+
+      - name: Build binary
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          python scripts/build_binary.py \
+            --name "private-agent-v${VERSION}-${PLATFORM}" \
+            --outdir dist
+
+      - name: Smoke test binary
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          BINARY="$(ls dist/private-agent-v*-${PLATFORM})"
+          chmod +x "$BINARY"
+          ulimit -v 2400000
+          "$BINARY" --help > /dev/null
+          echo "Smoke test passed: $BINARY"
+
+      - name: Upload binary
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: private-agent-v${{ steps.plan.outputs.version }}-${{ matrix.platform }}
+          path: dist/private-agent-v*-${{ matrix.platform }}
+          if-no-files-found: error
+          retention-days: 7
+
   release:
+    needs: binary
     if: |
       (
         github.event_name == 'workflow_run' &&
@@ -123,6 +205,18 @@ jobs:
 
       - name: Verify distributions
         run: ls -lah dist
+
+      - name: Download platform binaries
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: private-agent-v*
+          path: dist
+          merge-multiple: true
+
+      - name: Make binaries executable
+        run: |
+          chmod +x dist/private-agent-v* || true
+          ls -lah dist
 
       - name: Generate checksums and asset manifest
         run: |

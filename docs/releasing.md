@@ -165,6 +165,35 @@ commit first.
   restore the previous version in `pyproject.toml` and `CHANGELOG.md`, then push
   the correction. Do not reuse a published version for different contents.
 
+## Binary assets
+
+CD builds a standalone executable for each supported platform in the `binary`
+job and attaches it to the release next to the wheel and the source archive.
+
+| Asset | Runner |
+|---|---|
+| `private-agent-vX.Y.Z-linux-x86_64` | `ubuntu-latest` |
+| `private-agent-vX.Y.Z-macos-x86_64` | `macos-15-intel` |
+
+Windows is not built: the application refuses native Windows and points users
+at WSL. The release job waits for the binary job (`needs: binary`), downloads
+the executables into `dist/`, and the existing checksum and manifest steps then
+cover them, so `SHA256SUMS.txt` and `RELEASE_ASSETS.md` list the binaries too.
+
+Each binary is smoke tested before upload: the job runs it with `--help` inside
+the 2.4 GB memory cap. The build uses PyInstaller in one-file mode and bundles
+the source packages plus `src/resources`, so the target machine needs no Python.
+Optional extras (`.[all]`) are not bundled; local model support needs a running
+server on the machine.
+
+To reproduce a binary locally:
+
+```bash
+python -m pip install pyinstaller==6.22.3
+python scripts/build_binary.py --name private-agent-vX.Y.Z-linux-x86_64
+./dist/private-agent-vX.Y.Z-linux-x86_64 --help
+```
+
 ## Local verification
 
 Run these before merging release automation changes:
@@ -173,6 +202,7 @@ Run these before merging release automation changes:
 python -m pytest -q tests/unit/test_release_plan.py
 python scripts/release_plan.py --dry-run
 python scripts/bump_version.py --part patch --dry-run
+python scripts/build_binary.py --dry-run
 actionlint .github/workflows/CD.yml
 ```
 
