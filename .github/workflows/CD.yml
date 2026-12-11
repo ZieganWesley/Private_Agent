@@ -87,7 +87,8 @@ jobs:
         run: |
           BINARY="$(ls dist/private-agent-v*-${PLATFORM})"
           chmod +x "$BINARY"
-          ulimit -v 2400000
+          # macOS has no RLIMIT_AS, so the cap only applies to Linux runs.
+          if [ "$RUNNER_OS" = "Linux" ]; then ulimit -v 2400000; fi
           "$BINARY" --help > /dev/null
           echo "Smoke test passed: $BINARY"
 

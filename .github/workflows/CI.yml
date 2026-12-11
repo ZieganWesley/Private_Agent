@@ -249,12 +249,19 @@ jobs:
         run: |
           # chromadb (transitive via langchain-chroma) has 5 advisories with no
           # published fix; tracked as an explicit exception.
+          #
+          # orjson 3.13.0 (transitive via chromadb) is the newest release, and
+          # all four advisories below affect it with no fixed version published
+          # yet; tracked as an explicit exception until a patched release exists.
           pip-audit -r /tmp/req_all.txt \
-            --ignore-vuln PYSEC-2026-311 \
             --ignore-vuln PYSEC-2026-311 \
             --ignore-vuln PYSEC-2026-3813 \
             --ignore-vuln PYSEC-2026-3814 \
-            --ignore-vuln PYSEC-2026-3815
+            --ignore-vuln PYSEC-2026-3815 \
+            --ignore-vuln PYSEC-2026-4403 \
+            --ignore-vuln PYSEC-2026-4404 \
+            --ignore-vuln PYSEC-2026-4405 \
+            --ignore-vuln PYSEC-2026-4406
 
   performance:
     name: Performance Profile
