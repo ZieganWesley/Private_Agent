@@ -1,10 +1,34 @@
 # Source change approval — Python 2 `except` syntax in `src/`
 
-- **Status:** PENDING YOUR APPROVAL. Nothing in `src/` has been changed.
+- **Status:** NOT NEEDED. Do not apply this patch. See "Withdrawal" below.
 - **Prepared:** 2026-12-10
+- **Withdrawn:** 2026-12-11
 - **Repository state:** branch `main`, commit `1b36cc1`
 - **Scope:** 51 application source files, 112 changed lines
 - **Change type:** syntax only. No behaviour change.
+
+## Withdrawal (2026-12-11)
+
+The report below used a Python 3.12 interpreter. The project requires Python
+3.14 (`requires-python = ">=3.14"`), and Python 3.14 accepts `except A, B:`
+without parentheses (PEP 758).
+
+Measured on the real interpreter:
+
+```
+py=3.14.10 scanned=205 failed=0
+```
+
+The patch was applied, tested, then reverted. Reasons:
+
+- `src/` does not need it, so it would change source for no benefit.
+- `ruff format --check .` fails with the patch: ruff uses
+  `target-version = "py314"` and removes the parentheses again, so 51 files
+  would be "reformatted". Without the patch, `ruff format --check .` reports
+  `390 files already formatted` and exits 0.
+- The full suite passes on both forms (2033 passed, 17 skipped).
+
+The binary job needs no source change. It builds from the current `main`.
 
 ## What is broken
 
@@ -15,7 +39,8 @@ Python 3 rejects.
 The 51 files hold **112** such lines in total. A compile stops at the first
 bad line in a file, so some files hide more than one. The patch fixes all 112.
 
-Exact reproduced output from `compile()` over every `src/**.py` file:
+Exact reproduced output from `compile()` over every `src/**.py` file, using
+Python 3.12 (the wrong interpreter for this project):
 
 ```
 scanned=205 failed=51
