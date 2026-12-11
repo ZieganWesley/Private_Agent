@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.4.6 - 2026-12-11
+
+## Documentation
+
+- **approvals:** withdraw the except-syntax patch
+- **approvals:** record the pending fix for the Python 2 except syntax
+
+## Build & Maintenance
+
+- fix macOS smoke test and unblock the security audit
+- **cd:** build and publish standalone binaries for Linux and macOS
+
 ## v0.4.5 - 2026-12-10
 
 ## Bug Fixes
