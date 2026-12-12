@@ -1,5 +1,6 @@
 """Unit tests for the mission state machine and guards."""
 
+import json
 import time
 
 import pytest
@@ -81,6 +82,33 @@ def test_complete_step_requires_evidence(memory):
         controller.complete_step("s1", "   ")
 
 
+def test_complete_step_rejects_unverified_evidence(memory):
+    controller = _controller(memory)
+    controller.begin_iteration()
+    controller.next_step()
+
+    with pytest.raises(ValueError, match="not verified"):
+        controller.complete_step(
+            "s1", {"type": "test", "ref": "pytest -q", "result": "1"}
+        )
+
+
+def test_complete_step_stores_typed_evidence(memory):
+    controller = _controller(memory)
+    controller.begin_iteration()
+    controller.next_step()
+
+    controller.complete_step("s1", {"type": "test", "ref": "pytest -q", "result": "0"})
+
+    step = controller.mission()["plan"]["steps"][0]
+    assert json.loads(step["evidence"]) == {
+        "type": "test",
+        "ref": "pytest -q",
+        "result": "0",
+        "confirmed": False,
+    }
+
+
 def test_complete_mission_requires_every_step(memory):
     controller = _controller(memory)
     controller.begin_iteration()
@@ -102,7 +130,7 @@ def test_complete_mission_after_all_steps(memory):
     mission = controller.complete_mission("done", "all tests passed")
 
     assert mission["status"] == "completed"
-    assert mission["completion_evidence"] == "all tests passed"
+    assert json.loads(mission["completion_evidence"])["ref"] == "all tests passed"
 
 
 def test_tool_budget_guard_fails_mission(memory):

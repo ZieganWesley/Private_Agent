@@ -1,5 +1,7 @@
 """Focused tests for automatic mission iterations and the controller lease."""
 
+import json
+
 import pytest
 
 from agent.mission_runner import MissionAutoRunner
@@ -43,7 +45,7 @@ def test_runner_advances_multiple_iterations_from_model_evidence(memory):
     assert runner.observe("discovery verified", had_tool_calls=False) is None
     mission = controller.mission()
     assert mission["status"] == "completed"
-    assert mission["completion_evidence"] == "discovery verified"
+    assert json.loads(mission["completion_evidence"])["ref"] == "discovery verified"
     assert [step["status"] for step in mission["plan"]["steps"]] == [
         "completed",
         "completed",
