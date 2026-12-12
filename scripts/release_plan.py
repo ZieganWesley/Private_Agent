@@ -62,6 +62,25 @@ CONVENTIONAL_RE = re.compile(
 BREAKING_RE = re.compile(r"(?im)^BREAKING[ -]CHANGE:\s*(?P<detail>.*)$")
 PR_RE = re.compile(r"\(#(\d+)\)|Merge pull request #(\d+)", re.IGNORECASE)
 MERGE_PR_RE = re.compile(r"Merge pull request #(\d+)", re.IGNORECASE)
+LIST_ITEM_RE = re.compile(r"^(?:[-*+]|\d+\.)\s+")
+# Commit trailers name who took part in a change; they say nothing about what
+# the release does, so they stay out of the notes.
+TRAILER_KEYS = frozenset(
+    {
+        "change-id",
+        "closes",
+        "co-authored-by",
+        "fixes",
+        "refs",
+        "reported-by",
+        "resolves",
+        "reviewed-and-tested-by",
+        "reviewed-by",
+        "signed-off-by",
+        "tested-by",
+    }
+)
+TRAILER_RE = re.compile(r"^(?P<key>[A-Za-z][A-Za-z0-9-]*):\s*(?P<value>.*)$")
 
 SECTION_ORDER = (
     "Breaking Changes",
@@ -102,6 +121,7 @@ class Entry:
     text: str
     pr: int | None = None
     breaking: bool = False
+    details: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -205,6 +225,54 @@ def collect_merged_prs(
     return sorted(numbers)
 
 
+def _body_details(body: str) -> tuple[str, ...]:
+    """Turn a commit body into note paragraphs that explain the change.
+
+    Git hard-wraps the body, so each block is joined back into one paragraph.
+    A block that holds a bullet list keeps one line per item. Trailers and tool
+    footers are dropped: they record who made the commit, not what it changes.
+    """
+    details: list[str] = []
+    for block in re.split(r"\n\s*\n", body.strip()):
+        text = block.strip()
+        if not text:
+            continue
+        lines = [line.strip() for line in text.splitlines() if line.strip()]
+        if not lines:
+            continue
+        match = TRAILER_RE.match(lines[0])
+        if match and match.group("key").lower() in TRAILER_KEYS:
+            continue
+        if all(line.startswith("🤖") for line in lines):
+            continue
+        lines = [
+            line
+            for line in lines
+            if not (
+                (trailer := TRAILER_RE.match(line))
+                and trailer.group("key").lower() in TRAILER_KEYS
+            )
+            and not line.startswith("🤖")
+            and not BREAKING_RE.match(line)
+        ]
+        if not lines:
+            continue
+        if any(LIST_ITEM_RE.match(line) for line in lines):
+            item = ""
+            for line in lines:
+                if LIST_ITEM_RE.match(line):
+                    if item:
+                        details.append(item)
+                    item = line
+                else:
+                    item = f"{item} {line}".strip()
+            if item:
+                details.append(item)
+            continue
+        details.append(" ".join(lines))
+    return tuple(details)
+
+
 def parse_commit(commit: Commit) -> Entry:
     """Turn one commit into a changelog entry and its semver section."""
     breaking_footer = BREAKING_RE.search(commit.body)
@@ -239,6 +307,7 @@ def parse_commit(commit: Commit) -> Entry:
         text=f"{description}{suffix}",
         pr=pr,
         breaking=breaking,
+        details=_body_details(commit.body),
     )
 
 
@@ -269,27 +338,30 @@ def _release_notes_override(version: str, cwd: Path | str | None = None) -> str 
     return text.rstrip() + "\n"
 
 
+def _render_item(entry: Entry) -> str:
+    """Render one bullet, with the commit body as an indented note."""
+    item = f"- {entry.text}"
+    for detail in entry.details:
+        item += f"\n\n  {detail}"
+    return item
+
+
 def _render_notes(
     version: str, entries: tuple[Entry, ...], merged_prs: tuple[int, ...]
 ) -> str:
-    lines = [f"# private-agent v{version}", ""]
-    emitted = False
+    blocks = [f"# private-agent v{version}"]
     for section in SECTION_ORDER:
-        items = [entry.text for entry in entries if entry.section == section]
-        if not items:
+        section_entries = [entry for entry in entries if entry.section == section]
+        if not section_entries:
             continue
-        emitted = True
-        lines.extend([f"## {section}", ""])
-        lines.extend(f"- {item}" for item in items)
-        lines.append("")
+        items = "\n".join(_render_item(entry) for entry in section_entries)
+        blocks.append(f"## {section}\n\n{items}")
     if merged_prs:
-        emitted = True
-        lines.extend(["## Merged Pull Requests", ""])
-        lines.extend(f"- #{number}" for number in merged_prs)
-        lines.append("")
-    if not emitted:
-        lines.extend(["_No changes._", ""])
-    return "\n".join(lines).rstrip() + "\n"
+        listed = "\n".join(f"- #{number}" for number in merged_prs)
+        blocks.append(f"## Merged Pull Requests\n\n{listed}")
+    if len(blocks) == 1:
+        blocks.append("_No changes._")
+    return "\n\n".join(blocks).rstrip() + "\n"
 
 
 def build_plan(

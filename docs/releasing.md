@@ -23,7 +23,12 @@ Legacy `build-<sha>-<run>` tags are ignored by the planner.
 3. `scripts/release_plan.py` finds the latest release tag, reads the commits
    since that tag, derives the semver bump, writes the next version into
    `pyproject.toml`, prepends `CHANGELOG.md`, and writes release notes to
-   `dist/RELEASE_NOTES.md`.
+   `dist/RELEASE_NOTES.md`. Each generated bullet carries the commit body as an
+   indented note, so a release says what changed and why. The subject alone
+   stays the headline. Commit trailers (`Co-authored-by`, `Signed-off-by` and
+   their peers) and tool footers are left out, because they record who took
+   part, not what the release does. A blank line separates the notes from the
+   `# Release Assets` table.
 4. CD builds the wheel and source distribution, generates an asset manifest
    (embedded in the release notes) and a checksum list of the final files,
    verifies the CLI, publishes the GitHub Release and its `vX.Y.Z` tag, then

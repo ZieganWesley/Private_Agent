@@ -251,6 +251,70 @@ def test_parse_commit_handles_scope_and_breaking_footer():
     assert "timeout is now required" in entry.text
 
 
+def test_notes_include_the_commit_body_not_only_the_subject(tmp_path):
+    root = _repo(tmp_path)
+    _commit(
+        root,
+        "fix(ui): keep the ribbon on one line",
+        "The ribbon wrapped on an 80-column terminal because the width was\n"
+        "read before the resize landed. It now reads the live width.",
+    )
+
+    plan = build_plan(cwd=root)
+
+    assert "keep the ribbon on one line" in plan.notes
+    assert "read before the resize landed" in plan.notes
+    # The body is a note under its bullet, not a second bullet.
+    assert "\n\n  The ribbon wrapped" in plan.notes
+    assert "\n- The ribbon wrapped" not in plan.notes
+
+
+def test_notes_drop_trailers_and_tool_footers():
+    entry = parse_commit(
+        Commit(
+            sha="abc1234",
+            subject="ci(test): report the failing test",
+            body=(
+                "The job now keeps its output in a log file.\n\n"
+                "Co-authored-by: Someone <someone@example.test>\n"
+                "Signed-off-by: Someone <someone@example.test>\n"
+                "🤖 Generated with Codebuff"
+            ),
+        )
+    )
+
+    assert entry.details == ("The job now keeps its output in a log file.",)
+
+
+def test_notes_keep_body_bullet_lists_as_items():
+    entry = parse_commit(
+        Commit(
+            sha="abc1234",
+            subject="docs: describe the release flow",
+            body="Two steps changed:\n\n- the plan step\n- the notes step",
+        )
+    )
+
+    assert entry.details == (
+        "Two steps changed:",
+        "- the plan step",
+        "- the notes step",
+    )
+
+
+def test_breaking_footer_is_not_repeated_in_the_notes():
+    entry = parse_commit(
+        Commit(
+            sha="abc1234",
+            subject="fix!: remove the legacy flag",
+            body="BREAKING CHANGE: the legacy flag is gone.",
+        )
+    )
+
+    assert entry.details == ()
+    assert entry.text.count("the legacy flag is gone") == 1
+
+
 def test_render_changelog_has_release_heading(tmp_path):
     root = _repo(tmp_path)
     plan = build_plan(cwd=root)

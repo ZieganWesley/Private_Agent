@@ -255,7 +255,14 @@ jobs:
       - name: Assemble release notes
         if: steps.plan.outputs.has_changes == 'true'
         run: |
-          cat "${RUNNER_TEMP}/release-notes.md" dist/RELEASE_ASSETS.md > dist/RELEASE_NOTES.md
+          # A blank line must separate the notes from the asset table. Without
+          # it the "# Release Assets" heading joins the last bullet and the
+          # markdown renderer shows one run-on block.
+          {
+            cat "${RUNNER_TEMP}/release-notes.md"
+            echo
+            cat dist/RELEASE_ASSETS.md
+          } > dist/RELEASE_NOTES.md
 
       - name: Commit release metadata
         if: steps.plan.outputs.has_changes == 'true'
