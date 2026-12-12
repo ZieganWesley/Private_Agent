@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Any
+
+EVIDENCE_TYPES = frozenset({"test", "file", "url", "manual"})
+PASSING_RESULTS = frozenset({"0", "ok", "pass", "passed", "success"})
 
 
 @dataclass
@@ -43,6 +47,24 @@ class TaskPlan:
         return "\n".join(lines)
 
 
+@dataclass
+class StepEvidence:
+    """Typed proof that a step is done."""
+
+    type: str
+    ref: str = ""
+    result: str = ""
+    confirmed: bool = False
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "type": self.type,
+            "ref": self.ref,
+            "result": self.result,
+            "confirmed": self.confirmed,
+        }
+
+
 def build_plan(
     goal: str, step_descriptions: list[str], *, synthetic: bool = False
 ) -> TaskPlan:
@@ -52,10 +74,41 @@ def build_plan(
     return plan
 
 
-def verify_step(step: TaskStep, evidence: str = "") -> bool:
-    """Auto-verify a step; coding steps require test pass, research steps require sources."""
-    if "test" in step.description.lower() or "code" in step.description.lower():
-        return "pass" in evidence.lower() or "ok" in evidence.lower()
-    if "research" in step.description.lower():
-        return "http" in evidence.lower() or "source" in evidence.lower()
+def normalize_evidence(
+    evidence: str | dict[str, Any] | StepEvidence,
+) -> StepEvidence | None:
+    """Read evidence from text or a mapping; None when there is nothing to check."""
+    if isinstance(evidence, StepEvidence):
+        return evidence
+    if isinstance(evidence, dict):
+        return StepEvidence(
+            type=str(evidence.get("type") or "").strip().lower(),
+            ref=str(evidence.get("ref") or "").strip(),
+            result=str(evidence.get("result") or "").strip(),
+            confirmed=bool(evidence.get("confirmed", False)),
+        )
+    text = str(evidence or "").strip()
+    if not text:
+        return None
+    # Legacy free-text evidence is kept as a confirmed manual record so old
+    # missions keep loading.
+    return StepEvidence(type="manual", ref=text, confirmed=True)
+
+
+def verify_step(
+    evidence: str | dict[str, Any] | StepEvidence,
+) -> bool:
+    """Return True only for evidence that proves the step is done."""
+    record = normalize_evidence(evidence)
+    if record is None or record.type not in EVIDENCE_TYPES:
+        return False
+    if record.type == "manual":
+        return record.confirmed and bool(record.ref)
+    if not record.ref:
+        return False
+    if record.type == "test":
+        return record.result.strip().lower() in PASSING_RESULTS
+    if record.type == "url":
+        return record.ref.startswith(("http://", "https://"))
+    # file: a non-empty path is the proof.
     return True

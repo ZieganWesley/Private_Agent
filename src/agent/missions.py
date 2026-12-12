@@ -8,9 +8,12 @@ every step is verified.
 
 from __future__ import annotations
 
+import json
 import time
 from dataclasses import dataclass, field
 from typing import Any
+
+from .task_orchestrator import normalize_evidence, verify_step
 
 DEFAULT_MAX_CONSECUTIVE_FAILURES = 3
 DEFAULT_NO_PROGRESS_REPEATS = 3
@@ -226,30 +229,42 @@ class MissionController:
             return False
         return True
 
-    def complete_step(self, step_id: str, evidence: str) -> dict:
-        """Mark one step complete; evidence is mandatory."""
-        evidence = str(evidence or "").strip()
-        if not evidence:
+    def complete_step(self, step_id: str, evidence: str | dict[str, Any]) -> dict:
+        """Mark one step complete; evidence must be present and verified."""
+        record = normalize_evidence(evidence)
+        if record is None:
             raise ValueError("Step completion requires evidence.")
+        if not verify_step(record):
+            raise ValueError(
+                f"Step {step_id} evidence is not verified "
+                f"({record.type or 'missing type'}: {record.ref or 'no ref'})."
+            )
+        payload = json.dumps(record.to_dict())
         steps = self._steps()
         for step in steps:
             if step.get("step_id") == step_id:
                 step["status"] = "completed"
-                step["evidence"] = evidence[:4000]
+                step["evidence"] = payload[:4000]
                 plan = self._set_steps(steps, status="active")
                 self._record(
                     "step_completed",
-                    {"step_id": step_id, "evidence": evidence[:500]},
+                    {"step_id": step_id, "evidence": payload[:500]},
                 )
                 return plan
         raise ValueError(f"Unknown mission step: {step_id}")
 
-    def complete_mission(self, summary: str, evidence: str) -> dict:
+    def complete_mission(self, summary: str, evidence: str | dict[str, Any]) -> dict:
         """Complete only when every step is verified."""
         summary = str(summary or "").strip()
-        evidence = str(evidence or "").strip()
-        if not summary or not evidence:
+        record = normalize_evidence(evidence)
+        if not summary or record is None:
             raise ValueError("Mission completion needs a summary and evidence.")
+        if not verify_step(record):
+            raise ValueError(
+                "Mission completion evidence is not verified "
+                f"({record.type or 'missing type'}: {record.ref or 'no ref'})."
+            )
+        payload = json.dumps(record.to_dict())
         steps = self._steps()
         incomplete = [
             str(step.get("step_id"))
@@ -266,11 +281,11 @@ class MissionController:
             steps,
             status="completed",
             progress=progress,
-            completion_evidence=evidence[:8000],
+            completion_evidence=payload[:8000],
         )
         self._record(
             "completed",
-            {"summary": summary[:1000], "evidence": evidence[:1000]},
+            {"summary": summary[:1000], "evidence": payload[:1000]},
         )
         return mission
 
