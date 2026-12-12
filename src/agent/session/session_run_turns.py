@@ -13,6 +13,7 @@ from ui.chat_ui import ChatTranscript
 from ui.markup import plan_line
 
 from ..session.session_types import SessionRuntime
+from .turn_limits import resolve_turn_limits
 
 
 def _compaction_notice(text: str, session_ui: Any) -> None:
@@ -1037,26 +1038,17 @@ async def run_turns(
                     active_skill = _rt.match_skill_by_relevancy(
                         user_input, loaded_skills
                     )
-            # Local runtimes use the configured caps by default. An online
-            # session keeps its own consent choice, so its behaviour does not
-            # change.
-            enforce_tool_call_limits = True
-            if provider_type == "online":
-                enforce_tool_call_limits = bool(
-                    online_selection is not None
-                    and online_selection.get("enforce_tool_call_limits", False)
-                )
-            tool_iteration_limit = (
-                min(
-                    _rt.MAX_TOOL_ITERATIONS,
-                    active_skill.max_iterations
-                    if active_skill
-                    else _rt.MAX_TOOL_ITERATIONS,
-                )
-                if enforce_tool_call_limits
-                else None
+            _turn_limits = resolve_turn_limits(
+                provider_type=provider_type,
+                online_selection=online_selection,
+                max_rounds=_rt.MAX_TOOL_ITERATIONS,
+                max_calls=_rt.MAX_TOOL_CALLS,
+                skill_max_iterations=(
+                    active_skill.max_iterations if active_skill else None
+                ),
             )
-            tool_call_limit = _rt.MAX_TOOL_CALLS if enforce_tool_call_limits else None
+            tool_iteration_limit = _turn_limits.rounds
+            tool_call_limit = _turn_limits.calls
             if active_skill:
                 skill_budget = (
                     f"{tool_iteration_limit} tool rounds"
@@ -1397,12 +1389,7 @@ async def run_turns(
                         "revise the plan or try a different strategy; never "
                         "silently change approved scope."
                     )
-            tool_limits_instruction = (
-                f"At most {tool_iteration_limit} tool rounds and "
-                f"{tool_call_limit} tool calls. "
-                if tool_iteration_limit is not None and tool_call_limit is not None
-                else "Tool rounds and total tool-call count are uncapped. "
-            )
+            tool_limits_instruction = _turn_limits.instruction()
             _project_instructions = await _rt.asyncio.to_thread(
                 _rt.project_instructions
             )
@@ -1760,15 +1747,7 @@ async def run_turns(
                         ) from exc
                 if getattr(response, "tool_calls", None):
                     messages.append(response)  # noqa: B023
-                    limit_message = (
-                        "Error: The configured tool-call limit was reached. "
-                        "The requested task is not verified complete."
-                        if enforce_tool_call_limits  # noqa: B023
-                        else (
-                            "Error: The request time budget was reached. "
-                            "The requested task is not verified complete."
-                        )
-                    )
+                    limit_message = _turn_limits.stop_message()  # noqa: B023
                     messages.extend(  # noqa: B023
                         _rt.ToolMessage(
                             content=limit_message,
