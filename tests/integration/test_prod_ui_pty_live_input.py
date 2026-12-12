@@ -43,6 +43,7 @@ def _live_run(
         "PA_PTY_PROMPTS": str(tmp_path / "requests.log"),
         "PA_PTY_SLOW_TURN": str(slow_seconds),
         "PA_PTY_SLOW_TURNS": str(slow_turns),
+        "PA_PTY_SLOW_DONE": str(tmp_path / "slow-turn-done.log"),
     }
     environment.update(extra_env or {})
     started = time.monotonic()
@@ -66,6 +67,12 @@ def _requests(tmp_path: Path) -> list[str]:
 
 def _frame(tmp_path: Path, name: str) -> str:
     return ansi_screen((tmp_path / name).read_text(encoding="utf-8", errors="replace"))
+
+
+def _slow_turn_finished(tmp_path: Path) -> bool:
+    """True only when a fake slow model call ran all the way to the end."""
+    log = tmp_path / "slow-turn-done.log"
+    return log.exists() and bool(log.read_text(encoding="utf-8").strip())
 
 
 def test_pty_live_input_accepts_typing_completion_and_steering(tmp_path):
@@ -131,7 +138,7 @@ def test_pty_ctrl_c_stops_the_running_turn_without_leaving(tmp_path):
             (LIVE_MARKER, interrupt),
             (PROMPT_MARKER, b"exit\r"),
         ),
-        slow_seconds=8.0,
+        slow_seconds=20.0,
     )
 
     live_frame = _frame(tmp_path, "before-interrupt.raw")
@@ -139,8 +146,13 @@ def test_pty_ctrl_c_stops_the_running_turn_without_leaving(tmp_path):
     assert "Enter steers the turn" in live_frame, live_frame
     plain = plain_text(raw)
     assert "Goodbye." in plain, plain
-    # The turn was cancelled early instead of waiting out the model call.
-    assert elapsed < 7.5, f"the turn was not cancelled: {elapsed:.1f}s"
+    # The slow call never reached its end, so the turn was cancelled. This is a
+    # fact about the run, not a wall-clock guess, so a slow runner cannot flip
+    # it. The time bound only catches a turn that hangs after the cancel.
+    assert not _slow_turn_finished(tmp_path), (
+        "the slow turn ran to the end instead of being cancelled"
+    )
+    assert elapsed < 20.0, f"the turn was not cancelled: {elapsed:.1f}s"
 
 
 def test_pty_typed_stop_cancels_the_turn_and_keeps_the_session(tmp_path):
@@ -155,12 +167,15 @@ def test_pty_typed_stop_cancels_the_turn_and_keeps_the_session(tmp_path):
             (LIVE_MARKER, stop),
             (PROMPT_MARKER, b"exit\r"),
         ),
-        slow_seconds=8.0,
+        slow_seconds=20.0,
     )
 
     plain = plain_text(raw)
     assert "Goodbye." in plain, plain
-    assert elapsed < 7.5, f"/stop did not cancel the turn: {elapsed:.1f}s"
+    assert not _slow_turn_finished(tmp_path), (
+        "/stop let the slow turn run to the end instead of cancelling it"
+    )
+    assert elapsed < 20.0, f"/stop did not cancel the turn: {elapsed:.1f}s"
 
 
 def test_pty_pause_and_resume_a_running_mission(tmp_path):

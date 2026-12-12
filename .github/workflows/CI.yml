@@ -212,7 +212,20 @@ jobs:
           # Keep the test process inside a 2.4 GB virtual-memory ceiling.
           # macOS has no RLIMIT_AS, so the cap only applies to Linux runs.
           if [ "$RUNNER_OS" = "Linux" ]; then ulimit -v 2400000; fi
-          pytest -q --tb=short
+          # tee keeps the full output for the failure artifact below, and
+          # pipefail keeps pytest's exit status as the step's status.
+          set -o pipefail
+          pytest -q --tb=short -rf --durations=15 2>&1 | tee pytest.log
+
+      - name: Upload test log
+        # Keeps the failing test names when a run goes red; job logs need an
+        # admin login to download, so a red job alone hides the cause.
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: pytest-log-${{ matrix.os }}
+          path: pytest.log
+          if-no-files-found: ignore
 
   audit:
     name: Security Audit

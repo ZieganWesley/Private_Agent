@@ -66,6 +66,12 @@ class _FakeLLM:
         slow_turns = int(os.environ.get("PA_PTY_SLOW_TURNS") or 0)
         if self.requests <= slow_turns:
             await asyncio.sleep(float(os.environ.get("PA_PTY_SLOW_TURN") or 1.0))
+            # Written only after the whole slow call finishes, so a cancelled
+            # turn leaves no record. This proves cancellation without timing.
+            slow_done = os.environ.get("PA_PTY_SLOW_DONE")
+            if slow_done:
+                with open(slow_done, "a", encoding="utf-8") as handle:
+                    handle.write(f"{self.requests}\n")
             return AIMessage(content=f"slow turn {self.requests} complete")
         if os.environ.get("PA_PTY_LIVE"):
             return AIMessage(content=f"turn {self.requests} evidence")
