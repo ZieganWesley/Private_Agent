@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.4.7 - 2026-12-12
+
+## Build & Maintenance
+
+- **test:** name the failing test and steady the PTY timing checks
+
 ## v0.4.6 - 2026-12-11
 
 ## Documentation
