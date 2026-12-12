@@ -1,5 +1,5 @@
-# ruff: noqa: F401, F821, I001
-# ruff: noqa: F821, I001
+# ruff: noqa: F401, I001
+# F401 stays: this module re-exports names for the package facade.
 import asyncio
 import contextlib
 import hashlib
