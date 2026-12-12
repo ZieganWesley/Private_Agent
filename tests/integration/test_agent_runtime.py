@@ -3517,9 +3517,7 @@ async def test_cli_does_not_call_web_tool_after_online_consent_decline(
 
 
 @pytest.mark.asyncio
-async def test_local_model_tool_call_count_is_not_capped(
-    scripted_local_cli, monkeypatch
-):
+async def test_local_model_tool_calls_are_capped(scripted_local_cli, monkeypatch):
     agent, model, inputs, _workspace, _database_path = scripted_local_cli
     monkeypatch.setattr(agent, "MAX_TOOL_ITERATIONS", 1)
     monkeypatch.setattr(agent, "MAX_TOOL_CALLS", 1)
@@ -3532,7 +3530,7 @@ async def test_local_model_tool_call_count_is_not_capped(
             content="",
             tool_calls=[{"name": "unknown_tool", "args": {}, "id": "local-tool-2"}],
         ),
-        AIMessage(content="Both requested steps were attempted."),
+        AIMessage(content="Stopped at the configured tool-round limit."),
         AIMessage(content="Local tool-loop test summary."),
     ]
     inputs.side_effect = ["", "", "", "1", "1", "1", "n", ""]
@@ -3545,14 +3543,19 @@ async def test_local_model_tool_call_count_is_not_capped(
     await run_agent_cli_async()
 
     tool_results = [
-        message for message in model.calls[2] if isinstance(message, ToolMessage)
+        message
+        for call in model.calls
+        for message in call
+        if isinstance(message, ToolMessage)
     ]
-    assert {message.tool_call_id for message in tool_results} >= {
-        "local-tool-1",
-        "local-tool-2",
+    results_by_call = {
+        message.tool_call_id: message.content for message in tool_results
     }
+    # The first round runs; the second call only receives the limit notice.
+    assert "Tool unknown_tool not found." in results_by_call["local-tool-1"]
+    assert "tool-call limit was reached" in results_by_call["local-tool-2"]
     assert any(
-        "Tool rounds and total tool-call count are uncapped" in message.content
+        "At most 1 tool rounds and 1 tool calls" in message.content
         for message in model.calls[0]
         if isinstance(message, SystemMessage)
     )
