@@ -1,4 +1,5 @@
-# ruff: noqa: F401, F821, E402
+# ruff: noqa: F401, E402
+# F401 stays: this module re-exports names for the package facade.
 """Chat-model construction, capability inspection and online model picking."""
 
 from __future__ import annotations
