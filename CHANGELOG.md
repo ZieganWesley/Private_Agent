@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.4.8 - 2026-12-12
+
+## Bug Fixes
+
+- **release:** list each commit body in the generated notes
+
+  The v0.4.7 body held only the commit subject, so a reader could not tell what changed. Each bullet now carries the commit body as an indented note, with hard-wrapped lines joined back into paragraphs and bullet lists kept as items. Trailers and tool footers stay out: they record who took part, not what the release does.
+
+  CD also joins the notes to the asset table with no blank line, so the "# Release Assets" heading ran into the last bullet. The assembly step now writes a blank line between them.
+
 ## v0.4.7 - 2026-12-12
 
 ## Build & Maintenance
