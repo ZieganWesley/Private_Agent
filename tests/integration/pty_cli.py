@@ -558,6 +558,21 @@ def run_cli_in_pty(
             path.write_bytes(bytes(output))
             return path
 
+        def wait_for(self, text: str, timeout: float = 10.0) -> bool:
+            """Pump until the rendered screen shows ``text``.
+
+            A fixed sleep is not enough: the pane echoes keys asynchronously,
+            so a snapshot taken too early can miss the tail of a line that is
+            still being drawn on a busy runner.
+            """
+            local_deadline = time.monotonic() + timeout
+            while True:
+                if text in ansi_screen(bytes(output).decode("utf-8", "replace")):
+                    return True
+                if time.monotonic() >= local_deadline:
+                    return False
+                pump(0.1)
+
     def send_pending() -> None:
         nonlocal cursor, resized
         while pending:
