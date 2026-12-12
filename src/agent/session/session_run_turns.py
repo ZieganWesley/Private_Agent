@@ -47,6 +47,7 @@ async def run_turns(
     output: str = "text",
 ) -> str | None:
     """Run the run-turns phase."""
+    from .. import agent_metrics as _metrics
     from .. import runtime as _rt
 
     if loaded_skills is None:
@@ -709,6 +710,7 @@ async def run_turns(
                         provider_type,
                         model_name=selected_model,
                     )
+                _metrics.close()
                 session_ui.close()
                 _rt._print_session_statistics()
                 return "exit"
@@ -1533,6 +1535,7 @@ async def run_turns(
             _rt._CONTEXT_CACHE_STATE["prefix_hash"] = _context_meta["cache"][
                 "prefix_hash"
             ]
+            _turn_started_at = _rt.time.monotonic()
             turn_id = _rt.uuid.uuid4().hex
             _f_state = _rt.f_integration.begin_turn(
                 turn_id, user_input, effective_context, non_interactive
@@ -1669,6 +1672,10 @@ async def run_turns(
                     declined_media_calls = state.declined_media_calls
                     authorized_planning_searches = state.authorized_planning_searches
                     tool_call_count = state.tool_call_count
+                    _executed_tool_names = [
+                        str(call.get("name") or "unknown")
+                        for call in (getattr(response, "tool_calls", None) or [])
+                    ]
                     response, stop = await _rt._execute_tool_batch(
                         response=response,
                         session_id=session_id,
@@ -1685,6 +1692,8 @@ async def run_turns(
                     )
                     if _steering_channel:
                         _steering_channel.resume()
+                    for _tool_name in _executed_tool_names:
+                        _metrics.record("tool", _tool_name)
                     _rt.f_integration.finish_iteration(
                         _f_state,  # noqa: B023
                         iteration,
@@ -1879,6 +1888,12 @@ async def run_turns(
             if non_interactive:
                 _LAST_HEADLESS_RESPONSE = full_output_content
             session_summary_saved = False
+            _metrics.record(
+                "turn",
+                "completed",
+                round(_rt.time.monotonic() - _turn_started_at, 3),
+                {"provider": provider_type},
+            )
             _rt._SESSION_STATS.turns += 1
             chat_history = chat_history[-_rt.MAX_HISTORY_MESSAGES :]
             if _mission_next := _rt._mission_runtime.after_turn(
