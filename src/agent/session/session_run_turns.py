@@ -1037,11 +1037,15 @@ async def run_turns(
                     active_skill = _rt.match_skill_by_relevancy(
                         user_input, loaded_skills
                     )
-            enforce_tool_call_limits = (
-                provider_type == "online"
-                and online_selection is not None
-                and online_selection.get("enforce_tool_call_limits", False)
-            )
+            # Local runtimes use the configured caps by default. An online
+            # session keeps its own consent choice, so its behaviour does not
+            # change.
+            enforce_tool_call_limits = True
+            if provider_type == "online":
+                enforce_tool_call_limits = bool(
+                    online_selection is not None
+                    and online_selection.get("enforce_tool_call_limits", False)
+                )
             tool_iteration_limit = (
                 min(
                     _rt.MAX_TOOL_ITERATIONS,
