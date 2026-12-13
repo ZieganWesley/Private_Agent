@@ -102,12 +102,27 @@ def test_online_capabilities_use_model_profile_without_guessing():
         "thinking": False,
         "vision": True,
         "audio": False,
+        "context_window": None,
     }
     disabled = online_capabilities(known, False)
     assert disabled["tools"] is False and disabled["function_calls"] is False
     unknown = online_capabilities(SimpleNamespace(profile={}), True)
     assert all(value is None for value in unknown.values())
     assert online_capabilities(object(), True)["vision"] is None
+
+
+def test_online_capabilities_read_context_window_from_profile():
+    from types import SimpleNamespace
+
+    from agent.providers import online_capabilities
+
+    model = SimpleNamespace(profile={"context_window": 32768})
+    capabilities = online_capabilities(model, True)
+    assert capabilities["context_window"] == 32768
+
+    model = SimpleNamespace(profile={"max_input_tokens": 16384})
+    capabilities = online_capabilities(model, True)
+    assert capabilities["context_window"] == 16384
 
 
 def test_local_runtime_discovery_reports_only_reachable_loopback_runtimes():

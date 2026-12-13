@@ -71,3 +71,35 @@ def test_selected_local_chat_model_uses_openai_compatible_api(monkeypatch):
         is compatible_model
     )
     make_compatible.assert_called_once_with("http://127.0.0.1:1234/v1", "m")
+
+
+def test_request_limits_for_provider_uses_online_context_window(monkeypatch):
+    monkeypatch.setattr(model_selection, "MAX_CONTEXT_TOKENS", 8192)
+    monkeypatch.setattr(model_selection, "MAX_OUTPUT_TOKENS", 2048)
+
+    limits = model_selection.request_limits_for_provider(
+        "online",
+        None,
+        "gpt-test",
+        {"context_window": 4096},
+    )
+
+    assert limits.context == 4096
+    assert limits.input_tokens == 4096
+    assert limits.output_tokens == 2048
+
+
+def test_request_limits_for_provider_caps_online_context_window(monkeypatch):
+    monkeypatch.setattr(model_selection, "MAX_CONTEXT_TOKENS", 8192)
+    monkeypatch.setattr(model_selection, "MAX_OUTPUT_TOKENS", 2048)
+
+    limits = model_selection.request_limits_for_provider(
+        "online",
+        None,
+        "gpt-test",
+        {"context_window": 32000},
+    )
+
+    assert limits.context == 8192
+    assert limits.input_tokens == 8192
+    assert limits.output_tokens == 2048

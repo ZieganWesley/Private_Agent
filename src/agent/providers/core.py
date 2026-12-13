@@ -7,7 +7,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 from utils.run_logging import RUN_LOGGER, log_event
 
-from ..model_capabilities import find_model_entry, merge_capabilities
+from ..model_capabilities import _positive_int, find_model_entry, merge_capabilities
 from ..model_catalog import (
     ROLE_EMBEDDING,
     ROLE_RERANKER,
@@ -702,6 +702,11 @@ def online_capabilities(model, allow_tools: bool) -> dict:
         return value if isinstance(value, bool) else None
 
     tool_calling = declared("tool_calling")
+    context_window = None
+    for key in ("max_input_tokens", "context_window"):
+        context_window = _positive_int(profile.get(key))
+        if context_window is not None:
+            break
     return {
         "tools": False if not allow_tools else tool_calling,
         "function_calls": False if not allow_tools else tool_calling,
@@ -709,4 +714,5 @@ def online_capabilities(model, allow_tools: bool) -> dict:
         "thinking": declared("reasoning_output"),
         "vision": declared("image_inputs"),
         "audio": declared("audio_inputs"),
+        "context_window": context_window,
     }

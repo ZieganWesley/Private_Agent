@@ -187,10 +187,11 @@ def request_limits_for_provider(
             ceiling_context=context_ceiling,
             ceiling_output=output_ceiling,
         )
+    context = _effective_context_window(capabilities, ceiling_context=context_ceiling)
     return RequestLimits(
-        context=context_ceiling,
-        input_tokens=context_ceiling,
-        output_tokens=output_ceiling,
+        context=context,
+        input_tokens=context,
+        output_tokens=min(output_ceiling, context),
     )
 
 
