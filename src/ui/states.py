@@ -177,21 +177,6 @@ def ErrorState(*a, **k):
     return _make("error", *a, **k)
 
 
-# Panel-style and verb-style aliases.
-loading_panel = loading_state
-empty_panel = empty_state
-error_panel = error_state
-render_loading = loading_state
-render_empty = empty_state
-render_error = error_state
-loading = loading_state
-empty = empty_state
-error = error_state
-loading_view = loading_state
-empty_view = empty_state
-error_view = error_state
-
-
 def state_view(*a, **k):
     return _make(k.get("kind", "empty"), *a, **k)
 
@@ -204,17 +189,5 @@ __all__ = [
     "loading_state",
     "empty_state",
     "error_state",
-    "loading_panel",
-    "empty_panel",
-    "error_panel",
-    "render_loading",
-    "render_empty",
-    "render_error",
-    "loading",
-    "empty",
-    "error",
-    "loading_view",
-    "empty_view",
-    "error_view",
     "state_view",
 ]
