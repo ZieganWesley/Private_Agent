@@ -1,3 +1,4 @@
+from agent.lazy_imports import _LazyProxy
 # ruff: noqa: F401, I001, E402
 # F401 stays: this module re-exports names for the package facade.
 import asyncio
@@ -20,7 +21,7 @@ from config import (
     WEB_RESEARCH_CONSENT,
 )
 from utils.run_logging import RUN_LOGGER, log_event
-from sandbox import SandboxManager
+SandboxManager = _LazyProxy("sandbox", "SandboxManager")
 from .console import console
 from .lazy_imports import _LazyProxy
 from .memory_context import (

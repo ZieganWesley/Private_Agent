@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from agent.lazy_imports import _LazyProxy
+
 import importlib
 
 try:
@@ -35,29 +37,27 @@ from config import (
     ONLINE_REQUEST_TIMEOUT,
     PROVIDER_API_MODE,
 )
-from hardware import ollama_acceleration_options
-from providers.endpoints import EndpointRegistry, is_loopback_url, remote_allowed
-from providers.transport_model import TransportChatModel
+ollama_acceleration_options = _LazyProxy('hardware', 'ollama_acceleration_options')
+EndpointRegistry = _LazyProxy('providers.endpoints', 'EndpointRegistry')
+is_loopback_url = _LazyProxy('providers.endpoints', 'is_loopback_url')
+remote_allowed = _LazyProxy('providers.endpoints', 'remote_allowed')
+TransportChatModel = _LazyProxy('providers.transport_model', 'TransportChatModel')
 
-from .console import console
-from .local_runtimes import LocalRuntime, _is_loopback_url, discover_local_runtimes
-from .model_capabilities import (
-    detect_openai_compatible_capabilities,
-    detect_openai_compatible_model_record,
-)
-from .model_catalog import (
-    DEFAULT_CATALOG_TTL_SECONDS,
-    ModelCatalog,
-    ModelRecord,
-    RequestLimits,
-)
-from .providers import (
-    create_openai_compatible_chat_model as _create_openai_compatible_chat_model,
-)
-from .providers import create_robust_local_chat_model as _create_robust_local_chat_model
-from .providers import select_online_model as _select_online_model
-from .providers import validate_online_base_url as _validate_online_base_url
-from .session.session_state import SESSION_STATS as _SESSION_STATS
+console = _LazyProxy('agent.console', 'console')
+LocalRuntime = _LazyProxy('agent.local_runtimes', 'LocalRuntime')
+_is_loopback_url = _LazyProxy('agent.local_runtimes', '_is_loopback_url')
+discover_local_runtimes = _LazyProxy('agent.local_runtimes', 'discover_local_runtimes')
+detect_openai_compatible_capabilities = _LazyProxy('agent.model_capabilities', 'detect_openai_compatible_capabilities')
+detect_openai_compatible_model_record = _LazyProxy('agent.model_capabilities', 'detect_openai_compatible_model_record')
+DEFAULT_CATALOG_TTL_SECONDS = _LazyProxy('agent.model_catalog', 'DEFAULT_CATALOG_TTL_SECONDS')
+ModelCatalog = _LazyProxy('agent.model_catalog', 'ModelCatalog')
+ModelRecord = _LazyProxy('agent.model_catalog', 'ModelRecord')
+RequestLimits = _LazyProxy('agent.model_catalog', 'RequestLimits')
+_create_openai_compatible_chat_model = _LazyProxy('agent.providers', 'create_openai_compatible_chat_model')
+_create_robust_local_chat_model = _LazyProxy('agent.providers', 'create_robust_local_chat_model')
+_select_online_model = _LazyProxy('agent.providers', 'select_online_model')
+_validate_online_base_url = _LazyProxy('agent.providers', 'validate_online_base_url')
+_SESSION_STATS = _LazyProxy('agent.session.session_state', 'SESSION_STATS')
 
 
 def _configured_probe_ttl() -> float:
@@ -474,11 +474,9 @@ class _LazyProxy:
         return repr(self._load())
 
 
-from tools import (
-    _public_only_async_client,
-    check_internet_connection,
-    ollama_client_kwargs,
-    ollama_langchain_client_kwargs,
-    public_only_sync_client,
-    track_ollama_http_clients,
-)
+_public_only_async_client = _LazyProxy("tools", '_public_only_async_client')
+check_internet_connection = _LazyProxy("tools", 'check_internet_connection')
+ollama_client_kwargs = _LazyProxy("tools", 'ollama_client_kwargs')
+ollama_langchain_client_kwargs = _LazyProxy("tools", 'ollama_langchain_client_kwargs')
+public_only_sync_client = _LazyProxy("tools", 'public_only_sync_client')
+track_ollama_http_clients = _LazyProxy("tools", 'track_ollama_http_clients')

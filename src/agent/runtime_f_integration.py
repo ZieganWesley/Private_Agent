@@ -11,7 +11,9 @@ from typing import Any
 from config import DEFAULT_DB_PATH
 from ui import json_output
 
-from . import capabilities as capability_packs
+from .lazy_imports import _LazyModule
+
+capability_packs = _LazyModule("agent.capabilities")
 from . import task_orchestrator, timeline
 from .context import context_manager
 
