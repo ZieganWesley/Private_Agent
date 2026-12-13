@@ -18,7 +18,7 @@ from rich.table import Table
 from rich.text import Text
 
 from .console import resolve_style
-from .states import empty_state
+from .states import empty_state, error_state
 from .power_profile import POWER_MANAGER
 
 
@@ -268,7 +268,10 @@ def _ensure_target(
             target.mkdir(parents=True, exist_ok=True)
         except OSError as exc:
             console.print(
-                Text(f"Failed to create directory: {exc}", style=resolve_style("error"))
+                error_state(
+                    f"Failed to create directory: {exc}",
+                    title="Error",
+                )
             )
             return None
         report = inspect_folder(target)

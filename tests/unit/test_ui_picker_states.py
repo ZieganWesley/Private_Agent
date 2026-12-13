@@ -8,7 +8,7 @@ from pathlib import Path
 
 from rich.console import Console
 
-from ui.directory_picker import picker_panel
+from ui.directory_picker import _ensure_target, picker_panel
 from ui.menu import menu_panel
 from ui.states import empty_state
 
@@ -31,3 +31,17 @@ def test_directory_picker_empty_renders_empty_state():
         rendered = _render(panel)
     assert "Empty" in rendered
     assert "No visible subdirectories." in rendered
+
+
+def test_directory_picker_create_failure_renders_error_state():
+    from pathlib import Path
+
+    buffer = io.StringIO()
+    console = Console(file=buffer, width=80, no_color=True)
+    result = _ensure_target(
+        console, Path("/etc/hostname/child_xyz"), lambda _q: "y"
+    )
+    rendered = buffer.getvalue()
+    assert result is None
+    assert "Error" in rendered
+    assert "Failed to create directory" in rendered
