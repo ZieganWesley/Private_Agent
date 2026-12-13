@@ -10,7 +10,6 @@ from typing import Any
 
 from ui import json_output
 from ui.chat_ui import ChatTranscript
-from ui.markup import plan_line
 
 from ..session.session_types import SessionRuntime
 from .session_prompting import maintenance_prompt
@@ -18,12 +17,8 @@ from .session_retrieval import (
     gather_rag_context,
     refresh_knowledge_base_if_stale,
 )
+from .session_turn_loop import compaction_notice, run_agent_turn
 from .turn_limits import resolve_turn_limits
-
-
-def _compaction_notice(text: str, session_ui: Any) -> None:
-    """Report one context-compaction step through the session UI."""
-    session_ui.print(f"[info][Context][/info] {text}")
 
 
 async def run_turns(
@@ -649,7 +644,7 @@ async def run_turns(
                     keep_recent=0,
                     max_chars=_rt.CONTEXT_SUMMARY_CHARS,
                     source_token_limit=max(200, _rt.MAX_CONTEXT_TOKENS // 4),
-                    notify=functools.partial(_compaction_notice, session_ui=session_ui),
+                    notify=functools.partial(compaction_notice, session_ui=session_ui),
                     model_name=selected_model,
                 )
                 session_ui.print(
@@ -1304,7 +1299,7 @@ async def run_turns(
                         max_chars=_rt.CONTEXT_SUMMARY_CHARS,
                         source_token_limit=max(200, prompt_budget // 2),
                         notify=functools.partial(
-                            _compaction_notice, session_ui=session_ui
+                            compaction_notice, session_ui=session_ui
                         ),
                         model_name=selected_model,
                     )
@@ -1443,226 +1438,6 @@ async def run_turns(
                         selected_local_runtime.models or available_models
                     )
 
-            async def _run_agent_turn(
-                response,
-                session_ui=session_ui,
-                _f_state=_f_state,
-                _turn_control=_turn_control,
-                _steering_channel=_steering_channel,
-            ) -> _rt.Any:  # noqa: B008 - defaults bind the per-turn controls
-                nonlocal tools_list, llm_with_tools
-                iteration = 0
-                tool_call_count = 0
-                while getattr(response, "tool_calls", None) and (
-                    tool_iteration_limit is None or iteration < tool_iteration_limit  # noqa: B023
-                ):
-                    iteration += 1
-                    _iter_start = _rt.f_integration.record_iteration(
-                        _f_state,  # noqa: B023
-                        iteration,
-                    )
-                    if (
-                        iteration == 1
-                        and response.content
-                        and not isinstance(response, _rt.AIMessageChunk)
-                    ):
-                        plan_text = str(response.content).strip()
-                        if plan_text:
-                            session_ui.print_markup(plan_line(plan_text))
-                    iteration_label = (
-                        f"{iteration} of {tool_iteration_limit}"  # noqa: B023
-                        if tool_iteration_limit is not None  # noqa: B023
-                        else str(iteration)
-                    )
-                    session_ui.print_markup(
-                        f"[info][Agent Loop] Plan/act/verify step "
-                        f"{iteration_label}...[/info]"
-                    )
-                    for tool_call in response.tool_calls:
-                        _rt._display_tool_request(tool_call)
-                    messages.append(response)  # noqa: B023
-                    tool_tasks = []
-                    blocked_tool_messages = []
-                    declined_media_calls = []
-                    authorized_planning_searches = {}
-                    state = _rt._PreflightState(
-                        tool_tasks=[],
-                        blocked_tool_messages=[],
-                        declined_media_calls=[],
-                        planning_tool_seen=False,
-                        authorized_planning_searches={},
-                        task_action_seen=False,
-                        tool_call_count=tool_call_count,
-                    )
-                    # Permission, consent, and approval prompts read stdin;
-                    # the steering reader must not compete with them.
-                    if _steering_channel:
-                        _steering_channel.pause()
-                    await _rt._preflight_tool_calls(
-                        response=response,
-                        state=state,
-                        network_consent_state=network_consent_state,
-                        provider_type=provider_type,  # noqa: B023
-                        capabilities=capabilities,  # noqa: B023
-                        planning_only=planning_only,  # noqa: B023
-                        turn_permission_mode=turn_permission_mode,  # noqa: B023
-                        tool_call_limit=tool_call_limit,  # noqa: B023
-                        start_time=start_time,  # noqa: B023
-                        deadline=deadline,  # noqa: B023
-                        memory=memory,
-                        planning_research_citations=planning_research_citations,  # noqa: B023
-                        console=_rt.console,
-                    )
-                    tool_tasks = state.tool_tasks
-                    blocked_tool_messages = state.blocked_tool_messages
-                    declined_media_calls = state.declined_media_calls
-                    authorized_planning_searches = state.authorized_planning_searches
-                    tool_call_count = state.tool_call_count
-                    _executed_tool_names = [
-                        str(call.get("name") or "unknown")
-                        for call in (getattr(response, "tool_calls", None) or [])
-                    ]
-                    response, stop = await _rt._execute_tool_batch(
-                        response=response,
-                        session_id=session_id,
-                        tool_tasks=tool_tasks,
-                        blocked_tool_messages=blocked_tool_messages,
-                        declined_media_calls=declined_media_calls,
-                        authorized_planning_searches=authorized_planning_searches,
-                        planning_research_citations=planning_research_citations,  # noqa: B023
-                        messages=messages,  # noqa: B023
-                        provider_type=provider_type,  # noqa: B023
-                        planning_only=planning_only,  # noqa: B023
-                        deadline=deadline,  # noqa: B023
-                        console=_rt.console,
-                    )
-                    if _steering_channel:
-                        _steering_channel.resume()
-                    for _tool_name in _executed_tool_names:
-                        _metrics.record("tool", _tool_name)
-                    _rt.f_integration.finish_iteration(
-                        _f_state,  # noqa: B023
-                        iteration,
-                        _iter_start,
-                        "ok",
-                    )
-                    if getattr(state, "capability_approved", False):
-                        tools_list, llm_with_tools = _rt.f_integration.rebuild_tools(
-                            base_tools_list,  # noqa: B023
-                            user_input,  # noqa: B023
-                            llm,  # noqa: B023
-                        )
-                    if stop or _turn_control.stop_requested:
-                        break
-                    for steer in _turn_control.drain():
-                        messages.append(  # noqa: B023
-                            _rt.HumanMessage(content=steer.prompt_text)
-                        )
-                    await _rt.compact_loop_messages(
-                        llm,  # noqa: B023
-                        messages,  # noqa: B023
-                        context_stats["max"],  # noqa: B023
-                        threshold=_rt.CONTEXT_COMPACTION_THRESHOLD,
-                        max_chars=_rt.CONTEXT_SUMMARY_CHARS,
-                        notify=functools.partial(
-                            _compaction_notice, session_ui=session_ui
-                        ),
-                        model_name=selected_model,  # noqa: B023
-                    )
-                    usage = (_rt.messages_tokens(messages), context_stats["max"])  # noqa: B023
-                    _plan_summary = _rt.f_integration.get_plan_summary(_f_state)  # noqa: B023
-                    # Only inject real (non-synthetic) plans into the model context.
-                    if _plan_summary and not _rt.f_integration.is_synthetic_plan(
-                        _f_state
-                    ):  # noqa: B023
-                        messages.append(  # noqa: B023
-                            _rt.SystemMessage(content=f"[Task plan]\n{_plan_summary}")
-                        )
-                    try:
-                        response = await _rt._invoke_with_status(
-                            llm_with_tools,  # noqa: B023
-                            messages,  # noqa: B023
-                            deadline,  # noqa: B023
-                            model_name=selected_model,  # noqa: B023
-                            status_message="Processing tool outputs...",
-                            local_model=provider_type == "local",  # noqa: B023
-                            first_local_turn=False,  # noqa: B023
-                            thinking_enabled=thinking_enabled,  # noqa: B023
-                            context_usage=usage,
-                            cancel_event=_turn_control.cancel_event,
-                        )
-                    except Exception as exc:  # noqa: BLE001 - wraps any model error after tool execution; re-raised as RuntimeError
-                        if provider_type == "online":  # noqa: B023
-                            raise RuntimeError(
-                                "Online model failed after tool execution. "
-                                + _rt._online_request_failure(exc)
-                            ) from None
-                        raise RuntimeError(
-                            f"Model failed after tool execution: {exc}"
-                        ) from exc
-                if getattr(response, "tool_calls", None):
-                    messages.append(response)  # noqa: B023
-                    limit_message = _turn_limits.stop_message()  # noqa: B023
-                    messages.extend(  # noqa: B023
-                        _rt.ToolMessage(
-                            content=limit_message,
-                            tool_call_id=call.get("id"),
-                        )
-                        for call in response.tool_calls
-                    )
-                    if deadline <= _rt.time.monotonic():  # noqa: B023
-                        response = _rt.AIMessage(
-                            content="The task execution budget was exhausted. "
-                            "Some work may be complete, but the requested outcome "
-                            "was not verified."
-                        )
-                    else:
-                        response = await _rt._invoke_with_status(
-                            llm,  # noqa: B023
-                            messages  # noqa: B023
-                            + [
-                                _rt.SystemMessage(
-                                    content="Stop requesting tools. Report what was completed, "
-                                    "what remains unverified, and that the execution budget ended."
-                                )
-                            ],
-                            deadline,  # noqa: B023
-                            model_name=selected_model,  # noqa: B023
-                            status_message="Finalizing response...",
-                            local_model=provider_type == "local",  # noqa: B023
-                            first_local_turn=False,  # noqa: B023
-                            thinking_enabled=thinking_enabled,  # noqa: B023
-                            cancel_event=_turn_control.cancel_event,
-                        )
-                if (
-                    not getattr(response, "tool_calls", None)
-                    and not _rt.message_text(response).strip()
-                    and any(isinstance(m, _rt.ToolMessage) for m in messages)  # noqa: B023
-                    and deadline > _rt.time.monotonic()  # noqa: B023
-                ):
-                    session_ui.print_markup(
-                        "[info][Context][/info] The model gave no answer after the tool "
-                        "results; asking it once to answer from them..."
-                    )
-                    response = await _rt._invoke_with_status(
-                        llm,  # noqa: B023
-                        messages  # noqa: B023
-                        + [
-                            _rt.SystemMessage(
-                                content="Answer the user's request now in plain text, "
-                                "using the tool results above."
-                            )
-                        ],
-                        deadline,  # noqa: B023
-                        model_name=selected_model,  # noqa: B023
-                        status_message="Finalizing response...",
-                        local_model=provider_type == "local",  # noqa: B023
-                        first_local_turn=False,  # noqa: B023
-                        thinking_enabled=thinking_enabled,  # noqa: B023
-                        cancel_event=_turn_control.cancel_event,
-                    )
-                return response
-
             from ..commands.mission_runtime import (
                 active_mission_controls_hint as _active_mission_hint,
             )
@@ -1692,7 +1467,35 @@ async def run_turns(
             with _rt.contextlib.suppress(Exception):  # noqa: BLE001 - optional best-effort context feature
                 _rt.reset_internet_check_for_turn()
             try:
-                response = await _run_agent_turn(response)
+                response, tools_list, llm_with_tools = await run_agent_turn(
+                    response,
+                    session_ui=session_ui,
+                    f_state=_f_state,
+                    turn_control=_turn_control,
+                    steering_channel=_steering_channel,
+                    messages=messages,
+                    tool_iteration_limit=tool_iteration_limit,
+                    tool_call_limit=tool_call_limit,
+                    turn_limits=_turn_limits,
+                    planning_only=planning_only,
+                    turn_permission_mode=turn_permission_mode,
+                    provider_type=provider_type,
+                    capabilities=capabilities,
+                    start_time=start_time,
+                    deadline=deadline,
+                    memory=memory,
+                    network_consent_state=network_consent_state,
+                    planning_research_citations=planning_research_citations,
+                    session_id=session_id,
+                    base_tools_list=base_tools_list,
+                    user_input=user_input,
+                    llm=llm,
+                    llm_with_tools=llm_with_tools,
+                    tools_list=tools_list,
+                    context_stats=context_stats,
+                    selected_model=selected_model,
+                    thinking_enabled=thinking_enabled,
+                )
             finally:
                 if _steering_channel:
                     _steering_channel.stop()
