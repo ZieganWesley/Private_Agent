@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from typing import Any
 
 from rich.markup import escape
-from rich.console import Group
 from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
@@ -61,11 +60,9 @@ def menu_panel(
             table.add_row(line)
 
     if not entries:
-        content = Group(empty_state("No options."))
-    else:
-        content = table
+        return empty_state("No options.", title=title)
     return Panel(
-        content,
+        table,
         title=Text(title, style="bold"),
         subtitle=Text(subtitle, style=resolve_style("muted")) if subtitle else None,
         border_style=resolve_style("border"),

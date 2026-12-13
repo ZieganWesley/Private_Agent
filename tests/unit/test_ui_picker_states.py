@@ -21,7 +21,6 @@ def _render(renderable, width: int = 80) -> str:
 
 def test_menu_panel_empty_renders_empty_state():
     rendered = _render(menu_panel("Pick", []))
-    assert "Empty" in rendered
     assert "No options." in rendered
     assert "Pick" in rendered
 
