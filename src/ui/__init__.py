@@ -28,6 +28,11 @@ from .spinner import (
     thinking_message,
     waiting_message,
 )
+from .progress import (
+    bars_supported as progress_bars_supported,
+    progress_bar,
+    progress_text,
+)
 from .state import (
     StatusState,
     context_bar,
@@ -118,6 +123,9 @@ __all__ = [
     "THEME_NAME",
     "context_state_line",
     "context_style",
+    "progress_bar",
+    "progress_text",
+    "progress_bars_supported",
     "error",
     "info",
     "success",

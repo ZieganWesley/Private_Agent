@@ -19,6 +19,7 @@ from rich.table import Table
 from rich.text import Text
 
 from .console import resolve_style
+from .progress import progress_bar as _progress_bar
 from .theme import ACCESSIBLE_ENV
 
 # Share bar width in cells; narrow enough to fit an 80-column terminal.
@@ -40,17 +41,12 @@ def budget_bar(
         budget_value = int(budget or 0)
     except TypeError, ValueError:
         used_value = budget_value = 0
-    total = max(budget_value, 1)
-    completed = min(max(used_value, 0), total)
     overflowed = used_value > budget_value
-    fill = resolve_style("context.bar.over" if overflowed else "context.bar.fill")
-    return ProgressBar(
-        total=total,
-        completed=completed,
+    return _progress_bar(
+        used_value,
+        budget_value,
         width=width,
-        style=resolve_style("context.bar.back"),
-        complete_style=fill,
-        finished_style=fill,
+        overflowed=overflowed or used_value > budget_value,
     )
 
 
