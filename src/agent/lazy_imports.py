@@ -59,6 +59,24 @@ class _LazyProxy:
     def __bool__(self) -> bool:
         return bool(self._load())
 
+    def __eq__(self, other: Any) -> bool:
+        return self._load() == other
+
+    def __ne__(self, other: Any) -> bool:
+        return self._load() != other
+
+    def __lt__(self, other: Any) -> bool:
+        return self._load() < other
+
+    def __le__(self, other: Any) -> bool:
+        return self._load() <= other
+
+    def __gt__(self, other: Any) -> bool:
+        return self._load() > other
+
+    def __ge__(self, other: Any) -> bool:
+        return self._load() >= other
+
     def __int__(self) -> int:
         return int(self._load())
 

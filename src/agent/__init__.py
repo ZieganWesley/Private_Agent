@@ -5,20 +5,18 @@ The runtime was split into focused modules (``streaming``, ``task_commands``,
 ``agent`` by falling back to the module that now owns the name.
 """
 
+from . import prompts as _prompts
 from . import runtime as _runtime
 
 # Backwards-compatible aliases formerly imported by the runtime module.
-def _build_bounded_user_input(*args, **kwargs):
-    from . import prompts as _prompts
-    return _prompts.build_bounded_user_input(*args, **kwargs)
+_build_bounded_user_input = _prompts.build_bounded_user_input
+trim_history_to_context_budget = _prompts.trim_history_to_context_budget
 
-def trim_history_to_context_budget(*args, **kwargs):
-    from . import prompts as _prompts
-    return _prompts.trim_history_to_context_budget(*args, **kwargs)
+_LIGHT_HELPER_MODULES = (
+    _prompts,
+)
 
-_LIGHT_HELPER_MODULES = ()
-
-_HEAVY_HELPER_NAMES = ("learning", "memory_context", "model_selection", "task_commands", "task_lease", "tool_display", "prompts", "streaming")
+_HEAVY_HELPER_NAMES = ("learning", "memory_context", "model_selection", "task_commands", "task_lease", "tool_display", "streaming")
 
 def _load_heavy_module(name: str):
     import importlib
@@ -46,7 +44,7 @@ def __getattr__(name: str):
     for mod_name in _HEAVY_HELPER_NAMES:
         try:
             module = _load_heavy_module(mod_name)
-        except Exception:
+        except Exception:  # noqa: BLE001 - lazy module load boundary
             continue
         try:
             return getattr(module, name)

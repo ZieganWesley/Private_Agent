@@ -152,7 +152,7 @@ _online_request_failure = _LazyProxy('agent.providers', 'online_request_failure'
 resolve_session_id = _LazyProxy('agent.session.session_resume', 'resolve_session_id')
 take_over_session_task_lease = _LazyProxy('agent.session.session_resume', 'take_over_session_task_lease')
 _SESSION_INFO = _LazyProxy('agent.session.session_state', 'SESSION_INFO')
-_SESSION_STATS = _LazyProxy('agent.session.session_state', 'SESSION_STATS')
+from .session.session_state import SESSION_STATS as _SESSION_STATS
 _acknowledge_interrupt = _LazyProxy('agent.session.session_summary', '_acknowledge_interrupt')
 _history_with_summary = _LazyProxy('agent.session.session_summary', '_history_with_summary')
 _print_context_state = _LazyProxy('agent.session.session_summary', '_print_context_state')
@@ -1046,7 +1046,7 @@ async def _execute_task_tool_call(
             call_id,
             str(tool_call.get("name") or ""),
             tool_call.get("args", {}),
-            lease_seconds=TASK_LEASE_SECONDS,
+            lease_seconds=int(TASK_LEASE_SECONDS),
         )
     except (ValueError, sqlite3.Error, OSError) as exc:
         error_details = (
