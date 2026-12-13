@@ -721,7 +721,7 @@ def _run_task_management(
                     task_id,
                     owner_id,
                     session_id,
-                    lease_seconds=TASK_LEASE_SECONDS,
+                    lease_seconds=int(TASK_LEASE_SECONDS),
                     allow_takeover=takeover,
                 ):
                     console.print(
