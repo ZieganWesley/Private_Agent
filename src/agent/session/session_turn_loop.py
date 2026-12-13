@@ -139,6 +139,12 @@ async def run_agent_turn(
         for _tool_name in _executed_tool_names:
             _metrics.record("tool", _tool_name)
         _rt.f_integration.finish_iteration(f_state, iteration, _iter_start, "ok")
+        _metrics.record(
+            "round",
+            "completed",
+            round(_rt.time.monotonic() - _iter_start, 3),
+            {"step": iteration},
+        )
         if getattr(state, "capability_approved", False):
             tools_list, llm_with_tools = _rt.f_integration.rebuild_tools(
                 base_tools_list,
