@@ -10,8 +10,37 @@ def test_build_plan_and_summary():
     assert plan.is_complete()
 
 
-def test_verify_step():
-    step = task_orchestrator.TaskStep(index=0, description="run tests")
-    assert task_orchestrator.verify_step(step, "all pass") is True
-    step2 = task_orchestrator.TaskStep(index=0, description="research topic")
-    assert task_orchestrator.verify_step(step2, "nothing here") is False
+def test_verify_step_accepts_checked_evidence():
+    assert task_orchestrator.verify_step(
+        {"type": "test", "ref": "pytest -q", "result": "0"}
+    )
+    assert task_orchestrator.verify_step({"type": "file", "ref": "src/app.py"})
+    assert task_orchestrator.verify_step(
+        {"type": "url", "ref": "https://example.test/report"}
+    )
+    assert task_orchestrator.verify_step(
+        {"type": "manual", "ref": "checked by hand", "confirmed": True}
+    )
+
+
+def test_verify_step_rejects_weak_evidence():
+    assert not task_orchestrator.verify_step(
+        {"type": "test", "ref": "pytest -q", "result": "1"}
+    )
+    assert not task_orchestrator.verify_step({"type": "file", "ref": ""})
+    assert not task_orchestrator.verify_step({"type": "url", "ref": "example"})
+    assert not task_orchestrator.verify_step({"type": "guess", "ref": "x"})
+    assert not task_orchestrator.verify_step(
+        {"type": "manual", "ref": "checked by hand", "confirmed": False}
+    )
+    assert not task_orchestrator.verify_step("")
+    assert not task_orchestrator.verify_step("   ")
+
+
+def test_legacy_text_evidence_is_manual():
+    record = task_orchestrator.normalize_evidence("ran the tests by hand")
+
+    assert record is not None
+    assert record.type == "manual"
+    assert record.confirmed is True
+    assert task_orchestrator.verify_step("ran the tests by hand")

@@ -133,17 +133,17 @@ jobs:
           python -c "import cli, agent.runtime, config; print('core import ok')"
 
       - name: Import Time Budget
-        if: runner.os == 'Linux'
         run: |
           python scripts/check_import_budget.py > import_time.txt
           cat import_time.txt
           IMPORT_TIME=$(sed -n 's/^import time \([0-9.][0-9.]*\)s.*/\1/p' import_time.txt)
+          IMPORT_BUDGET=$(sed -n 's/^import time [0-9.][0-9.]*s (budget \([0-9.][0-9.]*\)s).*/\1/p' import_time.txt)
           {
             echo "## Core import time"
             echo ""
             echo "| OS | Import time (s) | Budget (s) |"
             echo "|---|---:|---:|"
-            echo "| ${{ matrix.os }} | ${IMPORT_TIME:-n/a} | 1.50 |"
+            echo "| ${{ matrix.os }} | ${IMPORT_TIME:-n/a} | ${IMPORT_BUDGET:-n/a} |"
           } >> "$GITHUB_STEP_SUMMARY"
 
   test:

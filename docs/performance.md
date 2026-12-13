@@ -82,9 +82,12 @@ Related gates:
 ## Import budget
 
 `scripts/check_import_budget.py` imports `cli`, `agent.runtime` and `config` and
-fails when the median of five runs exceeds 1.5 s. The slowest observed run,
-including macOS and ARM runners, is about 1.2 s, so the gate keeps at least 25%
-headroom while a near-doubling regression fails. A budget relative to a bare
+fails when the median of five runs exceeds the limit for its platform: 1.5 s on
+Linux and 2.5 s on macOS. The slowest observed Linux and ARM run is about 1.2 s,
+so the Linux gate keeps at least 25% headroom while a near-doubling regression
+fails. The macOS Intel runner starts Python slower, so it gets its own limit with
+the same near-doubling guard, and the budget check no longer skips macOS. A
+budget relative to a bare
 interpreter start was measured and rejected: paired ratios ranged from 19x to 69x,
 too noisy to gate on without flakes. CI records the measured seconds in the job
 summary, and the parsing of the measurement is covered by

@@ -84,9 +84,10 @@ an assertion.
 - `mypy` — blocking for every module in `[tool.mypy] files`, which covers
   all of `src`
 - `python scripts/check_import_budget.py` — core import must stay within 1.5 s
-  (median of five runs), which also acts as the startup budget assertion
-- the smoke job on Linux, ARM and macOS, which imports the public packages;
-  the absolute import-time budget runs on the Linux jobs where it is calibrated
+  on Linux (2.5 s on macOS, whose Intel runner starts slower); it uses the
+  median of five runs and also acts as the startup budget assertion
+- the smoke job on Linux, ARM and macOS, which imports the public packages and
+  runs the import-time budget on every operating system
 - `pytest -q` — full suite on the Linux runners
 - PTY smoke coverage (`tests/integration/test_prod_ui_pty_smoke.py`,
   `test_prod_ui_pty_menus.py`, `test_prod_ui_pty_live_input.py`)

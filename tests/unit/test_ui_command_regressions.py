@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import inspect
 import io
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -14,10 +15,15 @@ from rich.text import Text
 
 def test_session_run_turns_keeps_loop_on_turn_error_and_closes_on_switch() -> None:
     """Turn interrupts/errors must stay in the chat loop rather than re-opening config."""
-    source = Path("src/agent/session/session_run_turns.py").read_text(encoding="utf-8")
-    assert "    while True:\n        try:" in source
-    assert "session_ui.close()\n                model_selection_failed = True" in source
-    assert 'user_input.lower().startswith(\n                "/maintenance "' in source
+    from agent.session import session_run_turns, session_turn_commands
+
+    loop_source = Path(inspect.getfile(session_run_turns)).read_text(encoding="utf-8")
+    command_source = Path(inspect.getfile(session_turn_commands)).read_text(
+        encoding="utf-8"
+    )
+    assert "    while True:\n        try:" in loop_source
+    assert "session_ui.close()\n        model_selection_failed = True" in command_source
+    assert 'user_input.lower().startswith(\n        "/maintenance "' in command_source
 
 
 def test_maintenance_prompt_markup_escapes_literal_brackets() -> None:

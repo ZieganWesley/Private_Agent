@@ -12,7 +12,9 @@ code quality, with the fixes applied and the remaining follow-ups.
   copy and `install_lazy_globals` are gone; only five media/RAG lazy proxies remain
   (`LOCAL_MEDIA_TOOL_NAMES`, `approve_local_capture`, `clear_captured_images`,
   `_append_captured_images_from_tool_results`, `_local_image_input_error`), and
-  `ruff --select F821 --ignore-noqa src/agent` is clean.
+  `ruff --select F821 --ignore-noqa src/agent` is clean. None of the agent
+  modules now carries an `F821` file-level waiver; `F401` stays because those
+  modules are re-export facades.
 - **High** Context history is hard-capped to `MAX_HISTORY_MESSAGES` and stored
   messages are truncated to `MAX_CONTEXT_TOKENS * 4` chars.
 - **Medium** Heavy optional imports (RAG, media, skills, learning) are lazy, so

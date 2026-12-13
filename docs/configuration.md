@@ -192,8 +192,8 @@ The legacy single-endpoint pair. It becomes the `OpenAI` online endpoint unless
 | `max_model_capability_cache_entries` | `128` | integer greater than 0 |
 | `max_output_tokens` | `2048` | Generation cap, `1` to `32768`. |
 | `max_task_seconds` | `600` | Wall-clock budget for one request. |
-| `max_tool_calls` | `60` | Total tool calls per turn. |
-| `max_tool_iterations` | `15` | Tool round-trips per user turn. |
+| `max_tool_calls` | `60` | Total tool calls per turn, for every provider. |
+| `max_tool_iterations` | `15` | Tool round-trips per user turn, for every provider. |
 | `max_tool_output_chars` | `12000` | integer greater than 0 |
 | `permission_mode` | `"auto"` | `manual`, `auto` or `full`. |
 | `project_instructions_file` | `"AGENTS.md"` | Project instruction file name, e.g. `AGENTS.md`. |

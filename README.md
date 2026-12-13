@@ -118,7 +118,7 @@ that slower run and leaves 20% headroom while still failing real regressions.
 
 | Measurement | Result | Gate |
 |---|---:|---|
-| Core import time (`cli`, `agent.runtime`, `config`) | 0.870 s | 1.50 s budget, `scripts/check_import_budget.py` |
+| Core import time (`cli`, `agent.runtime`, `config`) | 0.870 s | 1.50 s Linux / 2.50 s macOS budget, `scripts/check_import_budget.py` |
 | Startup import (wall clock, reference) | 0.994 s | informational |
 | Full test suite | 2033 passed, 17 skipped | `pytest -q` (~239 s) |
 | Deep profiling workloads | 13 compared | `scripts/regenerate_deep_profiling_baseline.py --check` |

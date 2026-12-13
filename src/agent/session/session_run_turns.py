@@ -8,16 +8,18 @@ from __future__ import annotations
 import functools
 from typing import Any
 
-from ui import json_output
 from ui.chat_ui import ChatTranscript
-from ui.markup import plan_line
 
 from ..session.session_types import SessionRuntime
-
-
-def _compaction_notice(text: str, session_ui: Any) -> None:
-    """Report one context-compaction step through the session UI."""
-    session_ui.print(f"[info][Context][/info] {text}")
+from .session_code_task import prepare_code_workspace
+from .session_prompting import maintenance_prompt
+from .session_retrieval import (
+    gather_rag_context,
+    refresh_knowledge_base_if_stale,
+)
+from .session_turn_commands import TurnCommandState, handle_turn_commands
+from .session_turn_loop import compaction_notice, run_agent_turn
+from .turn_limits import resolve_turn_limits
 
 
 async def run_turns(
@@ -47,6 +49,7 @@ async def run_turns(
     output: str = "text",
 ) -> str | None:
     """Run the run-turns phase."""
+    from .. import agent_metrics as _metrics
     from .. import runtime as _rt
 
     if loaded_skills is None:
@@ -89,15 +92,6 @@ async def run_turns(
     pending_folder_context_bytes = 0
     cli_input_history = _rt.InMemoryHistory()
     last_user_request = ""
-
-    def clear_context_after_data_reset(scopes: frozenset[str]) -> None:
-        nonlocal chat_history, context_summary, startup_memory_context
-        nonlocal session_summary_saved
-        if "sqlite" in scopes:
-            chat_history = []
-            context_summary = ""
-            startup_memory_context = ""
-            session_summary_saved = False
 
     # see the current llm/capabilities after a mid-session model switch, so its
     # late binding of loop-assigned names (B023) is intentional.
@@ -156,45 +150,6 @@ async def run_turns(
         show_welcome=_rt.SHOW_WELCOME_SCREEN,
     )
 
-    async def maintenance_prompt(prompt: str) -> str:
-        """Ask one maintenance question inside the chat pane."""
-        import re as _re
-
-        from rich.markup import MarkupError
-        from rich.text import Text
-
-        if chat_screen is None or not hasattr(chat_screen, "read_line"):
-            plain_prompt = _re.sub(r"\[/?[^\]]+\]", "", prompt)
-            return str(
-                await _rt.prompt_user_input(
-                    _rt.console,
-                    _rt.SandboxManager.get_root(),
-                    prompt_message=plain_prompt,
-                    history=cli_input_history,
-                    bottom_toolbar=session_ui.ribbon_text(),
-                )
-            )
-        try:
-            prompt_renderable = Text.from_markup(prompt)
-        except MarkupError:
-            prompt_renderable = Text(prompt)
-        session_ui.print(prompt_renderable)
-        try:
-            answer = (await chat_screen.read_line()).strip()
-            if answer:
-                session_ui.print(Text(f"Maintenance › {answer}", style="dim"))
-            return answer
-        except _rt.asyncio.CancelledError:
-            task = _rt.asyncio.current_task()
-            if task is not None:
-                while task.cancelling():
-                    task.uncancel()
-            session_ui.print("[info]Maintenance[/info] cancelled; back to the chat.")
-            return "done"
-        except KeyboardInterrupt, EOFError:
-            session_ui.print("[info]Maintenance[/info] cancelled; back to the chat.")
-            return "done"
-
     _local_model_has_answered = False
     _pending_user_input = None
     _steering_channel = None
@@ -244,481 +199,78 @@ async def run_turns(
                 if not non_interactive:
                     session_ui._footer.start()
                     session_ui._footer.update(session_ui._current_state())
-            _custom_command_name = ""
-            if user_input.startswith("/"):
-                _custom_command_name = user_input.split(None, 1)[0].lower()
-            if _custom_command_name in custom_slash_commands:
-                _custom_command_args = user_input[len(_custom_command_name) :].strip()
-                _custom_command_content = custom_slash_commands[_custom_command_name]
-                if _custom_command_args:
-                    _custom_command_content = (
-                        _custom_command_content
-                        + "\n\nArguments: "
-                        + _custom_command_args
-                    )
-                user_input = _custom_command_content
-                _rt.console.print(
-                    f"[info][Command][/info] Running {_custom_command_name}"
-                )
-            if user_input and not user_input.startswith("/"):
-                last_user_request = user_input
-            (
-                _handled,
-                _cont,
-                user_input,
-                chat_history,
-                context_summary,
-                last_user_request,
-            ) = _rt.command_dispatch.handle_session_command(
-                user_input,
-                chat_history,
-                context_summary,
-                last_user_request,
-                _rt.SandboxManager.get_root(),
-                _rt.console,
+            _command_state = TurnCommandState(
+                user_input=user_input,
+                chat_history=chat_history,
+                context_summary=context_summary,
+                startup_memory_context=startup_memory_context,
+                session_summary_saved=session_summary_saved,
+                last_user_request=last_user_request,
+                pending_folder_context=pending_folder_context,
+                pending_folder_context_files=pending_folder_context_files,
+                pending_folder_context_bytes=pending_folder_context_bytes,
+                planning_mode_persistent=planning_mode_persistent,
+                coding_mode_armed=coding_mode_armed,
+                selected_skill_key=selected_skill_key,
+                loaded_skills=loaded_skills,
+                thinking_enabled=thinking_enabled,
+                thinking_effort=thinking_effort,
+                llm=llm,
+                llm_with_tools=llm_with_tools,
+                tools_list=tools_list,
+                vectorstore=vectorstore,
+                pending_user_input=_pending_user_input,
+                model_selection_failed=model_selection_failed,
             )
-            if _handled and _cont:
-                if (
-                    user_input.lower() == "/new"
-                    and chat_screen is not None
-                    and hasattr(chat_screen, "reset_with_banner")
-                ):
-                    chat_screen.reset_with_banner()
-                continue
-            from ..interactive import resolve_footer_command
-
-            _footer_action = resolve_footer_command(user_input)
-            if _footer_action == "scroll" and _rt.handle_scroll_command(
-                user_input, chat_screen=chat_screen, session_ui=session_ui
-            ):
-                continue
-            if _footer_action == "help":
-                from ..commands.help import print_help
-
-                print_help(
-                    session_ui,
-                    grouped=_rt.GROUPED_HELP,
-                    non_interactive=non_interactive,
-                    console=_rt.console,
-                )
-                continue
-            _mission_input = _rt._mission_slash_command(
-                user_input, memory, session_id, session_ui
+            _command_action = await handle_turn_commands(
+                _command_state,
+                memory=memory,
+                session_id=session_id,
+                session_ui=session_ui,
+                chat_screen=chat_screen,
+                non_interactive=non_interactive,
+                output=output,
+                permission_mode=permission_mode,
+                provider_type=provider_type,
+                selected_local_runtime=selected_local_runtime,
+                selected_model=selected_model,
+                capabilities=capabilities,
+                include_private_context=include_private_context,
+                network_consent_state=network_consent_state,
+                docs_input=docs_input,
+                skills_folder_input=skills_folder_input,
+                custom_slash_commands=custom_slash_commands,
+                maintenance_prompt=maintenance_prompt,
+                cli_input_history=cli_input_history,
+                isolation_warning=isolation_warning,
             )
-            if _mission_input is None:
+            user_input = _command_state.user_input
+            chat_history = _command_state.chat_history
+            context_summary = _command_state.context_summary
+            startup_memory_context = _command_state.startup_memory_context
+            session_summary_saved = _command_state.session_summary_saved
+            last_user_request = _command_state.last_user_request
+            pending_folder_context = _command_state.pending_folder_context
+            pending_folder_context_files = _command_state.pending_folder_context_files
+            pending_folder_context_bytes = _command_state.pending_folder_context_bytes
+            planning_mode_persistent = _command_state.planning_mode_persistent
+            coding_mode_armed = _command_state.coding_mode_armed
+            selected_skill_key = _command_state.selected_skill_key
+            loaded_skills = _command_state.loaded_skills
+            thinking_enabled = _command_state.thinking_enabled
+            thinking_effort = _command_state.thinking_effort
+            llm = _command_state.llm
+            llm_with_tools = _command_state.llm_with_tools
+            tools_list = _command_state.tools_list
+            vectorstore = _command_state.vectorstore
+            _pending_user_input = _command_state.pending_user_input
+            model_selection_failed = _command_state.model_selection_failed
+            if _command_action == "continue":
                 continue
-            user_input = _mission_input
-            if user_input.lower() == "/doctor":
-                _rt._run_doctor_command(
-                    session_ui=session_ui, non_interactive=non_interactive
-                )
-                continue
-            if user_input.lower() == "/context":
-                if not pending_folder_context:
-                    session_ui.print(
-                        "[info][Context][/info] No folder context is queued."
-                    )
-                else:
-                    table = _rt.Table(
-                        title="Queued request context (next prompt only)",
-                        box=None,
-                        show_header=False,
-                    )
-                    table.add_column("Field", style="cyan")
-                    table.add_column("Value", overflow="fold")
-                    table.add_row("Files", str(len(pending_folder_context_files)))
-                    table.add_row(
-                        "Total size",
-                        f"{pending_folder_context_bytes:,} bytes",
-                    )
-                    for file_path in pending_folder_context_files:
-                        table.add_row("Included", file_path)
-                    session_ui.print(table)
-                    if provider_type == "online":
-                        session_ui.print(
-                            "[warning]This context will be sent to the selected "
-                            "online provider with your next prompt.[/warning]"
-                        )
-                continue
-            if user_input.lower() in {
-                "/context report",
-                "/context stats",
-                "/context usage",
-            }:
-                from ..context.context_telemetry import print_context_usage
-
-                print_context_usage(
-                    _rt._CONTEXT_REPORT_STATE.get("value", {}) or {},
-                    session_ui.print,
-                    console=session_ui.console,
-                )
-                continue
-            from ..providers.provider_report import handle_provider_command
-
-            if handle_provider_command(user_input, session_ui.print):
-                continue
-            if user_input.lower() == "/context clear":
-                pending_folder_context = ""
-                pending_folder_context_files = ()
-                pending_folder_context_bytes = 0
-                session_ui.print("[success][Context][/success] Queued context cleared.")
-                continue
-            if user_input.lower().startswith("/context "):
-                session_ui.print(
-                    "[warning][Context][/warning] Use `/context` to review "
-                    "queued files or `/context clear` to remove them."
-                )
-                continue
-            if _footer_action == "status":
-                from ..commands.status import print_session_status
-
-                print_session_status(
-                    session_ui,
-                    provider_type,
-                    (
-                        selected_local_runtime.name
-                        if selected_local_runtime is not None
-                        else ""
-                    ),
-                    selected_model,
-                    permission_mode,
-                    str(_rt.SandboxManager.get_root()),
-                    (
-                        f"active — {docs_input}"
-                        if vectorstore and docs_input
-                        else "inactive"
-                    ),
-                    bool(pending_folder_context),
-                    len(pending_folder_context_files),
-                    pending_folder_context_bytes,
-                    _rt._CONTEXT_REPORT_STATE.get("value") or {},
-                    network_consent_state,
-                )
-                continue
-            if user_input.lower() == "/undo":
-                undo_outcome = await _rt.asyncio.to_thread(
-                    _rt.undo_last_turn,
-                    memory,
-                    session_id,
-                    workspace_root=_rt.SandboxManager.get_root(),
-                )
-                if undo_outcome.history_changed:
-                    chat_history = await _rt.asyncio.to_thread(
-                        memory.get_history,
-                        session_id,
-                        _rt.MAX_HISTORY_MESSAGES,
-                    )
-                    context_summary = ""
-                    session_summary_saved = await _rt.asyncio.to_thread(
-                        memory.ends_with_summary, session_id
-                    )
-                    if chat_screen is not None and hasattr(
-                        chat_screen, "reset_with_banner"
-                    ):
-                        chat_screen.reset_with_banner()
-                session_ui.print(undo_outcome.message)
-                continue
-            lowered_input = user_input.strip().lower()
-            if (
-                lowered_input == "/expand"
-                or lowered_input == "/last"
-                or lowered_input.startswith("/last ")
-            ):
-                from .. import tool_display as _tool_display
-
-                _tool_display.display_expanded_tool_result(
-                    user_input, session_ui=session_ui
-                )
-                continue
-            if user_input.lower() == "/add" or user_input.lower().startswith("/add "):
-                folder_argument = user_input[len("/add") :].strip()
-                if not folder_argument:
-                    session_ui.print(
-                        "[warning][Context][/warning] Usage: "
-                        "`/add <workspace-relative-folder>`."
-                    )
-                    continue
-                try:
-                    (
-                        pending_folder_context,
-                        pending_folder_context_files,
-                        folder_context_bytes,
-                    ) = _rt.include_folder_context(folder_argument)
-                    pending_folder_context_bytes = folder_context_bytes
-                except (OSError, ValueError) as exc:
-                    session_ui.print(f"[error][Folder context error] {exc}[/error]")
-                    continue
-                session_ui.print(
-                    "[success][Context][/success] Added "
-                    f"{len(pending_folder_context_files)} file(s) "
-                    f"({folder_context_bytes} bytes) from that folder to the "
-                    "next request only. A new `/add` replaces previously "
-                    "queued folder context."
-                )
-                continue
-            if user_input.lower() == "/maintenance" or user_input.lower().startswith(
-                "/maintenance "
-            ):
-                from ..commands import maintenance as _maintenance_command
-
-                _maint_arg = user_input[len("/maintenance") :].strip() or None
-                try:
-                    vectorstore = await _maintenance_command.handle_maintenance_command(
-                        memory=memory,
-                        llm=llm,
-                        allow_model_episode_context=include_private_context,
-                        local_model_suggestions_allowed=provider_type == "local",
-                        rag_docs_path=docs_input or None,
-                        vectorstore=vectorstore,
-                        on_data_reset=clear_context_after_data_reset,
-                        input_fn=maintenance_prompt,
-                        initial_command=_maint_arg,
-                    )
-                except KeyboardInterrupt, EOFError, _rt.asyncio.CancelledError:
-                    _rt._acknowledge_interrupt()
-                    session_ui.print(
-                        "[info]Maintenance[/info] cancelled; back to the chat."
-                    )
-                continue
-            if user_input.lower() in {"/plan", "/plan on"}:
-                from ..commands import plan as _plan_command
-
-                planning_mode_persistent = _plan_command.handle_plan_command(
-                    user_input, planning_mode_persistent, session_ui
-                )
-                continue
-            if user_input.lower() == "/plan off":
-                from ..commands import plan as _plan_command
-
-                planning_mode_persistent = _plan_command.handle_plan_command(
-                    user_input, planning_mode_persistent, session_ui
-                )
-                continue
-            if user_input.lower() == "/code":
-                from ..commands import plan as _plan_command
-
-                coding_mode_armed = _plan_command.handle_code_command(session_ui)
-                continue
-            if user_input.lower() == "/skills" or user_input.lower().startswith(
-                "/skills "
-            ):
-                from ..commands import skills as _skills_command
-
-                selected_skill_key, loaded_skills = (
-                    _skills_command.handle_skills_command(
-                        user_input, loaded_skills, selected_skill_key, session_ui
-                    )
-                )
-                continue
-            if user_input.lower() == "/tasks":
-                from ..commands import tasks as _tasks_command
-
-                result = await _tasks_command.handle_tasks_command(
-                    memory=memory,
-                    session_id=session_id,
-                    skills_folder_input=skills_folder_input,
-                    loaded_skills=loaded_skills,
-                    session_ui=session_ui,
-                    console=_rt.console,
-                )
-                approved_task_id, loaded_skills, new_user_input = result
-                if new_user_input:
-                    _pending_user_input = new_user_input
-                    continue
-                if approved_task_id is None:
-                    continue
-                approved_task = await _rt._load_task(memory, approved_task_id)
-                if not (
-                    approved_task
-                    and approved_task["status"] == "active"
-                    and approved_task["approved_revision"] == approved_task["revision"]
-                    and approved_task["approved_digest"] == approved_task["digest"]
-                ):
-                    session_ui.print(
-                        "[warning][Task not started][/warning] The task is no "
-                        "longer active with current approval; no execution "
-                        "was started. Review it with `/tasks`."
-                    )
-                    continue
-                _pending_user_input = approved_task["goal"]
-                session_ui.print(
-                    "[success][Task started][/success] Continuing with the "
-                    "approved plan automatically; no need to repeat the "
-                    "request. Enter `pause` via `/tasks` to stop it."
-                )
-                continue
-            if user_input.lower() == "/list_tools":
-                catalog = _rt.describe_tool_catalog()
-                unavailable_names = {
-                    entry["name"]
-                    for entry in catalog
-                    if _rt._tool_unavailable_reason(
-                        entry["name"],
-                        provider_type=provider_type,
-                        capabilities=capabilities,
-                        isolation_warning=isolation_warning,
-                    )
-                }
-                _rt._print_tool_catalog(
-                    catalog,
-                    unavailable_names=unavailable_names,
-                )
-                continue
-            if _rt._is_thinking_command_blocked(user_input, capabilities):
-                session_ui.print(
-                    f"[warning]'{user_input.lower()}' is disabled: the active provider's API does not support changing thinking status or effort.[/warning]"
-                )
-                continue
-            if _footer_action == "thinking" and user_input in {
-                "/thinking on",
-                "/thinking off",
-            }:
-                from ..commands import think as _think_command
-
-                thinking_enabled, new_llm, new_llm_with_tools = (
-                    _think_command.handle_think_toggle(
-                        command=user_input,
-                        selected_model=selected_model,
-                        selected_local_runtime=selected_local_runtime,
-                        thinking_effort=thinking_effort,
-                        capabilities=capabilities,
-                        tools_list=tools_list,
-                        session_ui=session_ui,
-                        make_model=_rt._make_selected_local_chat_model,
-                        bind_tools=_rt._bind_tools,
-                    )
-                )
-                if new_llm is not None:
-                    llm = new_llm
-                    llm_with_tools = new_llm_with_tools
-                session_ui.bind(
-                    thinking_enabled=thinking_enabled,
-                    thinking_effort=thinking_effort,
-                )
-                continue
-
-            if _footer_action == "effort":
-                parts = user_input.lower().split()
-                if len(parts) != 2 or parts[1] not in {"low", "medium", "high"}:
-                    session_ui.print(
-                        "[warning]Usage: /effort low|medium|high[/warning]"
-                    )
-                    continue
-                thinking_effort = parts[1]
-                session_ui.bind(
-                    thinking_enabled=thinking_enabled,
-                    thinking_effort=thinking_effort,
-                )
-                if capabilities["thinking"] is not True:
-                    session_ui.print(
-                        f"[warning]Model '{selected_model}' does not declare thinking support; "
-                        "the effort setting is saved but inactive.[/warning]"
-                    )
-                else:
-                    llm = _rt._make_selected_local_chat_model(
-                        selected_local_runtime,
-                        selected_model,
-                        thinking_enabled=thinking_enabled,
-                        thinking_effort=thinking_effort,
-                        capabilities=capabilities,
-                    )
-                    llm_with_tools = (
-                        _rt._bind_tools(llm, tools_list)
-                        if capabilities["tools"] is not False
-                        else llm
-                    )
-                continue
-            if user_input.lower() == "/think-status":
-                from ..commands import think as _think_command
-
-                _think_command.handle_think_status(
-                    selected_model=selected_model,
-                    thinking_enabled=thinking_enabled,
-                    thinking_effort=thinking_effort,
-                    capabilities=capabilities,
-                    session_ui=session_ui,
-                )
-                continue
-            if user_input.lower() == "/hardware-status":
-                from ..commands import think as _think_command
-
-                _think_command.handle_hardware_status(
-                    provider_type=provider_type,
-                    selected_local_runtime=selected_local_runtime,
-                    session_ui=session_ui,
-                )
-                continue
-            if user_input.lower() == "/summarize":
-                if session_summary_saved:
-                    session_ui.print(
-                        "[info][Memory][/info] Nothing new since the last summary."
-                    )
-                else:
-                    session_summary_saved = await _rt._summarize_and_save_session(
-                        _rt.console,
-                        memory,
-                        llm,
-                        session_id,
-                        _rt._history_with_summary(context_summary, chat_history),
-                        provider_type,
-                        reason="on demand",
-                        model_name=selected_model,
-                    )
-                continue
-            if user_input.lower() == "/compact":
-                if not chat_history:
-                    session_ui.print("[info][Context][/info] Nothing to compact yet.")
-                    continue
-                chat_history, context_summary = await _rt.compact_history(
-                    llm,
-                    chat_history,
-                    context_summary,
-                    keep_recent=0,
-                    max_chars=_rt.CONTEXT_SUMMARY_CHARS,
-                    source_token_limit=max(200, _rt.MAX_CONTEXT_TOKENS // 4),
-                    notify=functools.partial(_compaction_notice, session_ui=session_ui),
-                    model_name=selected_model,
-                )
-                session_ui.print(
-                    "[success][Context][/success] Compacted into a working summary "
-                    f"({len(context_summary)} chars); {len(chat_history)} message(s) kept verbatim."
-                )
-                continue
-            if _footer_action == "exit":
-                if non_interactive:
-                    if output == "json":
-                        _rt.sys.stdout.write(
-                            json_output.event_line(
-                                {"response": _rt._LAST_HEADLESS_RESPONSE}
-                            )
-                        )
-                        _rt.sys.stdout.flush()
-                    return "exit"
-                if session_summary_saved:
-                    session_ui.print(
-                        "[info][Memory][/info] Session summary already saved; "
-                        "no new prompts since."
-                    )
-                else:
-                    await _rt._summarize_and_save_session(
-                        _rt.console,
-                        memory,
-                        llm,
-                        session_id,
-                        _rt._history_with_summary(context_summary, chat_history),
-                        provider_type,
-                        model_name=selected_model,
-                    )
-                session_ui.close()
-                _rt._print_session_statistics()
+            if _command_action == "exit":
                 return "exit"
-            if _footer_action == "switch":
-                session_ui.print("[info][Info] Returning to model selection...[/info]")
-                session_ui.close()
-                model_selection_failed = True
+            if _command_action == "switch":
                 break
-            if not user_input:
-                continue
             turn_permission_mode = permission_mode
             planning_only = planning_mode_persistent
             _acs = _rt._approved_coding_task_scope(memory)
@@ -820,187 +372,29 @@ async def run_turns(
                 user_input = "Use the attached file context to answer my request."
             _rt.clear_captured_images()
             code_related_request = _rt._is_coding_guidance_request(user_input)
+            code_related_request = _rt._is_coding_guidance_request(user_input)
             if coding_task_requested and not planning_only:
-                approved_coding_scope = _rt._approved_coding_task_scope(memory)
-                if approved_coding_scope is None:
-                    session_ui.print(
-                        "[warning][Plan approval required][/warning] Run /plan, "
-                        "save the coding checklist from the approved request, "
-                        "review and approve it with /tasks (including the "
-                        "source project scope), then run /code for the next "
-                        "request. The active approved plan selected in "
-                        "ToolContext is used; you do not need to repeat the "
-                        "original wording. "
-                        "No code workspace was created."
-                    )
-                    continue
-                access_level = approved_coding_scope["access_level"]
-                turn_permission_mode = _rt._coding_permission_mode(access_level)
-                if isolation_warning:
-                    session_ui.print(
-                        "[error][Code task unavailable][/error] Isolated project "
-                        f"execution is disabled on this host: {isolation_warning}"
-                    )
-                    continue
-                if provider_type == "online" and not online_selection["allow_tools"]:
-                    session_ui.print(
-                        "[error]This online session has local tool access disabled. "
-                        "Select Local or explicitly enable tools in a new Online session "
-                        "to run a code task.[/error]"
-                    )
-                    continue
-                if capabilities["tools"] is False:
-                    session_ui.print(
-                        "[error]The selected model cannot call tools, so it cannot "
-                        "safely execute this code task.[/error]"
-                    )
-                    continue
-                source_path = None
-                if approved_coding_scope is not None:
-                    source_path = approved_coding_scope.get("source_path")
-                workspace_action_id = None
-                try:
-                    workspace_action_id = await _rt.asyncio.to_thread(
-                        memory.begin_task_action,
-                        _rt.get_tool_context().task_id,
-                        _rt.get_tool_context().runtime_owner_id,
-                        f"runtime-workspace-{_rt.uuid.uuid4().hex}",
-                        (
-                            "create_isolated_code_workspace"
-                            if _rt._coding_uses_isolated_copy(access_level)
-                            else "attach_direct_code_workspace"
-                        ),
-                        {
-                            "goal": user_input,
-                            "output_root": _rt.CODE_OUTPUT_ROOT,
-                            "source_path": source_path,
-                            "access_level": access_level,
-                            "network_access": _rt._coding_allows_command_network(
-                                access_level
-                            ),
-                        },
-                        lease_seconds=_rt.TASK_LEASE_SECONDS,
-                    )
-                except (ValueError, _rt.sqlite3.Error, OSError) as exc:
-                    session_ui.print(
-                        "[error][Task journal error] No code workspace was "
-                        f"created because action intent could not be saved: {exc}[/error]"
-                    )
-                    continue
-                try:
-                    active_code_workspace = _rt.CodeTaskWorkspace.create(
-                        user_input,
-                        _rt.CODE_OUTPUT_ROOT,
-                        source_path=source_path,
-                        direct_source=not _rt._coding_uses_isolated_copy(access_level),
-                        allow_network=_rt._coding_allows_command_network(access_level),
-                    )
-                except Exception as exc:  # noqa: BLE001 - workspace creation mixes git/OS/library failures; resolve the action
-                    try:
-                        await _rt.asyncio.to_thread(
-                            memory.finish_task_action,
-                            workspace_action_id,
-                            "outcome_unknown",
-                        )
-                    except (ValueError, _rt.sqlite3.Error, OSError) as journal_exc:
-                        session_ui.print(
-                            "[error][Task journal error] Could not persist "
-                            f"workspace failure outcome: {journal_exc}[/error]"
-                        )
-                    session_ui.print(
-                        "[error][Code workspace error] Creation failed; inspect "
-                        f"the isolated output location before retrying: {exc}[/error]"
-                    )
-                    active_code_workspace = None
-                    _tool_context = _rt.get_tool_context()
-                    _tool_context.code_task = None
-                    _rt.set_tool_context(_tool_context)
-                    with _rt.contextlib.suppress(
-                        ValueError, _rt.sqlite3.Error, OSError
-                    ):
-                        await _rt.asyncio.to_thread(
-                            memory.set_task_status,
-                            _tool_context.task_id,
-                            "cancelled",
-                            owner_id=getattr(_tool_context, "runtime_owner_id", None),
-                        )
-                else:
-                    workspace_digest = _rt.hashlib.sha256(
-                        (
-                            str(active_code_workspace.root)
-                            if active_code_workspace is not None
-                            else "no workspace returned"
-                        ).encode("utf-8")
-                    ).hexdigest()
-                    try:
-                        await _rt.asyncio.to_thread(
-                            memory.finish_task_action,
-                            workspace_action_id,
-                            "outcome_observed",
-                            workspace_digest,
-                        )
-                    except (ValueError, _rt.sqlite3.Error, OSError) as exc:
-                        session_ui.print(
-                            "[error][Task journal error] Workspace creation "
-                            "returned, but its outcome could not be saved; "
-                            f"inspect it before retrying: {exc}[/error]"
-                        )
-                        active_code_workspace = None
-                if active_code_workspace is None:
-                    session_ui.print(
-                        "[warning]Code task cancelled. Code tools were not started. Inspect task "
-                        "actions and the isolated output path before retrying.[/warning]"
-                    )
-                    continue
-                _rt.SandboxManager.set_root(str(active_code_workspace.root))
-                _tool_context = _rt.get_tool_context()
-                _tool_context.code_task = active_code_workspace
-                _rt.set_tool_context(_tool_context)
-                _rt.AVAILABLE_TOOLS["run_project_unit_tests"] = (
-                    _rt.run_project_unit_tests
+                _coding_prep = await prepare_code_workspace(
+                    user_input=user_input,
+                    permission_mode=permission_mode,
+                    memory=memory,
+                    session_ui=session_ui,
+                    isolation_warning=isolation_warning,
+                    provider_type=provider_type,
+                    online_selection=online_selection,
+                    capabilities=capabilities,
+                    base_tools_list=base_tools_list,
+                    llm=llm,
+                    llm_with_tools=llm_with_tools,
+                    tools_list=tools_list,
+                    cleanup_code_task=cleanup_code_task,
                 )
-                _rt.AVAILABLE_TOOLS["checkpoint_code_task"] = _rt.checkpoint_code_task
-                _rt.AVAILABLE_TOOLS["finalize_code_task"] = _rt.finalize_code_task
-                tools_by_name = {tool.name: tool for tool in base_tools_list}
-                tools_by_name.update(
-                    {
-                        tool.name: tool
-                        for tool in (
-                            _rt.run_project_unit_tests,
-                            _rt.checkpoint_code_task,
-                            _rt.finalize_code_task,
-                        )
-                    }
-                )
-                tools_list = list(tools_by_name.values())
-                try:
-                    llm_with_tools = _rt._bind_tools(llm, tools_list)
-                except Exception as exc:  # noqa: BLE001 - bind_tools errors depend on the model; abort the code task
-                    session_ui.print(
-                        f"[error]Could not bind the code-task tools ({type(exc).__name__}); "
-                        "no code was written.[/error]"
-                    )
-                    cleanup_code_task(finalize=False)
+                if _coding_prep is None:
                     continue
-                git_policy = (
-                    "A local Git repository is initialized inside this isolated project. "
-                    "Use checkpoint_code_task after each completed microtask/subtask; "
-                    "it runs unit tests before committing only the specified changed paths. "
-                    "Finish with tests and a verified local checkpoint."
-                    if active_code_workspace.git_enabled
-                    else "This is a user-selected direct workspace. Do not create "
-                    "Git commits; run project tests and report concrete validation "
-                    "evidence."
-                    if active_code_workspace.direct_source
-                    else "The user explicitly approved continuing without Git. Do not claim "
-                    "commits/checkpoints exist. Create or update a unit-test file, run "
-                    "run_project_unit_tests, and report the missing Git history."
-                )
-                session_ui.print(
-                    f"[bold info][Code Task][/bold info] Workspace: "
-                    f"{active_code_workspace.root} | "
-                    f"Access level: {access_level}\n{git_policy}"
-                )
+                active_code_workspace = _coding_prep.workspace
+                turn_permission_mode = _coding_prep.permission_mode
+                tools_list = _coding_prep.tools_list
+                llm_with_tools = _coding_prep.llm_with_tools
             active_skill = None
             if selected_skill_key:
                 if not include_private_context:
@@ -1035,22 +429,17 @@ async def run_turns(
                     active_skill = _rt.match_skill_by_relevancy(
                         user_input, loaded_skills
                     )
-            enforce_tool_call_limits = (
-                provider_type == "online"
-                and online_selection is not None
-                and online_selection.get("enforce_tool_call_limits", False)
+            _turn_limits = resolve_turn_limits(
+                provider_type=provider_type,
+                online_selection=online_selection,
+                max_rounds=_rt.MAX_TOOL_ITERATIONS,
+                max_calls=_rt.MAX_TOOL_CALLS,
+                skill_max_iterations=(
+                    active_skill.max_iterations if active_skill else None
+                ),
             )
-            tool_iteration_limit = (
-                min(
-                    _rt.MAX_TOOL_ITERATIONS,
-                    active_skill.max_iterations
-                    if active_skill
-                    else _rt.MAX_TOOL_ITERATIONS,
-                )
-                if enforce_tool_call_limits
-                else None
-            )
-            tool_call_limit = _rt.MAX_TOOL_CALLS if enforce_tool_call_limits else None
+            tool_iteration_limit = _turn_limits.rounds
+            tool_call_limit = _turn_limits.calls
             if active_skill:
                 skill_budget = (
                     f"{tool_iteration_limit} tool rounds"
@@ -1068,7 +457,7 @@ async def run_turns(
                 else "Processing your request and generating a response..."
             )
             context_text = ""
-            retrieved_citations = []
+            retrieved_citations: list[str] = []
             # Episode search and learned-preference lookups scan SQLite;
             # keep them off the event loop so streaming and the live
             # overlay stay responsive (J10, 13.8).
@@ -1126,72 +515,17 @@ async def run_turns(
                 )
                 if part
             )
-            if (
-                vectorstore
-                and docs_input
-                and _rt.RAG_AUTO_REFRESH_SECONDS
-                and _rt.time.monotonic() - rag_last_check
-                >= _rt.RAG_AUTO_REFRESH_SECONDS
-            ):
-                rag_last_check = _rt.time.monotonic()
-                try:
-                    current_signature = _rt.knowledge_base_signature(docs_input)
-                    if current_signature != rag_signature:
-                        session_ui.print(
-                            "[info][RAG][/info] Knowledge-base changes detected; "
-                            "updating the index..."
-                        )
-                        refresh_started = _rt.time.monotonic()
-                        try:
-                            status_ctx = _rt.console.status(
-                                "[bold info]Refreshing local knowledge index...[/bold info]"
-                            )
-                        except AttributeError, TypeError, ValueError:
-                            status_ctx = None
-                        if status_ctx is not None:
-                            with status_ctx:
-                                refreshed = await _rt.asyncio.to_thread(
-                                    _rt.initialize_knowledge_base,
-                                    docs_input,
-                                    index_path=_rt.RAG_INDEX_PATH,
-                                )
-                        else:
-                            refreshed = await _rt.asyncio.to_thread(
-                                _rt.initialize_knowledge_base,
-                                docs_input,
-                                index_path=_rt.RAG_INDEX_PATH,
-                            )
-                        refresh_elapsed = _rt.time.monotonic() - refresh_started
-                        if refresh_elapsed >= 2:
-                            session_ui.print(
-                                f"[dim][Completed][/dim] RAG refresh in "
-                                f"{refresh_elapsed:.1f}s."
-                            )
-                        if refreshed is not None:
-                            vectorstore = refreshed
-                            rag_signature = current_signature
-                            session_ui.print("[success][RAG][/success] Index updated.")
-                        else:
-                            session_ui.print(
-                                "[warning][RAG] Update failed; keeping the "
-                                "previous index.[/warning]"
-                            )
-                except Exception as exc:  # noqa: BLE001 - reindex failures come from Chroma/embeddings; keep the old index
-                    reference_id = _rt.uuid.uuid4().hex[:8]
-                    session_ui.print(
-                        f"[warning][RAG] Auto-update skipped "
-                        f"({type(exc).__name__}; reference {reference_id}). "
-                        "Check the configured documents path and retry "
-                        "through `/maintenance` → `rag reindex`.[/warning]"
-                    )
-                    _rt.log_event(
-                        _rt.RUN_LOGGER,
-                        "rag.refresh_failed",
-                        level=_rt.logging.ERROR,
-                        reference_id=reference_id,
-                        error_type=type(exc).__name__,
-                        exc_info=True,
-                    )
+            (
+                vectorstore,
+                rag_signature,
+                rag_last_check,
+            ) = await refresh_knowledge_base_if_stale(
+                vectorstore=vectorstore,
+                docs_input=docs_input,
+                rag_signature=rag_signature,
+                rag_last_check=rag_last_check,
+                session_ui=session_ui,
+            )
             (
                 effective_context,
                 _output_ceiling,
@@ -1207,74 +541,13 @@ async def run_turns(
                 max_output_tokens=_rt.MAX_OUTPUT_TOKENS,
             )
             if vectorstore and include_private_context:
-                rag_search_started = _rt.time.monotonic()
-                try:
-                    try:
-                        status_ctx = _rt.console.status(
-                            "[bold info]Searching local knowledge...[/bold info]"
-                        )
-                    except AttributeError, TypeError, ValueError:
-                        status_ctx = None
-                    if status_ctx is not None:
-                        with status_ctx:
-                            _rag_budget = _rt.rag_budget_for(_context_allocation)
-                            relevant_docs = await _rt._retrieve_rag_documents(
-                                vectorstore,
-                                user_input,
-                                include_coding_guidance=code_related_request,
-                                budget_tokens=_rag_budget,
-                            )
-                    else:
-                        _rag_budget = _rt.rag_budget_for(_context_allocation)
-                        relevant_docs = await _rt._retrieve_rag_documents(
-                            vectorstore,
-                            user_input,
-                            include_coding_guidance=code_related_request,
-                            budget_tokens=_rag_budget,
-                        )
-                    rag_search_elapsed = _rt.time.monotonic() - rag_search_started
-                    if rag_search_elapsed >= 2:
-                        session_ui.print(
-                            f"[dim][Completed][/dim] Local search in "
-                            f"{rag_search_elapsed:.1f}s."
-                        )
-                    if relevant_docs:
-                        context_text, relevant_docs = _rt.build_rag_context(
-                            relevant_docs, _rag_budget
-                        )
-                        retrieved_citations = _rt.format_retrieved_citations(
-                            relevant_docs
-                        )
-                        session_ui.print(
-                            f"[info][RAG State][/info] Retrieved {len(relevant_docs)} document/episodic chunks."
-                        )
-                    elif _rt.RAG_DOCUMENTS_ONLY:
-                        context_text = "No relevant documents were found. Answer that the information is not in the provided documents."
-                except Exception as exc:  # noqa: BLE001 - retrieval failures come from Chroma/embeddings; use no context
-                    reference_id = _rt.uuid.uuid4().hex[:8]
-                    session_ui.print(
-                        "[warning][RAG][/warning] Local search failed; "
-                        "continuing without retrieved documents "
-                        f"(reference {reference_id}). Check the local index "
-                        "and configured embedding runtime."
-                    )
-                    _rt.log_event(
-                        _rt.RUN_LOGGER,
-                        "rag.search_failed",
-                        level=_rt.logging.ERROR,
-                        reference_id=reference_id,
-                        error_type=type(exc).__name__,
-                        exc_info=True,
-                    )
-                finally:
-                    _rt.log_event(
-                        _rt.RUN_LOGGER,
-                        "rag.search_finished",
-                        elapsed_seconds=round(
-                            _rt.time.monotonic() - rag_search_started,
-                            3,
-                        ),
-                    )
+                context_text, retrieved_citations = await gather_rag_context(
+                    vectorstore=vectorstore,
+                    user_input=user_input,
+                    include_coding_guidance=code_related_request,
+                    context_allocation=_context_allocation,
+                    session_ui=session_ui,
+                )
             if attached_file_context:
                 context_text = "\n\n".join(
                     part for part in (context_text, attached_file_context) if part
@@ -1391,12 +664,7 @@ async def run_turns(
                         "revise the plan or try a different strategy; never "
                         "silently change approved scope."
                     )
-            tool_limits_instruction = (
-                f"At most {tool_iteration_limit} tool rounds and "
-                f"{tool_call_limit} tool calls. "
-                if tool_iteration_limit is not None and tool_call_limit is not None
-                else "Tool rounds and total tool-call count are uncapped. "
-            )
+            tool_limits_instruction = _turn_limits.instruction()
             _project_instructions = await _rt.asyncio.to_thread(
                 _rt.project_instructions
             )
@@ -1456,7 +724,7 @@ async def run_turns(
                         max_chars=_rt.CONTEXT_SUMMARY_CHARS,
                         source_token_limit=max(200, prompt_budget // 2),
                         notify=functools.partial(
-                            _compaction_notice, session_ui=session_ui
+                            compaction_notice, session_ui=session_ui
                         ),
                         model_name=selected_model,
                     )
@@ -1533,6 +801,7 @@ async def run_turns(
             _rt._CONTEXT_CACHE_STATE["prefix_hash"] = _context_meta["cache"][
                 "prefix_hash"
             ]
+            _turn_started_at = _rt.time.monotonic()
             turn_id = _rt.uuid.uuid4().hex
             _f_state = _rt.f_integration.begin_turn(
                 turn_id, user_input, effective_context, non_interactive
@@ -1594,228 +863,6 @@ async def run_turns(
                         selected_local_runtime.models or available_models
                     )
 
-            async def _run_agent_turn(
-                response,
-                session_ui=session_ui,
-                _f_state=_f_state,
-                _turn_control=_turn_control,
-                _steering_channel=_steering_channel,
-            ) -> _rt.Any:  # noqa: B008 - defaults bind the per-turn controls
-                nonlocal tools_list, llm_with_tools
-                iteration = 0
-                tool_call_count = 0
-                while getattr(response, "tool_calls", None) and (
-                    tool_iteration_limit is None or iteration < tool_iteration_limit  # noqa: B023
-                ):
-                    iteration += 1
-                    _iter_start = _rt.f_integration.record_iteration(
-                        _f_state,  # noqa: B023
-                        iteration,
-                    )
-                    if (
-                        iteration == 1
-                        and response.content
-                        and not isinstance(response, _rt.AIMessageChunk)
-                    ):
-                        plan_text = str(response.content).strip()
-                        if plan_text:
-                            session_ui.print_markup(plan_line(plan_text))
-                    iteration_label = (
-                        f"{iteration} of {tool_iteration_limit}"  # noqa: B023
-                        if tool_iteration_limit is not None  # noqa: B023
-                        else str(iteration)
-                    )
-                    session_ui.print_markup(
-                        f"[info][Agent Loop] Plan/act/verify step "
-                        f"{iteration_label}...[/info]"
-                    )
-                    for tool_call in response.tool_calls:
-                        _rt._display_tool_request(tool_call)
-                    messages.append(response)  # noqa: B023
-                    tool_tasks = []
-                    blocked_tool_messages = []
-                    declined_media_calls = []
-                    authorized_planning_searches = {}
-                    state = _rt._PreflightState(
-                        tool_tasks=[],
-                        blocked_tool_messages=[],
-                        declined_media_calls=[],
-                        planning_tool_seen=False,
-                        authorized_planning_searches={},
-                        task_action_seen=False,
-                        tool_call_count=tool_call_count,
-                    )
-                    # Permission, consent, and approval prompts read stdin;
-                    # the steering reader must not compete with them.
-                    if _steering_channel:
-                        _steering_channel.pause()
-                    await _rt._preflight_tool_calls(
-                        response=response,
-                        state=state,
-                        network_consent_state=network_consent_state,
-                        provider_type=provider_type,  # noqa: B023
-                        capabilities=capabilities,  # noqa: B023
-                        planning_only=planning_only,  # noqa: B023
-                        turn_permission_mode=turn_permission_mode,  # noqa: B023
-                        tool_call_limit=tool_call_limit,  # noqa: B023
-                        start_time=start_time,  # noqa: B023
-                        deadline=deadline,  # noqa: B023
-                        memory=memory,
-                        planning_research_citations=planning_research_citations,  # noqa: B023
-                        console=_rt.console,
-                    )
-                    tool_tasks = state.tool_tasks
-                    blocked_tool_messages = state.blocked_tool_messages
-                    declined_media_calls = state.declined_media_calls
-                    authorized_planning_searches = state.authorized_planning_searches
-                    tool_call_count = state.tool_call_count
-                    response, stop = await _rt._execute_tool_batch(
-                        response=response,
-                        session_id=session_id,
-                        tool_tasks=tool_tasks,
-                        blocked_tool_messages=blocked_tool_messages,
-                        declined_media_calls=declined_media_calls,
-                        authorized_planning_searches=authorized_planning_searches,
-                        planning_research_citations=planning_research_citations,  # noqa: B023
-                        messages=messages,  # noqa: B023
-                        provider_type=provider_type,  # noqa: B023
-                        planning_only=planning_only,  # noqa: B023
-                        deadline=deadline,  # noqa: B023
-                        console=_rt.console,
-                    )
-                    if _steering_channel:
-                        _steering_channel.resume()
-                    _rt.f_integration.finish_iteration(
-                        _f_state,  # noqa: B023
-                        iteration,
-                        _iter_start,
-                        "ok",
-                    )
-                    if getattr(state, "capability_approved", False):
-                        tools_list, llm_with_tools = _rt.f_integration.rebuild_tools(
-                            base_tools_list,  # noqa: B023
-                            user_input,  # noqa: B023
-                            llm,  # noqa: B023
-                        )
-                    if stop or _turn_control.stop_requested:
-                        break
-                    for steer in _turn_control.drain():
-                        messages.append(  # noqa: B023
-                            _rt.HumanMessage(content=steer.prompt_text)
-                        )
-                    await _rt.compact_loop_messages(
-                        llm,  # noqa: B023
-                        messages,  # noqa: B023
-                        context_stats["max"],  # noqa: B023
-                        threshold=_rt.CONTEXT_COMPACTION_THRESHOLD,
-                        max_chars=_rt.CONTEXT_SUMMARY_CHARS,
-                        notify=functools.partial(
-                            _compaction_notice, session_ui=session_ui
-                        ),
-                        model_name=selected_model,  # noqa: B023
-                    )
-                    usage = (_rt.messages_tokens(messages), context_stats["max"])  # noqa: B023
-                    _plan_summary = _rt.f_integration.get_plan_summary(_f_state)  # noqa: B023
-                    # Only inject real (non-synthetic) plans into the model context.
-                    if _plan_summary and not _rt.f_integration.is_synthetic_plan(
-                        _f_state
-                    ):  # noqa: B023
-                        messages.append(  # noqa: B023
-                            _rt.SystemMessage(content=f"[Task plan]\n{_plan_summary}")
-                        )
-                    try:
-                        response = await _rt._invoke_with_status(
-                            llm_with_tools,  # noqa: B023
-                            messages,  # noqa: B023
-                            deadline,  # noqa: B023
-                            model_name=selected_model,  # noqa: B023
-                            status_message="Processing tool outputs...",
-                            local_model=provider_type == "local",  # noqa: B023
-                            first_local_turn=False,  # noqa: B023
-                            thinking_enabled=thinking_enabled,  # noqa: B023
-                            context_usage=usage,
-                            cancel_event=_turn_control.cancel_event,
-                        )
-                    except Exception as exc:  # noqa: BLE001 - wraps any model error after tool execution; re-raised as RuntimeError
-                        if provider_type == "online":  # noqa: B023
-                            raise RuntimeError(
-                                "Online model failed after tool execution. "
-                                + _rt._online_request_failure(exc)
-                            ) from None
-                        raise RuntimeError(
-                            f"Model failed after tool execution: {exc}"
-                        ) from exc
-                if getattr(response, "tool_calls", None):
-                    messages.append(response)  # noqa: B023
-                    limit_message = (
-                        "Error: The configured tool-call limit was reached. "
-                        "The requested task is not verified complete."
-                        if enforce_tool_call_limits  # noqa: B023
-                        else (
-                            "Error: The request time budget was reached. "
-                            "The requested task is not verified complete."
-                        )
-                    )
-                    messages.extend(  # noqa: B023
-                        _rt.ToolMessage(
-                            content=limit_message,
-                            tool_call_id=call.get("id"),
-                        )
-                        for call in response.tool_calls
-                    )
-                    if deadline <= _rt.time.monotonic():  # noqa: B023
-                        response = _rt.AIMessage(
-                            content="The task execution budget was exhausted. "
-                            "Some work may be complete, but the requested outcome "
-                            "was not verified."
-                        )
-                    else:
-                        response = await _rt._invoke_with_status(
-                            llm,  # noqa: B023
-                            messages  # noqa: B023
-                            + [
-                                _rt.SystemMessage(
-                                    content="Stop requesting tools. Report what was completed, "
-                                    "what remains unverified, and that the execution budget ended."
-                                )
-                            ],
-                            deadline,  # noqa: B023
-                            model_name=selected_model,  # noqa: B023
-                            status_message="Finalizing response...",
-                            local_model=provider_type == "local",  # noqa: B023
-                            first_local_turn=False,  # noqa: B023
-                            thinking_enabled=thinking_enabled,  # noqa: B023
-                            cancel_event=_turn_control.cancel_event,
-                        )
-                if (
-                    not getattr(response, "tool_calls", None)
-                    and not _rt.message_text(response).strip()
-                    and any(isinstance(m, _rt.ToolMessage) for m in messages)  # noqa: B023
-                    and deadline > _rt.time.monotonic()  # noqa: B023
-                ):
-                    session_ui.print_markup(
-                        "[info][Context][/info] The model gave no answer after the tool "
-                        "results; asking it once to answer from them..."
-                    )
-                    response = await _rt._invoke_with_status(
-                        llm,  # noqa: B023
-                        messages  # noqa: B023
-                        + [
-                            _rt.SystemMessage(
-                                content="Answer the user's request now in plain text, "
-                                "using the tool results above."
-                            )
-                        ],
-                        deadline,  # noqa: B023
-                        model_name=selected_model,  # noqa: B023
-                        status_message="Finalizing response...",
-                        local_model=provider_type == "local",  # noqa: B023
-                        first_local_turn=False,  # noqa: B023
-                        thinking_enabled=thinking_enabled,  # noqa: B023
-                        cancel_event=_turn_control.cancel_event,
-                    )
-                return response
-
             from ..commands.mission_runtime import (
                 active_mission_controls_hint as _active_mission_hint,
             )
@@ -1845,7 +892,35 @@ async def run_turns(
             with _rt.contextlib.suppress(Exception):  # noqa: BLE001 - optional best-effort context feature
                 _rt.reset_internet_check_for_turn()
             try:
-                response = await _run_agent_turn(response)
+                response, tools_list, llm_with_tools = await run_agent_turn(
+                    response,
+                    session_ui=session_ui,
+                    f_state=_f_state,
+                    turn_control=_turn_control,
+                    steering_channel=_steering_channel,
+                    messages=messages,
+                    tool_iteration_limit=tool_iteration_limit,
+                    tool_call_limit=tool_call_limit,
+                    turn_limits=_turn_limits,
+                    planning_only=planning_only,
+                    turn_permission_mode=turn_permission_mode,
+                    provider_type=provider_type,
+                    capabilities=capabilities,
+                    start_time=start_time,
+                    deadline=deadline,
+                    memory=memory,
+                    network_consent_state=network_consent_state,
+                    planning_research_citations=planning_research_citations,
+                    session_id=session_id,
+                    base_tools_list=base_tools_list,
+                    user_input=user_input,
+                    llm=llm,
+                    llm_with_tools=llm_with_tools,
+                    tools_list=tools_list,
+                    context_stats=context_stats,
+                    selected_model=selected_model,
+                    thinking_enabled=thinking_enabled,
+                )
             finally:
                 if _steering_channel:
                     _steering_channel.stop()
@@ -1879,6 +954,12 @@ async def run_turns(
             if non_interactive:
                 _LAST_HEADLESS_RESPONSE = full_output_content
             session_summary_saved = False
+            _metrics.record(
+                "turn",
+                "completed",
+                round(_rt.time.monotonic() - _turn_started_at, 3),
+                {"provider": provider_type},
+            )
             _rt._SESSION_STATS.turns += 1
             chat_history = chat_history[-_rt.MAX_HISTORY_MESSAGES :]
             if _mission_next := _rt._mission_runtime.after_turn(
