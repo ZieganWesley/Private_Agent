@@ -65,11 +65,10 @@ def test_ui_state_is_immutable_renderable():
     assert "wait" in rendered
 
 
-def test_alias_modules_import():
-    import ui.empty_loading_error
-    import ui.state_views
-    import ui.ui_states
+def test_canonical_module_exports_clear_all():
+    import ui.states as states_module
 
-    assert ui.state_views.loading_state is loading_state
-    assert ui.ui_states.empty_state is empty_state
-    assert ui.empty_loading_error.error_state is error_state
+    assert states_module.__all__
+    assert len(states_module.__all__) == len(set(states_module.__all__))
+    for name in states_module.__all__:
+        assert hasattr(states_module, name)

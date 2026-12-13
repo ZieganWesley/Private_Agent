@@ -45,9 +45,10 @@ def test_bars_supported():
     assert not bars_supported(None)
 
 
-def test_alias_modules_import():
-    import ui.progress_bar
-    import ui.progress_view
+def test_canonical_module_exports_clear_all():
+    import ui.progress as progress_module
 
-    assert ui.progress_bar.progress_text is progress_text
-    assert ui.progress_view.progress_bar is progress_bar
+    assert progress_module.__all__
+    assert len(progress_module.__all__) == len(set(progress_module.__all__))
+    for name in progress_module.__all__:
+        assert hasattr(progress_module, name)
