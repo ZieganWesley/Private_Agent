@@ -177,7 +177,8 @@ Developer view:
   logging secrets or full prompts.
 - Keep release automation covered by focused tests as the changelog grouping and
   recovery paths evolve (`tests/unit/test_release_plan.py`).
-- Add a lightweight import-time regression for optional RAG/media extras.
+- Added a lightweight import-time regression for optional RAG/media extras
+  (`tests/unit/test_optional_imports.py`).
 - Extend the PTY smoke run to completion-list navigation and `Enter` autofill
   through a real terminal.
 
