@@ -875,7 +875,7 @@ async def run_turns(
                 else "Processing your request and generating a response..."
             )
             context_text = ""
-            retrieved_citations = []
+            retrieved_citations: list[str] = []
             # Episode search and learned-preference lookups scan SQLite;
             # keep them off the event loop so streaming and the live
             # overlay stay responsive (J10, 13.8).
