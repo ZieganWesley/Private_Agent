@@ -13,6 +13,7 @@ from ui.chat_ui import ChatTranscript
 from ui.markup import plan_line
 
 from ..session.session_types import SessionRuntime
+from .session_prompting import maintenance_prompt
 from .turn_limits import resolve_turn_limits
 
 
@@ -157,45 +158,6 @@ async def run_turns(
         llm=llm,
         show_welcome=_rt.SHOW_WELCOME_SCREEN,
     )
-
-    async def maintenance_prompt(prompt: str) -> str:
-        """Ask one maintenance question inside the chat pane."""
-        import re as _re
-
-        from rich.markup import MarkupError
-        from rich.text import Text
-
-        if chat_screen is None or not hasattr(chat_screen, "read_line"):
-            plain_prompt = _re.sub(r"\[/?[^\]]+\]", "", prompt)
-            return str(
-                await _rt.prompt_user_input(
-                    _rt.console,
-                    _rt.SandboxManager.get_root(),
-                    prompt_message=plain_prompt,
-                    history=cli_input_history,
-                    bottom_toolbar=session_ui.ribbon_text(),
-                )
-            )
-        try:
-            prompt_renderable = Text.from_markup(prompt)
-        except MarkupError:
-            prompt_renderable = Text(prompt)
-        session_ui.print(prompt_renderable)
-        try:
-            answer = (await chat_screen.read_line()).strip()
-            if answer:
-                session_ui.print(Text(f"Maintenance › {answer}", style="dim"))
-            return answer
-        except _rt.asyncio.CancelledError:
-            task = _rt.asyncio.current_task()
-            if task is not None:
-                while task.cancelling():
-                    task.uncancel()
-            session_ui.print("[info]Maintenance[/info] cancelled; back to the chat.")
-            return "done"
-        except KeyboardInterrupt, EOFError:
-            session_ui.print("[info]Maintenance[/info] cancelled; back to the chat.")
-            return "done"
 
     _local_model_has_answered = False
     _pending_user_input = None
@@ -473,7 +435,12 @@ async def run_turns(
                         rag_docs_path=docs_input or None,
                         vectorstore=vectorstore,
                         on_data_reset=clear_context_after_data_reset,
-                        input_fn=maintenance_prompt,
+                        input_fn=functools.partial(
+                            maintenance_prompt,
+                            session_ui=session_ui,
+                            chat_screen=chat_screen,
+                            input_history=cli_input_history,
+                        ),
                         initial_command=_maint_arg,
                     )
                 except KeyboardInterrupt, EOFError, _rt.asyncio.CancelledError:
