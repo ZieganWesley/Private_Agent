@@ -66,7 +66,8 @@ def status_panel(
 ) -> Any:
     """Render titled sections inside one bordered panel."""
     if not sections:
-        return empty_state(title or "Status", title=title or "Status")
+        heading = title or "Status"
+        return empty_state(heading, title=heading)
     body: list[Any] = []
     for index, section in enumerate(sections):
         if index:

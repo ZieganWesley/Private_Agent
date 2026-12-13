@@ -48,7 +48,6 @@ from .states import (
     empty_state,
     error_state,
     loading_state,
-    state_view,
 )
 from .theme import (
     MESSAGE_LEVELS,
@@ -101,7 +100,6 @@ __all__ = [
     "EmptyState",
     "ErrorState",
     "loading_state",
-    "state_view",
     "empty_state",
     "error_state",
     "console",

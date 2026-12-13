@@ -177,10 +177,6 @@ def ErrorState(*a, **k):
     return _make("error", *a, **k)
 
 
-def state_view(*a, **k):
-    return _make(k.get("kind", "empty"), *a, **k)
-
-
 __all__ = [
     "UIState",
     "LoadingState",
@@ -189,5 +185,4 @@ __all__ = [
     "loading_state",
     "empty_state",
     "error_state",
-    "state_view",
 ]
