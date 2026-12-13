@@ -551,16 +551,6 @@ def run_cli_in_pty(
         def pump(self, duration: float) -> None:
             pump(duration)
 
-        def wait_for(self, text: str, timeout: float = 10.0) -> bool:
-            """Pump until the rendered screen shows ``text``."""
-            local_deadline = time.monotonic() + timeout
-            while True:
-                if text in ansi_screen(bytes(output).decode("utf-8", "replace")):
-                    return True
-                if time.monotonic() >= local_deadline:
-                    return False
-                pump(0.1)
-
         def snapshot(self, name: str) -> Path:
             if script_dir is None:
                 raise AssertionError("script_dir= is required to take a snapshot")
