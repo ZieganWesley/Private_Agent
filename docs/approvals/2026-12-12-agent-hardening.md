@@ -74,6 +74,22 @@ file is that artifact. Each phase lists the `src/` files it touches.
 - Test: `ruff check .` plus the unit suite.
 - Risk: low.
 
+## P7 — Split the run-turns module (owner request, 2026-12-13)
+
+- Request: split the remaining 1,900-line
+  `src/agent/session/session_run_turns.py` into smaller modules, one move per
+  commit, with no behaviour change.
+- Files: `src/agent/session/session_run_turns.py` and the new
+  `session_prompting.py`, `session_retrieval.py`, `session_turn_loop.py` and
+  `session_code_task.py`.
+- Change: move the maintenance prompt, the knowledge-base refresh and search,
+  the agent tool loop and the code-task workspace setup into those modules.
+  Each move keeps the same code, messages and fallbacks. The turn module
+  passes its state in and applies the returned state.
+- Test: the existing unit suite, `tests/integration/test_agent_runtime.py` and
+  `tests/agent_eval`, run under `ulimit -v 2400000`.
+- Risk: low. Moves only, no behaviour change.
+
 ## Checks
 
 Every phase runs `ruff check .`, `ruff format --check .` and the focused tests
