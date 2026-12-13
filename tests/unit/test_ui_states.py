@@ -7,9 +7,6 @@ import io
 from rich.console import Console
 
 from ui import (
-    EmptyState,
-    ErrorState,
-    LoadingState,
     empty_state,
     error_state,
     loading_state,
@@ -53,8 +50,8 @@ def test_error_state_renders_details():
     assert "The request did not complete." in rendered
 
 
-def test_state_classes_are_renderable():
-    for factory in (LoadingState, EmptyState, ErrorState):
+def test_state_factories_are_renderable():
+    for factory in (loading_state, empty_state, error_state):
         rendered = _render(factory("hello"))
         assert "hello" in rendered
 

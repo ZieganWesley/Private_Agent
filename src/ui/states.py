@@ -161,24 +161,8 @@ def error_state(*args: Any, **kwargs: Any) -> UIState:
     return _make("error", *args, **kwargs)
 
 
-# Class-style aliases (construct the same renderable).
-def LoadingState(*a, **k):
-    return _make("loading", *a, **k)
-
-
-def EmptyState(*a, **k):
-    return _make("empty", *a, **k)
-
-
-def ErrorState(*a, **k):
-    return _make("error", *a, **k)
-
-
 __all__ = [
     "UIState",
-    "LoadingState",
-    "EmptyState",
-    "ErrorState",
     "loading_state",
     "empty_state",
     "error_state",
