@@ -279,9 +279,9 @@ def test_runtime_suspends_footer_around_doctor():
     import inspect
 
     import agent.runtime as runtime_mod
-    from agent.session import session_run_turns as _srt
+    from agent.session import session_turn_commands as _commands
 
-    session_source = inspect.getsource(_srt.run_turns)
+    session_source = inspect.getsource(_commands.handle_turn_commands)
     assert "_run_doctor_command(" in session_source
     block = inspect.getsource(runtime_mod._run_doctor_command)
     assert "doctor_interactive()" in block

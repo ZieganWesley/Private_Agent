@@ -165,9 +165,9 @@ def test_every_advertised_command_has_a_live_session_dispatch():
     advertised = advertised_commands()
     handlers = {**SLASH_COMMANDS, **SESSION_COMMANDS}
     help_text = format_help()
-    from agent.session import session_run_turns as _srt
+    from agent.session import session_turn_commands as _commands
 
-    session_source = inspect.getsource(_srt.run_turns)
+    session_source = inspect.getsource(_commands.handle_turn_commands)
 
     assert advertised
     for command in advertised:
