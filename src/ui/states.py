@@ -141,13 +141,10 @@ class UIState:
 
 def _make(kind: str, *args: Any, **kwargs: Any) -> UIState:
     kwargs = dict(kwargs)
-    if args:
-        if "message" not in kwargs:
-            kwargs["message"] = args[0]
-            args = args[1:]
-        if args and "detail" not in kwargs:
-            kwargs["detail"] = args[0]
-            args = args[1:]
+    pending = list(args)
+    for key in ("message", "detail"):
+        if pending and key not in kwargs:
+            kwargs[key] = pending.pop(0)
     kwargs["kind"] = kind
     return UIState(**kwargs)
 

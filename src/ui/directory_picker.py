@@ -18,8 +18,8 @@ from rich.table import Table
 from rich.text import Text
 
 from .console import resolve_style
-from .states import empty_state, error_state
 from .power_profile import POWER_MANAGER
+from .states import empty_state, error_state
 
 
 @dataclass(frozen=True)

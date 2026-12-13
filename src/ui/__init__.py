@@ -13,6 +13,13 @@ from .console import (
     success,
     warning,
 )
+from .progress import (
+    bars_supported as progress_bars_supported,
+)
+from .progress import (
+    progress_bar,
+    progress_text,
+)
 from .ribbon import ribbon_text, status_ribbon
 from .spinner import (
     LOADING,
@@ -27,11 +34,6 @@ from .spinner import (
     summarizing_message,
     thinking_message,
     waiting_message,
-)
-from .progress import (
-    bars_supported as progress_bars_supported,
-    progress_bar,
-    progress_text,
 )
 from .state import (
     StatusState,
