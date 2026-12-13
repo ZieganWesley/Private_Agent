@@ -45,11 +45,13 @@ Details: [architecture](docs/architecture.md) · [UI ownership](docs/ui-architec
   breaker, route selection, and per-turn citations.
 - **Persistent memory** — SQLite conversations, episodic and learned memory,
   session summaries, resume (`--resume`), session listing.
-- **Missions and plans** — `/mission` runs an agentic loop to a verified goal;
-  `/plan`, `/tasks`, `/steer`, `/pause`, `/resume` and `/stop` control it.
+- **Missions and plans** — `/mission` runs an agentic loop to a verified goal
+  with typed step evidence; `/plan`, `/tasks`, `/steer`, `/pause`, `/resume`
+  and `/stop` control it.
 - **Permission-gated tools** — filesystem, shell, network/web, media, memory,
   planning and RAG tools; every mutating action is approved and sandboxed
-  (`bubblewrap` on Linux, sandbox profiles on macOS).
+  (`bubblewrap` on Linux, sandbox profiles on macOS), with bounded tool rounds
+  and calls.
 - **Skills and custom commands** — markdown skills, project/user slash
   commands from `.private_agent/commands`.
 - **Context engine** — profile-aware context assembly, compaction at a
@@ -120,7 +122,7 @@ that slower run and leaves 20% headroom while still failing real regressions.
 |---|---:|---|
 | Core import time (`cli`, `agent.runtime`, `config`) | 0.870 s | 1.50 s Linux / 2.50 s macOS budget, `scripts/check_import_budget.py` |
 | Startup import (wall clock, reference) | 0.994 s | informational |
-| Full test suite | 2033 passed, 17 skipped | `pytest -q` (~239 s) |
+| Full test suite | 2059 passed, 17 skipped | `pytest -q` (~239 s) |
 | Deep profiling workloads | 13 compared | `scripts/regenerate_deep_profiling_baseline.py --check` |
 | Repository index (185 files, 2600 symbols) | 1.145 s (was 1.847 s) | `scripts/benchmark_rag.py` |
 

@@ -29,6 +29,9 @@ pytest tests/unit/test_model_selection.py -q
 pytest tests/unit/test_ui_boundaries.py -q
 pytest tests/unit/test_thinking_availability.py -q
 pytest tests/unit/test_chat_screen_input.py -q
+pytest tests/unit/test_turn_limits.py -q
+pytest tests/unit/test_agent_metrics_wiring.py -q
+pytest tests/agent_eval -q
 pytest tests/integration/test_prod_ui_pty_smoke.py -q
 ```
 
@@ -50,8 +53,14 @@ pytest tests/integration/test_prod_ui_pty_smoke.py -q
 - `tests/unit/test_deep_profiling.py` and
   `tests/unit/deep_profiling_baseline.json` — deep RAG/tools/sandbox
   profiling coverage with recorded deterministic metrics.
+- `tests/unit/test_turn_limits.py` — local caps, online consent and skill
+  iteration bounds.
+- `tests/unit/test_agent_metrics_wiring.py` — best-effort tool and turn
+  metric recording.
+- `tests/agent_eval/` — scripted mission guards, evidence checks, tool limits
+  and metrics recording; run with `scripts/agent_eval.py`.
 
-Current baseline on this machine: 2033 passed, 17 skipped, 0 failed
+Current baseline on this machine: 2059 passed, 17 skipped, 0 failed
 (239.22 s), run with `ulimit -v 2400000`.
 
 ## PTY smoke coverage

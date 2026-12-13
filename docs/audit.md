@@ -7,9 +7,13 @@ code quality, with the fixes applied and the remaining follow-ups.
 
 - **High** The agent runtime was split into `agent/provider_selection.py`,
   `agent/turn_executor.py` and `agent/command_dispatch.py`, with session
-  helpers under `agent/session/`; `agent/runtime.py` remains the orchestrator
-  and stays within the module size guardrail. C11 complete: the `runtime.__dict__`
-  copy and `install_lazy_globals` are gone; only five media/RAG lazy proxies remain
+  helpers under `agent/session/`; P7 split the turn loop into `session_prompting.py`,
+  `session_retrieval.py`, `session_turn_loop.py`, `session_code_task.py`,
+  `session_turn_commands.py` and `session/turn_limits.py`, and best-effort agent
+  metrics live in `agent/agent_metrics.py`. `agent/runtime.py` remains the
+  orchestrator and stays within the module size guardrail. C11 complete: the
+  `runtime.__dict__` copy and `install_lazy_globals` are gone; only five
+  media/RAG lazy proxies remain
   (`LOCAL_MEDIA_TOOL_NAMES`, `approve_local_capture`, `clear_captured_images`,
   `_append_captured_images_from_tool_results`, `_local_image_input_error`), and
   `ruff --select F821 --ignore-noqa src/agent` is clean. None of the agent
@@ -129,7 +133,7 @@ Guard tests: `tests/unit/test_ui_boundaries.py`, `tests/unit/test_status.py`,
 
 - **Low** Ruff lint and format checks pass, and both run with mypy in
   pre-commit (`.pre-commit-config.yaml`); the full hook chain passes.
-- **Low** The full test suite passes: 2033 passed, 17 skipped, 0 failed.
+- **Low** The full test suite passes: 2059 passed, 17 skipped, 0 failed.
 - **Low** MyPy is blocking for every module in `[tool.mypy] files`, which
   covers all of `src`, and runs in CI without `continue-on-error`; the
   `psutil` annotation relies on the `types-psutil` stub declared in the dev
