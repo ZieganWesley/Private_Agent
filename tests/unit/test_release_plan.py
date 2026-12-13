@@ -11,7 +11,12 @@ import pytest
 from scripts.bump_version import read_version
 from scripts.release_plan import (
     Commit,
+    _body_details,
+    _release_notes_override,
     build_plan,
+    collect_commits,
+    collect_merged_prs,
+    determine_bump,
     parse_commit,
     render_changelog,
     update_changelog,
@@ -556,3 +561,69 @@ def test_rerun_after_recorded_metadata_is_noop(tmp_path, monkeypatch):
         assert "bump=none" in output
         assert "has_changes=false" in output
         assert changelog.read_text(encoding="utf-8").count("## v2.0.0 - ") == 1
+
+
+def test_collect_commits_returns_non_merge_commits(tmp_path):
+    root = _repo(tmp_path)
+    commits = collect_commits("v1.0.0", cwd=root)
+
+    subjects = [commit.subject for commit in commits]
+    assert "feat(ui): add release notes (#12)" in subjects
+    # Merge commits are excluded from the non-merge collection.
+    assert not any("Merge pull request" in subject for subject in subjects)
+    assert all(isinstance(commit.sha, str) and commit.sha for commit in commits)
+
+
+def test_collect_merged_prs_extracts_pull_request_numbers(tmp_path):
+    root = _repo(tmp_path)
+    merged = collect_merged_prs("v1.0.0", cwd=root)
+
+    assert 42 in merged
+
+
+def test_body_details_drops_trailers_and_keeps_bullet_lists():
+    body = (
+        "Summary paragraph.\n\n"
+        "- first item\n"
+        "- second item\n\n"
+        "Co-authored-by: Someone <someone@example.test>\n"
+        "🤖 Generated with Codebuff\n"
+    )
+
+    details = _body_details(body)
+
+    assert "Summary paragraph." in details
+    assert "- first item" in details
+    assert "- second item" in details
+    assert not any("Co-authored" in detail for detail in details)
+    assert not any("Codebuff" in detail for detail in details)
+
+
+def test_determine_bump_uses_breaking_then_feature_then_patch():
+    breaking_entry = parse_commit(
+        Commit(sha="a", subject="fix!: remove flag", body="BREAKING CHANGE: gone")
+    )
+    feature_entry = parse_commit(Commit(sha="b", subject="feat: add thing"))
+    fix_entry = parse_commit(Commit(sha="c", subject="fix: repair thing"))
+
+    assert determine_bump([breaking_entry], []) == "major"
+    assert determine_bump([feature_entry], []) == "minor"
+    assert (
+        determine_bump([fix_entry], [Commit(sha="c", subject="fix: repair thing")])
+        == "patch"
+    )
+    assert determine_bump([], []) == "none"
+
+
+def test_release_notes_override_reads_curated_file(tmp_path):
+    root = _repo(tmp_path)
+    notes_dir = root / "docs" / "release-notes"
+    notes_dir.mkdir(parents=True)
+    (notes_dir / "v2.0.0.md").write_text("Curated release detail.", encoding="utf-8")
+
+    notes = _release_notes_override("2.0.0", cwd=root)
+
+    assert notes is not None
+    assert notes.startswith("# private-agent v2.0.0")
+    assert "Curated release detail." in notes
+    assert _release_notes_override("9.9.9", cwd=root) is None
