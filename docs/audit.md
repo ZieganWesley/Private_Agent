@@ -173,8 +173,10 @@ Developer view:
   added instead of narrowing the check.
 - Extend deep profiling to more sandbox and code-task paths, keeping the
   deterministic metrics in `tests/unit/deep_profiling_baseline.json`.
-- Add structured debug events around tool execution and model selection without
-  logging secrets or full prompts.
+- Added structured debug events around tool execution and model selection
+  (`providers.local_runtime_selected`, `providers.online_model_selected`,
+  `providers.model_routed_for_tools`, `tool.started`, `tool.completed`,
+  `tool.failed`) without logging secrets or full prompts.
 - Keep release automation covered by focused tests as the changelog grouping and
   recovery paths evolve (`tests/unit/test_release_plan.py`).
 - Add a lightweight import-time regression for optional RAG/media extras.

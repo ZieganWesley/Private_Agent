@@ -550,6 +550,13 @@ async def _choose_provider(
                 preference.online_selection["allow_tools"] = False
         else:
             llm_with_tools = llm
+        log_event(
+            RUN_LOGGER,
+            "providers.online_model_selected",
+            model=selected_model,
+            base_url=preference.online_selection["base_url"],
+            tools_enabled=bool(preference.online_selection["allow_tools"]),
+        )
         if verbose_startup:
             console.print(
                 f"[success][Online model][/success] {selected_model} at "
@@ -643,6 +650,12 @@ async def _choose_provider(
                 console.print(
                     f"[warning][Capability routing] {selected_model} does not support tools; "
                     f"using compatible local model {tool_capable_model} for agent tasks.[/warning]"
+                )
+                log_event(
+                    RUN_LOGGER,
+                    "providers.model_routed_for_tools",
+                    original_model=selected_model,
+                    routed_model=tool_capable_model,
                 )
                 selected_model = tool_capable_model
                 capabilities = _rt.inspect_openai_compatible_model_capabilities(
