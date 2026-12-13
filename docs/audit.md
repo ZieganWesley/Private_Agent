@@ -171,8 +171,8 @@ Developer view:
 
 - Keep blocking MyPy over all of `src` and annotate new modules as they are
   added instead of narrowing the check.
-- Extend deep profiling to more sandbox and code-task paths, keeping the
-  deterministic metrics in `tests/unit/deep_profiling_baseline.json`.
+- Extended deep profiling to code-task paths (slugging, ignore rules, project
+  file walking); deterministic metrics in `tests/unit/deep_profiling_baseline.json`.
 - Add structured debug events around tool execution and model selection without
   logging secrets or full prompts.
 - Keep release automation covered by focused tests as the changelog grouping and

@@ -724,6 +724,57 @@ def test_profile_sandbox_advanced_hot_path():
     )
 
 
+def test_profile_code_task_paths_hot_path():
+    """Profile code-task slugging, ignore rules and project file walking."""
+    import tempfile
+    from pathlib import Path
+
+    from code_tasks import _copy_ignore, _project_files, _slug, is_code_task_request
+
+    requests = [
+        "implement a new feature",
+        "fix the bug in parser",
+        "refactor module",
+        "write unit tests",
+        "hello world",
+    ] * 40
+
+    with tempfile.TemporaryDirectory() as root_name:
+        root = Path(root_name)
+        (root / "src").mkdir()
+        (root / "src" / "main.py").write_text("print('hi')", encoding="utf-8")
+        (root / "tests").mkdir()
+        (root / "tests" / "test_main.py").write_text(
+            "def test_x(): pass", encoding="utf-8"
+        )
+        (root / ".env").write_text("SECRET=1", encoding="utf-8")
+        (root / "__pycache__").mkdir()
+        (root / "__pycache__" / "x.pyc").write_text("", encoding="utf-8")
+
+        def workload():
+            slugs = [_slug(text) for text in requests]
+            code_task_requests = sum(
+                1 for text in requests if is_code_task_request(text)
+            )
+            ignored = _copy_ignore(
+                str(root), ["__pycache__", ".git", ".env", "src", "tests"]
+            )
+            project_files = list(_project_files(root))
+            return {
+                "requests": len(requests),
+                "slugs": len(slugs),
+                "code_task_requests": code_task_requests,
+                "ignored_entries": len(ignored),
+                "project_files": len(project_files),
+            }
+
+        result, profile = _profile(workload)
+
+    assert result["requests"] == len(requests)
+    _assert_metrics("code_task_paths", result)
+    _assert_profile(profile, "_slug", "code_tasks", "_project_files")
+
+
 PROFILED_WORKLOADS = (
     "rag_chunking",
     "calculator",
@@ -738,4 +789,5 @@ PROFILED_WORKLOADS = (
     "rag_startup",
     "tools_hot_paths",
     "sandbox_advanced",
+    "code_task_paths",
 )
