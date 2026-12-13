@@ -23,6 +23,7 @@ def test_menu_panel_empty_renders_empty_state():
     rendered = _render(menu_panel("Pick", []))
     assert "Empty" in rendered
     assert "No options." in rendered
+    assert "Pick" in rendered
 
 
 def test_directory_picker_empty_renders_empty_state():
@@ -31,6 +32,7 @@ def test_directory_picker_empty_renders_empty_state():
         rendered = _render(panel)
     assert "Empty" in rendered
     assert "No visible subdirectories." in rendered
+    assert "Choose folder" in rendered
 
 
 def test_directory_picker_create_failure_renders_error_state():

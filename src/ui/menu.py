@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from rich.markup import escape
+from rich.console import Group
 from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
@@ -48,9 +49,7 @@ def menu_panel(
     table = Table(show_header=False, box=None, padding=(0, 0), expand=True)
     table.add_column("Row", no_wrap=True)
 
-    if not entries:
-        return empty_state("No options.")
-    else:
+    if entries:
         for index, entry in enumerate(entries, 1):
             is_default = default is not None and entry.value == default
             label_style = "bold" if is_default else resolve_style("value")
@@ -61,8 +60,12 @@ def menu_panel(
                 line.append("  " + entry.hint, style=resolve_style("muted"))
             table.add_row(line)
 
+    if not entries:
+        content = Group(empty_state("No options."))
+    else:
+        content = table
     return Panel(
-        table,
+        content,
         title=Text(title, style="bold"),
         subtitle=Text(subtitle, style=resolve_style("muted")) if subtitle else None,
         border_style=resolve_style("border"),
