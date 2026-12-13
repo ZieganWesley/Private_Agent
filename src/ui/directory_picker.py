@@ -18,6 +18,7 @@ from rich.table import Table
 from rich.text import Text
 
 from .console import resolve_style
+from .states import empty_state
 from .power_profile import POWER_MANAGER
 
 
@@ -185,8 +186,6 @@ def picker_panel(
     table.add_column(
         "Access", style=resolve_style("border.success"), justify="right", no_wrap=True
     )
-    if not entries:
-        table.add_row("", Text("No visible subdirectories."), "")
     for index, entry in enumerate(entries, 1):
         selected = index - 1 == cursor
         ptr = "›" if (tty_keys and selected) else ("▸" if selected else " ")
@@ -217,7 +216,7 @@ def picker_panel(
             (status_label, status_style),
             (")", resolve_style("muted")),
         ),
-        table,
+        (empty_state("No visible subdirectories.") if not entries else table),
     ]
     if presets:
         body.append(

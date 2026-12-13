@@ -12,6 +12,7 @@ from rich.table import Table
 from rich.text import Text
 
 from .console import resolve_style
+from .states import empty_state
 
 
 @dataclass(frozen=True)
@@ -41,14 +42,14 @@ def menu_panel(
     *,
     subtitle: str | None = None,
     default: str | None = None,
-) -> Panel:
+) -> Any:
     """Render ``options`` as a full-width, numbered Rich table inside a Panel."""
     entries = _entries(options)
     table = Table(show_header=False, box=None, padding=(0, 0), expand=True)
     table.add_column("Row", no_wrap=True)
 
     if not entries:
-        table.add_row(Text("No options.", style=resolve_style("muted")))
+        return empty_state("No options.")
     else:
         for index, entry in enumerate(entries, 1):
             is_default = default is not None and entry.value == default
