@@ -1798,3 +1798,4 @@ _local_image_input_error = _LazyProxy("agent.tool_display", "_local_image_input_
 approve_local_capture = _LazyProxy("tools.media", "approve_local_capture")
 clear_captured_images = _LazyProxy("tools.media", "clear_captured_images")
 _run_memory_maintenance = _LazyProxy('agent.memory_context', '_run_memory_maintenance')
+_run_task_management = _LazyProxy('agent.task_commands', '_run_task_management')
