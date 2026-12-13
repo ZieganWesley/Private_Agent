@@ -558,6 +558,26 @@ def run_cli_in_pty(
             path.write_bytes(bytes(output))
             return path
 
+        def wait_until(self, predicate, timeout: float = 10.0) -> bool:
+            """Pump until ``predicate(screen)`` is true for the rendered screen.
+
+            A fixed sleep is not enough: the pane redraws asynchronously, so a
+            snapshot taken too early can show a half-drawn frame on a busy
+            runner.
+            """
+            local_deadline = time.monotonic() + timeout
+            while True:
+                screen = ansi_screen(bytes(output).decode("utf-8", "replace"))
+                if predicate(screen):
+                    return True
+                if time.monotonic() >= local_deadline:
+                    return False
+                pump(0.1)
+
+        def wait_for(self, text: str, timeout: float = 10.0) -> bool:
+            """Pump until the rendered screen shows ``text``."""
+            return self.wait_until(lambda screen: text in screen, timeout)
+
     def send_pending() -> None:
         nonlocal cursor, resized
         while pending:
