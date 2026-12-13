@@ -175,8 +175,8 @@ Developer view:
   deterministic metrics in `tests/unit/deep_profiling_baseline.json`.
 - Add structured debug events around tool execution and model selection without
   logging secrets or full prompts.
-- Keep release automation covered by focused tests as the changelog grouping and
-  recovery paths evolve (`tests/unit/test_release_plan.py`).
+- Kept release automation covered by focused tests for changelog grouping and
+  recovery paths (`tests/unit/test_release_plan.py`).
 - Add a lightweight import-time regression for optional RAG/media extras.
 - Extend the PTY smoke run to completion-list navigation and `Enter` autofill
   through a real terminal.
