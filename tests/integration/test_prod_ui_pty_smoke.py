@@ -19,6 +19,14 @@ def _unwrapped(screen: str) -> str:
     return re.sub(r"[│\s]", "", screen)
 
 
+def _completion_row_shown(screen: str) -> bool:
+    """True while the completion list shows the disabled ``/thinking`` entry."""
+    return any(
+        "/thinking" in line and "You ›" not in line and "Commands:" not in line
+        for line in screen.splitlines()
+    )
+
+
 def _latest_frame(screen: str) -> str:
     """Drop earlier Rich fallback frames left behind by the alternate screen."""
     marker = screen.rfind("Conversation")
@@ -192,10 +200,10 @@ def test_prod_ui_pty_disabled_command_completion_is_struck_through_and_tab_skipp
     def drive(driver):
         driver.pump(2.0)
         driver.write(b"/th")
-        driver.pump(0.8)
+        assert driver.wait_until(_completion_row_shown)
         driver.snapshot("disabled-command-completion.raw")
         driver.write(b"\t")
-        driver.pump(0.8)
+        assert driver.wait_until(lambda screen: not _completion_row_shown(screen))
         driver.snapshot("disabled-command-tab.raw")
         driver.write(b"\x15exit\r")
         driver.pump(1.0)

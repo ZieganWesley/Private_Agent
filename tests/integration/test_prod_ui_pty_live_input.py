@@ -127,7 +127,7 @@ def test_pty_live_input_accepts_typing_completion_and_steering(tmp_path):
 
 def test_pty_ctrl_c_stops_the_running_turn_without_leaving(tmp_path):
     def interrupt(driver):
-        driver.pump(0.4)
+        assert driver.wait_for("Enter steers the turn")
         driver.snapshot("before-interrupt.raw")
         driver.write(b"\x03")
 
