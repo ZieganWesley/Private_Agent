@@ -152,7 +152,7 @@ _online_request_failure = _LazyProxy('agent.providers', 'online_request_failure'
 resolve_session_id = _LazyProxy('agent.session.session_resume', 'resolve_session_id')
 take_over_session_task_lease = _LazyProxy('agent.session.session_resume', 'take_over_session_task_lease')
 _SESSION_INFO = _LazyProxy('agent.session.session_state', 'SESSION_INFO')
-from .session.session_state import SESSION_STATS as _SESSION_STATS
+_SESSION_STATS = _LazyProxy('agent.session.session_state', 'SESSION_STATS')
 _acknowledge_interrupt = _LazyProxy('agent.session.session_summary', '_acknowledge_interrupt')
 _history_with_summary = _LazyProxy('agent.session.session_summary', '_history_with_summary')
 _print_context_state = _LazyProxy('agent.session.session_summary', '_print_context_state')
@@ -166,7 +166,7 @@ _invoke_with_status = _LazyProxy('agent.streaming', '_invoke_with_status')
 _visible_chunk_text = _LazyProxy('agent.streaming', '_visible_chunk_text')
 _approved_coding_task_scope = _LazyProxy("agent.task_commands", "_approved_coding_task_scope")
 _planning_search_citations = _LazyProxy("agent.task_commands", "_planning_search_citations")
-from .task_lease import TASK_LEASE_SECONDS
+TASK_LEASE_SECONDS = _LazyProxy('agent.task_lease', 'TASK_LEASE_SECONDS')
 _maintain_task_lease = _LazyProxy("agent.task_lease", "_maintain_task_lease")
 undo_last_turn = _LazyProxy("agent.undo", "undo_last_turn")
 command_dispatch = _LazyModule('agent.command_dispatch')  # noqa: F401
@@ -223,7 +223,7 @@ _ACTIVE_MEMORY: PersistentMemory | None = None
 _ACTIVE_RAG_TASK: Any | None = None
 _CONTEXT_REPORT_STATE: dict[str, Any] = {"value": {}}
 _CONTEXT_CACHE_STATE: dict[str, Any] = {
-    "policy": context_cache_policy(),
+    "policy": context_cache_policy,
     "prefix_hash": None,
 }
 
@@ -1338,16 +1338,9 @@ async def _build_session_setup(
         mcp_started = time.monotonic()
         try:
             try:
-                from ui.spinner import motion_reduced
-                from ui.states import loading_state
-
-                if motion_reduced():
-                    console.print(loading_state(f"Connecting to MCP server {server_name}..."))
-                    status_ctx = None
-                else:
-                    status_ctx = console.status(
-                        f"[bold info]Connecting to MCP server {server_name}...[/bold info]"
-                    )
+                status_ctx = console.status(
+                    f"[bold info]Connecting to MCP server {server_name}...[/bold info]"
+                )
             except AttributeError, TypeError, ValueError:
                 status_ctx = None
             if status_ctx is not None:

@@ -131,9 +131,6 @@ from .streaming import (
 from .task_commands import (
     _approved_coding_task_scope,
 )
-from .task_lease import (
-    TASK_LEASE_SECONDS,
-)
 from .undo import undo_last_turn
 from . import command_dispatch  # noqa: F401
 from . import provider_selection  # noqa: F401

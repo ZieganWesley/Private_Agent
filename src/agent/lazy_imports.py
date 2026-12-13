@@ -59,6 +59,15 @@ class _LazyProxy:
     def __bool__(self) -> bool:
         return bool(self._load())
 
+    def __int__(self) -> int:
+        return int(self._load())
+
+    def __float__(self) -> float:
+        return float(self._load())
+
+    def __index__(self) -> int:
+        return int(self._load())
+
     def items(self):
         return self._load().items()
 
