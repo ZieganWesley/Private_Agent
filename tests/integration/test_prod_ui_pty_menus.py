@@ -57,9 +57,9 @@ def test_pty_real_menus_render_once_and_advance(tmp_path):
 def test_pty_ctrl_c_at_permission_aborts(tmp_path):
     def drive(d):
         d.write(b"n\n")
-        d.pump(2.0)
+        d.wait_for("Agent Permission Mode")
         d.write(b"\x03")
-        d.pump(2.0)
+        d.wait_for("Interrupted by user")
 
     replies = ((b"?", drive),)
     raw, _ = run_cli_in_pty(
@@ -77,11 +77,11 @@ def test_pty_ctrl_c_at_permission_aborts(tmp_path):
 def test_pty_ctrl_c_at_provider_aborts(tmp_path):
     def drive(d):
         d.write(b"n\n")
-        d.pump(2.0)
+        d.wait_for("Agent Permission Mode")
         d.write(b"2\n")
-        d.pump(2.0)
+        d.wait_for("Choose provider")
         d.write(b"\x03")
-        d.pump(2.0)
+        d.wait_for("Interrupted by user")
 
     replies = ((b"?", drive),)
     raw, _ = run_cli_in_pty(
