@@ -176,7 +176,14 @@ async def finalize_online_rag(
     vectorstore, is_rag_active, rag_signature, rag_last_check, rag_task = state
     if rag_task is not None:
         try:
-            status_ctx = console.status("[bold info]Finishing RAG index...[/bold info]")
+            from ui.spinner import motion_reduced
+            from ui.states import loading_state
+
+            if motion_reduced():
+                console.print(loading_state("Finishing RAG index..."))
+                status_ctx = None
+            else:
+                status_ctx = console.status("[bold info]Finishing RAG index...[/bold info]")
         except AttributeError, TypeError, ValueError:
             status_ctx = None
         if status_ctx is not None:

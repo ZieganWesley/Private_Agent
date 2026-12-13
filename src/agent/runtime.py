@@ -1380,9 +1380,16 @@ async def _build_session_setup(
         mcp_started = time.monotonic()
         try:
             try:
-                status_ctx = console.status(
-                    f"[bold info]Connecting to MCP server {server_name}...[/bold info]"
-                )
+                from ui.spinner import motion_reduced
+                from ui.states import loading_state
+
+                if motion_reduced():
+                    console.print(loading_state(f"Connecting to MCP server {server_name}..."))
+                    status_ctx = None
+                else:
+                    status_ctx = console.status(
+                        f"[bold info]Connecting to MCP server {server_name}...[/bold info]"
+                    )
             except AttributeError, TypeError, ValueError:
                 status_ctx = None
             if status_ctx is not None:

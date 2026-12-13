@@ -1134,9 +1134,16 @@ async def _initialize_rag_for_docs(
 
         try:
             try:
-                status_ctx = console.status(
-                    "[bold info]Indexing local knowledge base...[/bold info]"
-                )
+                from ui.spinner import motion_reduced
+                from ui.states import loading_state
+
+                if motion_reduced():
+                    console.print(loading_state("Indexing local knowledge base..."))
+                    status_ctx = None
+                else:
+                    status_ctx = console.status(
+                        "[bold info]Indexing local knowledge base...[/bold info]"
+                    )
             except AttributeError, TypeError, ValueError:
                 status_ctx = None
             if status_ctx is not None:

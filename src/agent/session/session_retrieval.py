@@ -38,9 +38,16 @@ async def refresh_knowledge_base_if_stale(
             )
             refresh_started = _rt.time.monotonic()
             try:
-                status_ctx = _rt.console.status(
-                    "[bold info]Refreshing local knowledge index...[/bold info]"
-                )
+                from ui.spinner import motion_reduced
+                from ui.states import loading_state
+
+                if motion_reduced():
+                    _rt.console.print(loading_state("Refreshing local knowledge index..."))
+                    status_ctx = None
+                else:
+                    status_ctx = _rt.console.status(
+                        "[bold info]Refreshing local knowledge index...[/bold info]"
+                    )
             except AttributeError, TypeError, ValueError:
                 status_ctx = None
             if status_ctx is not None:
@@ -105,9 +112,16 @@ async def gather_rag_context(
     rag_search_started = _rt.time.monotonic()
     try:
         try:
-            status_ctx = _rt.console.status(
-                "[bold info]Searching local knowledge...[/bold info]"
-            )
+            from ui.spinner import motion_reduced
+            from ui.states import loading_state
+
+            if motion_reduced():
+                _rt.console.print(loading_state("Searching local knowledge..."))
+                status_ctx = None
+            else:
+                status_ctx = _rt.console.status(
+                    "[bold info]Searching local knowledge...[/bold info]"
+                )
         except AttributeError, TypeError, ValueError:
             status_ctx = None
         if status_ctx is not None:
