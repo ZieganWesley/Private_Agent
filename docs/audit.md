@@ -197,5 +197,6 @@ End-user view:
   ribbon accurate in both footer modes.
 - Show model roles (chat, embedding, rerank) clearly during local runtime
   selection so reranker-only models are not mistaken for chat models.
-- Broader visual polish of long help output, and a shared progress-bar style
+- Broader visual polish of long help output, a shared progress-bar style,
+  and reduced motion in animated status surfaces.
   across all status surfaces.

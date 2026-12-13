@@ -97,6 +97,7 @@ live in [ui-architecture.md](ui-architecture.md).
 
 - Broader visual polish of long help output. (Open follow-up.)
 - A shared progress-bar style across all status surfaces. (Completed via `src/ui/progress.py`.)
+- Reduced-motion support in animated status surfaces (completed).
 
 ## Status Ribbon, Input & Mode Updates
 
