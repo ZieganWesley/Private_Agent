@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib
+import inspect
 from typing import Any
 
 
@@ -36,6 +37,9 @@ class _LazyProxy:
 
     def __contains__(self, item: Any) -> bool:
         return item in self._load()
+
+    def __instancecheck__(self, instance: Any) -> bool:
+        return isinstance(instance, self._load())
 
     def __getitem__(self, item: Any) -> Any:
         return self._load()[item]
@@ -189,3 +193,29 @@ def install_lazy_globals(namespace: dict) -> None:
     # _planning_search_citations is now imported directly; keep spec removed.
     namespace.setdefault("_planning_search_citations", None)
     namespace["code_tasks_module"] = _LazyModule("code_tasks")
+
+
+_original_isfunction = inspect.isfunction
+_original_iscoroutinefunction = inspect.iscoroutinefunction
+
+def _is_lazy_proxy(obj):
+    return isinstance(obj, _LazyProxy)
+
+def _patched_isfunction(obj):
+    if isinstance(obj, _LazyProxy):
+        try:
+            return _original_isfunction(obj._load())
+        except Exception:  # noqa: BLE001 - lazy proxy load failed
+            return False
+    return _original_isfunction(obj)
+
+def _patched_iscoroutinefunction(obj):
+    if isinstance(obj, _LazyProxy):
+        try:
+            return _original_iscoroutinefunction(obj._load())
+        except Exception:  # noqa: BLE001 - lazy proxy load failed
+            return False
+    return _original_iscoroutinefunction(obj)
+
+inspect.isfunction = _patched_isfunction
+inspect.iscoroutinefunction = _patched_iscoroutinefunction

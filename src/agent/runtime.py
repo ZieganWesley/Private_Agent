@@ -28,52 +28,54 @@ Table = _LazyProxy('rich.table', 'Table')
 capability_packs = _LazyModule("agent.capabilities")
 f_integration = _LazyModule("agent.runtime_f_integration")
 
-AGENT_PERMISSION_MODE = _LazyProxy('config', 'AGENT_PERMISSION_MODE')
-APP_CONFIG = _LazyProxy('config', 'APP_CONFIG')
-APPROVED_EXTRA_FOLDERS = _LazyProxy('config', 'APPROVED_EXTRA_FOLDERS')
-SANDBOX_NETWORK_DEFAULT = _LazyProxy('config', 'SANDBOX_NETWORK_DEFAULT')
-CODE_OUTPUT_ROOT = _LazyProxy('config', 'CODE_OUTPUT_ROOT')
-CONFIG_FILE_PATH = _LazyProxy('config', 'CONFIG_FILE_PATH')
-CONTEXT_COMPACTION_THRESHOLD = _LazyProxy('config', 'CONTEXT_COMPACTION_THRESHOLD')
-CONTEXT_KEEP_RECENT_MESSAGES = _LazyProxy('config', 'CONTEXT_KEEP_RECENT_MESSAGES')
-CONTEXT_SUMMARY_CHARS = _LazyProxy('config', 'CONTEXT_SUMMARY_CHARS')
-CONVERSATION_RETENTION_DAYS = _LazyProxy('config', 'CONVERSATION_RETENTION_DAYS')
-DEFAULT_DB_PATH = _LazyProxy('config', 'DEFAULT_DB_PATH')
-ENABLE_WEB_RESEARCH = _LazyProxy('config', 'ENABLE_WEB_RESEARCH')
-EPISODE_RETENTION_DAYS = _LazyProxy('config', 'EPISODE_RETENTION_DAYS')
-MAX_CONTEXT_TOKENS = _LazyProxy('config', 'MAX_CONTEXT_TOKENS')
-MAX_HISTORY_MESSAGES = _LazyProxy('config', 'MAX_HISTORY_MESSAGES')
-MAX_OUTPUT_TOKENS = _LazyProxy('config', 'MAX_OUTPUT_TOKENS')
-MAX_TASK_SECONDS = _LazyProxy('config', 'MAX_TASK_SECONDS')
-MAX_TOOL_CALLS = _LazyProxy('config', 'MAX_TOOL_CALLS')
-MAX_TOOL_ITERATIONS = _LazyProxy('config', 'MAX_TOOL_ITERATIONS')
-MAX_TOOL_OUTPUT_CHARS = _LazyProxy('config', 'MAX_TOOL_OUTPUT_CHARS')
-MCP_AUTO_APPROVE_TOOLS = _LazyProxy('config', 'MCP_AUTO_APPROVE_TOOLS')
-MCP_SERVERS = _LazyProxy('config', 'MCP_SERVERS')
-ONLINE_PERMISSION_OVERRIDE = _LazyProxy('config', 'ONLINE_PERMISSION_OVERRIDE')
-OVERRIDE_TOOL_LIST = _LazyProxy('config', 'OVERRIDE_TOOL_LIST')
-PERMISSION_ALLOW_RULES = _LazyProxy('config', 'PERMISSION_ALLOW_RULES')
-PERMISSION_DENY_RULES = _LazyProxy('config', 'PERMISSION_DENY_RULES')
-PREFERRED_MODEL = _LazyProxy('config', 'PREFERRED_MODEL')
-PROJECT_INSTRUCTIONS_FILE = _LazyProxy('config', 'PROJECT_INSTRUCTIONS_FILE')
-RAG_AUTO_REFRESH_SECONDS = _LazyProxy('config', 'RAG_AUTO_REFRESH_SECONDS')
-RAG_DOCS_DEFAULT = _LazyProxy('config', 'RAG_DOCS_DEFAULT')
-RAG_DOCUMENTS_ONLY = _LazyProxy('config', 'RAG_DOCUMENTS_ONLY')
-RAG_INDEX_PATH = _LazyProxy('config', 'RAG_INDEX_PATH')
-REGISTERED_SKILL_RETENTION_DAYS = _LazyProxy('config', 'REGISTERED_SKILL_RETENTION_DAYS')
-SKILLS_FOLDER_DEFAULT = _LazyProxy('config', 'SKILLS_FOLDER_DEFAULT')
-GROUPED_HELP = _LazyProxy('config', 'GROUPED_HELP')
-SHOW_TURN_DIVIDER = _LazyProxy('config', 'SHOW_TURN_DIVIDER')
-SHOW_TURN_STATS = _LazyProxy('config', 'SHOW_TURN_STATS')
-SHOW_WELCOME_SCREEN = _LazyProxy('config', 'SHOW_WELCOME_SCREEN')
-SYSTEM_PROMPT = _LazyProxy('config', 'SYSTEM_PROMPT')
-TASK_STALE_AFTER_DAYS = _LazyProxy('config', 'TASK_STALE_AFTER_DAYS')
-THINKING_EFFORT_DEFAULT = _LazyProxy('config', 'THINKING_EFFORT_DEFAULT')
-THINKING_TOGGLE_DEFAULT = _LazyProxy('config', 'THINKING_TOGGLE_DEFAULT')
-WEB_RESEARCH_CONSENT = _LazyProxy('config', 'WEB_RESEARCH_CONSENT')
-WORKSPACE_ROOT_DEFAULT = _LazyProxy('config', 'WORKSPACE_ROOT_DEFAULT')
-load_or_create_config = _LazyProxy('config', 'load_or_create_config')
-merge_project_config = _LazyProxy('config', 'merge_project_config')
+from config import (
+    AGENT_PERMISSION_MODE,
+    APP_CONFIG,
+    APPROVED_EXTRA_FOLDERS,
+    SANDBOX_NETWORK_DEFAULT,
+    CODE_OUTPUT_ROOT,
+    CONFIG_FILE_PATH,
+    CONTEXT_COMPACTION_THRESHOLD,
+    CONTEXT_KEEP_RECENT_MESSAGES,
+    CONTEXT_SUMMARY_CHARS,
+    CONVERSATION_RETENTION_DAYS,
+    DEFAULT_DB_PATH,
+    ENABLE_WEB_RESEARCH,
+    EPISODE_RETENTION_DAYS,
+    MAX_CONTEXT_TOKENS,
+    MAX_HISTORY_MESSAGES,
+    MAX_OUTPUT_TOKENS,
+    MAX_TASK_SECONDS,
+    MAX_TOOL_CALLS,
+    MAX_TOOL_ITERATIONS,
+    MAX_TOOL_OUTPUT_CHARS,
+    MCP_AUTO_APPROVE_TOOLS,
+    MCP_SERVERS,
+    ONLINE_PERMISSION_OVERRIDE,
+    OVERRIDE_TOOL_LIST,
+    PERMISSION_ALLOW_RULES,
+    PERMISSION_DENY_RULES,
+    PREFERRED_MODEL,
+    PROJECT_INSTRUCTIONS_FILE,
+    RAG_AUTO_REFRESH_SECONDS,
+    RAG_DOCS_DEFAULT,
+    RAG_DOCUMENTS_ONLY,
+    RAG_INDEX_PATH,
+    REGISTERED_SKILL_RETENTION_DAYS,
+    SKILLS_FOLDER_DEFAULT,
+    GROUPED_HELP,
+    SHOW_TURN_DIVIDER,
+    SHOW_TURN_STATS,
+    SHOW_WELCOME_SCREEN,
+    SYSTEM_PROMPT,
+    TASK_STALE_AFTER_DAYS,
+    THINKING_EFFORT_DEFAULT,
+    THINKING_TOGGLE_DEFAULT,
+    WEB_RESEARCH_CONSENT,
+    WORKSPACE_ROOT_DEFAULT,
+    load_or_create_config,
+    merge_project_config,
+)
 from .lazy_imports import _LazyProxy
 
 PersistentMemory = _LazyProxy("database", "PersistentMemory")
@@ -106,7 +108,7 @@ prepare_context_request = _LazyProxy('agent.context.context_runtime', 'prepare_c
 build_runtime_context_report = _LazyProxy('agent.context.context_telemetry', 'build_runtime_context_report')
 log_context_allocation = _LazyProxy('agent.context.context_telemetry', 'log_context_allocation')
 plan_turn_compaction = _LazyProxy('agent.context.context_engine', 'plan_turn_compaction')
-console = _LazyProxy('agent.console', 'console')
+from .console import console
 _mission_runtime = _LazyModule('agent.commands.mission_runtime')
 _mission_slash_command = _LazyProxy('agent.commands.mission_runtime', 'mission_slash_command')
 _confirm_provider_selection = _LazyProxy('agent.session.session_orchestration', 'confirm_provider_selection')
@@ -117,7 +119,6 @@ begin_steering_turn = _LazyProxy('agent.steering_session', 'begin_steering_turn'
 from .lazy_imports import _LazyProxy
 _build_learned_context = _LazyProxy('agent.memory_context', '_build_learned_context')
 _build_relevant_episode_context = _LazyProxy('agent.memory_context', '_build_relevant_episode_context')
-_build_startup_memory_context = _LazyProxy('agent.memory_context', '_build_startup_memory_context')
 _is_coding_guidance_request = _LazyProxy('agent.memory_context', '_is_coding_guidance_request')
 _load_task = _LazyProxy('agent.memory_context', '_load_task')
 _prune_memory_retention = _LazyProxy('agent.memory_context', '_prune_memory_retention')
@@ -151,7 +152,7 @@ _online_request_failure = _LazyProxy('agent.providers', 'online_request_failure'
 resolve_session_id = _LazyProxy('agent.session.session_resume', 'resolve_session_id')
 take_over_session_task_lease = _LazyProxy('agent.session.session_resume', 'take_over_session_task_lease')
 _SESSION_INFO = _LazyProxy('agent.session.session_state', 'SESSION_INFO')
-_SESSION_STATS = _LazyProxy('agent.session.session_state', 'SESSION_STATS')
+from .session.session_state import SESSION_STATS as _SESSION_STATS
 _acknowledge_interrupt = _LazyProxy('agent.session.session_summary', '_acknowledge_interrupt')
 _history_with_summary = _LazyProxy('agent.session.session_summary', '_history_with_summary')
 _print_context_state = _LazyProxy('agent.session.session_summary', '_print_context_state')
@@ -165,14 +166,14 @@ _invoke_with_status = _LazyProxy('agent.streaming', '_invoke_with_status')
 _visible_chunk_text = _LazyProxy('agent.streaming', '_visible_chunk_text')
 _approved_coding_task_scope = _LazyProxy("agent.task_commands", "_approved_coding_task_scope")
 _planning_search_citations = _LazyProxy("agent.task_commands", "_planning_search_citations")
-TASK_LEASE_SECONDS = _LazyProxy("agent.task_lease", "TASK_LEASE_SECONDS")
+from .task_lease import TASK_LEASE_SECONDS
 _maintain_task_lease = _LazyProxy("agent.task_lease", "_maintain_task_lease")
 undo_last_turn = _LazyProxy("agent.undo", "undo_last_turn")
 command_dispatch = _LazyModule('agent.command_dispatch')  # noqa: F401
-_run_doctor_command = _LazyProxy('agent.command_dispatch', '_run_doctor_command')  # noqa: F401
-provider_selection = _LazyModule("agent.provider_selection")  # noqa: F401
+from .command_dispatch import _run_doctor_command  # noqa: F401
+_provider_selection = _LazyModule("agent.provider_selection")  # noqa: F401
 _choose_provider = _LazyProxy("agent.provider_selection", "_choose_provider")  # noqa: F401
-turn_executor = _LazyModule("agent.turn_executor")  # noqa: F401
+_turn_executor = _LazyModule("agent.turn_executor")  # noqa: F401
 _is_thinking_command_blocked = _LazyProxy("agent.turn_executor", "_is_thinking_command_blocked")  # noqa: F401
 _run_agent_cli_session = _LazyProxy("agent.turn_executor", "_run_agent_cli_session")  # noqa: F401
 _store_turn_output = _LazyProxy("agent.turn_executor", "_store_turn_output")  # noqa: F401
@@ -183,8 +184,8 @@ run_agent_cli_async = _LazyProxy("agent.turn_executor", "run_agent_cli_async")  
 
 def _device_tools_allowed(provider_type: str) -> bool:
     """Compatibility wrapper that honors runtime monkeypatches."""
-    provider_selection.ONLINE_PERMISSION_OVERRIDE = ONLINE_PERMISSION_OVERRIDE
-    return provider_selection._device_tools_allowed(provider_type)
+    _provider_selection.ONLINE_PERMISSION_OVERRIDE = ONLINE_PERMISSION_OVERRIDE
+    return _provider_selection._device_tools_allowed(provider_type)
 
 
 def _tool_unavailable_reason(
@@ -195,7 +196,7 @@ def _tool_unavailable_reason(
     isolation_warning: str | None,
 ) -> str | None:
     """Compatibility wrapper that honors runtime monkeypatches."""
-    return provider_selection._tool_unavailable_reason(
+    return _provider_selection._tool_unavailable_reason(
         name,
         provider_type=provider_type,
         capabilities=capabilities,
@@ -210,7 +211,7 @@ def _tools_for_model(
     isolation_warning: str | None,
 ) -> list:
     """Compatibility wrapper that honors runtime monkeypatches."""
-    return provider_selection._tools_for_model(
+    return _provider_selection._tools_for_model(
         provider_type=provider_type,
         capabilities=capabilities,
         isolation_warning=isolation_warning,
@@ -1797,4 +1798,3 @@ _local_image_input_error = _LazyProxy("agent.tool_display", "_local_image_input_
 approve_local_capture = _LazyProxy("tools.media", "approve_local_capture")
 clear_captured_images = _LazyProxy("tools.media", "clear_captured_images")
 _run_memory_maintenance = _LazyProxy('agent.memory_context', '_run_memory_maintenance')
-_run_task_management = _LazyProxy('agent.task_commands', '_run_task_management')

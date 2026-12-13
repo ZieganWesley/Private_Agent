@@ -32,7 +32,7 @@ _offer_skill_capture = _LazyProxy("agent.learning", "_offer_skill_capture")
 _coding_allows_command_network = _LazyProxy("agent.permissions", "coding_allows_command_network")
 _coding_uses_isolated_copy = _LazyProxy("agent.permissions", "coding_uses_isolated_copy")
 _select_coding_access_level = _LazyProxy("agent.permissions", "select_coding_access_level")
-TASK_LEASE_SECONDS = _LazyProxy("agent.task_lease", "TASK_LEASE_SECONDS")
+from .task_lease import TASK_LEASE_SECONDS
 
 logger = logging.getLogger(__name__)
 
