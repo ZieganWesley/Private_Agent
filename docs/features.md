@@ -71,7 +71,8 @@ today and links to the docs that own each detail.
 - Media tools: camera/microphone capture with size, pixel and duration caps;
   the media download tool searches and saves a selected result inside the
   workspace (see [tools/media-download.md](tools/media-download.md)).
-- Memory, planning and RAG tools, plus MCP servers with per-tool approval
+- Memory, planning and RAG tools, plus repository-intelligence and agent
+  metrics (`get_agent_metrics`), MCP servers with per-tool approval
   (`mcp.auto_approve_tools`) and hooks (`hooks.<name>.command`).
 - Tool selection can be replaced with `tools.override_tool_list`; tools are
   registered in `AVAILABLE_TOOLS` from `src/tools`.
@@ -109,13 +110,16 @@ today and links to the docs that own each detail.
 ## Missions, plans and steering
 
 - `/mission` runs an agentic loop until the goal is verified complete, with
-  its own SQLite mission record.
+  its own SQLite mission record and typed step evidence (`test`, `file`,
+  `url`, `manual`).
 - `/plan` saves a todo checklist for the next task; `/tasks` inspects,
   approves, resumes, pauses or cancels plans.
 - `/steer` (or plain text in the live input pane) steers a running turn or
   mission; `/stop` and `/pause` control it; `/resume` continues it.
 - `/code` requires an approved coding plan before edits or commands run;
-  code tasks execute in an isolated workspace with bounded tests.
+  code tasks execute in an isolated workspace with bounded tests. Tool rounds
+  and total calls are bounded by `max_tool_iterations` and `max_tool_calls`
+  (local runtimes always; online sessions only with consent).
 
 ## Permissions and sandbox
 
@@ -233,6 +237,10 @@ today and links to the docs that own each detail.
 ## Recent Runtime & UX Refinements
 
 - **Pre-Confirmation Embedding & Reranker Selection**: Multiple embedding/reranker models are selected immediately after `provider` → `model` selection so `Configuration Complete — Ready for Chat` reflects the final choices.
+- **Agent Metrics & Bounded Tool Limits**: Best-effort tool and turn events are recorded to the shared `AgentMetrics` table and exposed through `get_agent_metrics`; local runtimes use the configured caps while online sessions use them only with consent.
+- **Typed Mission Evidence**: Mission steps require typed evidence (`test`, `file`, `url`, `manual`) before completion, while legacy free-text evidence still loads.
+- **Agent Behaviour Eval Suite**: `tests/agent_eval/` and `scripts/agent_eval.py` cover mission guards, evidence checks, tool limits and metrics recording offline.
+- **P7 Turn-Loop Split**: Prompting, retrieval, the tool loop, code-task handling and turn commands now live in dedicated `session_*` helpers, with limits in `session/turn_limits.py`.
 - **Dynamic `chat` / `rag` / `agentic` Modes**: Mode reflects whether a RAG KB is active (`rag` vs `chat`) and elevates to `agentic` during mission-based turn loops.
 - **Real-Time Status Ribbon & Responsive Folding**: Grouped `│` layout with high-contrast `● READY` / `▸ BUSY` status pill, `think:off(none)` / `think:on(<effort>)`, live `tools:<N>`, and automatic 1-line (wide) / 2-line (medium) / compact 1-line (narrow `<80` cols) folding.
 - **Input, History & `/effort` Cycling**: Up/Down arrows cycle `InMemoryHistory` when completions are closed (`Shift+Up/Down`, `PgUp/PgDn`, `Home/End` scroll); repeated `Tab` on `/effort` cycles `low → medium → high → low` with provider-unsupported efforts struck through, and `Enter` submits completed values directly.

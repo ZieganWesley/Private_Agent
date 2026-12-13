@@ -16,14 +16,15 @@ machine unless an online provider or research request is approved.
 - `src/agent/command_dispatch.py` — slash/command handlers (export,
   maintenance and friends); `agent/interactive.py` re-exports them.
 - `src/agent/session/` — session orchestration, startup/resume, state, stats,
-  and summaries.
+  summaries, turn loop and turn limits.
 - `src/agent/context/` — context engine, manager, policy, profiles, cache and
   telemetry.
 - `src/agent/providers/` — provider clients, fallback, reporting and resume.
 - `src/agent/commands/` — command implementations (`help`, `status`, `plan`,
   `skills`, `tasks`, `mission`, `think`, maintenance).
 - `src/agent/*.py` — permissions, prompts, compaction, memory context,
-  thinking availability, missions, subagents, undo, streaming.
+  thinking availability, missions, task orchestration, agent metrics,
+  subagents, undo, streaming.
 - `src/ui/` — Rich terminal UI: console, theme, status bar, spinner,
   transcript, full-screen chat surface (`ui/chat_screen.py`), completion
   (`ui/completion.py`), session facade (`ui/session_ui.py`).

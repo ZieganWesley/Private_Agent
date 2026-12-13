@@ -56,20 +56,20 @@ cli.py
 | Entry point | `src/cli.py`, `src/config/` | Flags; section-based `.conf` loading, migration, project JSON merge and typed settings. |
 | Orchestration | `src/agent/runtime.py` | Session loop, startup, tool authorization, shutdown. |
 | Provider selection | `src/agent/provider_selection.py` | Local/online provider and model selection. |
-| Turn execution | `src/agent/turn_executor.py` | Context assembly, model calls, tool loop. |
+| Turn execution | `src/agent/turn_executor.py`, `src/agent/session/session_run_turns.py`, `src/agent/session/turn_limits.py` | Context assembly, model calls, tool loop, and bounded tool rounds/calls. |
 | Command dispatch | `src/agent/command_dispatch.py`, `src/agent/commands/` | Slash commands and maintenance actions. |
-| Sessions | `src/agent/session/` | Chat surface startup, resume, state, stats, summaries. |
+| Sessions | `src/agent/session/` | Chat surface startup, resume, state, stats, summaries, turn loop and turn limits. |
 | Context | `src/agent/context/` | Context engine, manager, policy, profiles and cache. |
 | Providers | `src/agent/providers/` | Provider clients, fallback, reporting and resume. |
 | Models | `src/agent/model_catalog.py`, `src/agent/local_runtimes.py`, `src/agent/model_selection.py` | Model discovery, role classification, selection. |
 | Permissions | `src/agent/permissions.py`, `src/agent/thinking_availability.py` | Permission modes and thinking capability gating. |
-| Missions | `src/agent/missions.py`, `src/agent/turn_control.py` | Mission loop, steering and pause/stop control. |
+| Missions | `src/agent/missions.py`, `src/agent/turn_control.py`, `src/agent/task_orchestrator.py` | Mission loop, steering, pause/stop control, and typed step evidence. |
 | Tools | `src/tools/` | Filesystem, network, web/media, memory, planning, RAG, MCP. |
 | RAG | `src/rag/` | Chunking, indexing, retrieval, reranking, route selection. |
 | Memory | `src/database/` | Conversation, episodic, learned, task, skill and mission state. |
 | Sandbox | `src/sandbox/`, `src/code_tasks/` | Command isolation and coding workspaces. |
 | UI | `src/ui/` | Console, theme, status bar, spinner, full-screen chat, completion. |
-| Observability | `src/utils/run_logging.py` | Opt-in JSONL debug logs with redaction. |
+| Observability | `src/agent/agent_metrics.py`, `src/utils/run_logging.py` | Best-effort agent metrics and opt-in JSONL debug logs with redaction. |
 
 `agent/__init__.py` is a compatibility facade that falls back to the helper
 module that now owns each exported name.
@@ -101,3 +101,5 @@ commits the version metadata. See [releasing.md](releasing.md).
 - **Adaptive Power & Terminal Lifecycle (`src/ui/power_profile.py`, `src/ui/terminal_shell.py`)**: `AdaptivePowerManager` scales polling, stream repaint intervals, and worker caps across `performance`, `balanced`, and `powersave` tiers; `TerminalShell` owns the alternate-screen buffer and resets extended key/bracketed-paste modes on exit.
 - **Section-Based Config & Migration (`src/config/__init__.py`)**: Default user configuration uses `~/.config/private_agent/private_config.conf` (`[section]` INI with inline `# type: ... | values: ...` comments) with automatic migration from legacy `private_config.json`.
 - **MCP Inspection & Thread-Safe Connectors (`src/tools/mcp/mcp_tools.py`, `src/tools/mcp_connectors/__init__.py`)**: Added `validate_mcp_server_config()`, `inspect_configured_mcp_servers()`, `threading.Lock`-protected connector registry, and `ConfiguredMCPConnector` (sync config validation via `connect()`, async tool loading via `await aconnect()`).
+- **P7 Turn-Loop Split (`src/agent/session/session_run_turns.py` and helpers)**: Prompting, retrieval, the tool loop, code-task handling and turn commands now live in `session_prompting.py`, `session_retrieval.py`, `session_turn_loop.py`, `session_code_task.py` and `session_turn_commands.py`; `session/turn_limits.py` resolves local caps and online consent.
+- **Agent Metrics (`src/agent/agent_metrics.py`)**: Best-effort tool and turn events are recorded to the shared `AgentMetrics` table and exposed through `get_agent_metrics`.
