@@ -56,7 +56,11 @@ class UIState:
         self.title = _clean(self.title) if self.title is not None else None
         self.detail = _clean(self.detail) if self.detail is not None else None
         self.hint = _clean(self.hint) if self.hint is not None else None
-        self.hints = _clean_many(self.hints)
+        merged_hints = list(self.hints or ())
+        if self.hint:
+            merged_hints.append(self.hint)
+        self.hints = _clean_many(merged_hints)
+        self.hint = None
         self.reference_id = _clean(self.reference_id) if self.reference_id else None
         self.model_name = _clean(self.model_name) if self.model_name else None
         self.error_type = _clean(self.error_type) if self.error_type else None
@@ -73,27 +77,19 @@ class UIState:
 
     @property
     def border_token(self) -> str:
-        return {
-            "loading": "border",
-            "empty": "border",
-            "error": "border.error",
-        }.get(self.kind, "border")
+        return "border.error" if self.kind == "error" else "border"
 
     @property
     def title_token(self) -> str:
-        return {
-            "loading": "accent",
-            "empty": "muted",
-            "error": "error",
-        }.get(self.kind, "accent")
+        if self.kind == "empty":
+            return "muted"
+        if self.kind == "error":
+            return "error"
+        return "accent"
 
     @property
     def message_token(self) -> str:
-        return {
-            "loading": "value",
-            "empty": "muted",
-            "error": "value",
-        }.get(self.kind, "value")
+        return "muted" if self.kind == "empty" else "value"
 
     def render(self) -> Panel:
         blocks: list[Any] = []
@@ -120,8 +116,6 @@ class UIState:
             blocks.append(Text(self.detail, style=resolve_style("muted")))
         for hint in self.hints:
             blocks.append(Text(hint, style=resolve_style("muted")))
-        if self.hint:
-            blocks.append(Text(self.hint, style=resolve_style("muted")))
         if not blocks:
             blocks.append(Text(self.resolved_title, style=resolve_style("muted")))
         glyph = {"loading": "…", "empty": "∅", "error": "✗"}.get(self.kind, "•")
