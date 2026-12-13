@@ -50,7 +50,9 @@ def list_saved_sessions(limit: int = 20) -> int:
         if memory is not None:
             memory.close()
     if not sessions:
-        console.print("[info][Session list][/info] No saved sessions yet.")
+        from ui.states import empty_state
+
+        console.print(empty_state("No saved sessions yet."))
         return 0
     table = Table(title="Saved sessions")
     table.add_column("Session ID", overflow="fold")

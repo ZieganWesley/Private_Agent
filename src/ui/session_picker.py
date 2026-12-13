@@ -11,6 +11,7 @@ from rich.table import Table
 from rich.text import Text
 
 from .console import resolve_style
+from .states import empty_state
 from .markup import sanitize_terminal_text
 
 
@@ -66,7 +67,7 @@ def recent_sessions(memory: Any, *, limit: int = 8) -> list[RecentSession]:
     return []
 
 
-def recent_sessions_table(sessions: list[RecentSession]) -> Panel:
+def recent_sessions_table(sessions: list[RecentSession]) -> Any:
     """Render numbered sessions with column headers matching PROD_UI."""
     table = Table(
         show_header=True,
@@ -87,7 +88,7 @@ def recent_sessions_table(sessions: list[RecentSession]) -> Panel:
     table.add_column("Focus", style=resolve_style("muted"))
 
     if not sessions:
-        table.add_row("", Text("No saved sessions yet."), "", "", "", "")
+        return empty_state("No saved sessions yet.")
     for index, session in enumerate(sessions, 1):
         tag = "[1] latest" if index == 1 else f"[{index}]"
         short_id = (
