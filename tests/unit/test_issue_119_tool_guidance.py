@@ -7,9 +7,17 @@ from agent.capabilities import available_capabilities, enable_capability
 from sandbox import SandboxManager
 from tools import get_tool_context
 from tools.capabilities_tool import enable_capability as enable_capability_tool
-from tools.filesystem import read_local_file
+from tools.filesystem import (
+    read_local_file,
+    search_workspace_files,
+    search_workspace_text,
+)
 from tools.rag_tools import index_documents, search_documents
-from tools.repository_intelligence import find_symbol_tool
+from tools.repository_intelligence import (
+    find_definition_tool,
+    find_references_tool,
+    find_symbol_tool,
+)
 
 
 @pytest.fixture
@@ -40,6 +48,20 @@ def test_find_symbol_missing_result_names_the_searched_folder(workspace):
     assert "root_path" in result
 
 
+def test_definition_and_references_find_workspace_symbols(workspace):
+    (workspace / "src" / "app.py").write_text(
+        "from src.util import greet\n\n\ndef run():\n    return greet()\n",
+        encoding="utf-8",
+    )
+
+    definition = find_definition_tool.invoke({"name": "greet"})
+    references = find_references_tool.invoke({"name": "greet"})
+
+    assert "function greet in src/util.py:1" in definition
+    assert "calls in src/app.py" in references
+    assert "from run" in references
+
+
 def test_unknown_capability_lists_the_available_packs():
     result = enable_capability("Bogus")
 
@@ -59,6 +81,31 @@ def test_missing_document_index_explains_how_to_enable_rag():
 
     assert "No document index" in result
     assert "--rag" in result
+
+
+def test_file_search_reports_when_the_result_limit_is_reached(workspace):
+    for name in ("a.py", "b.py", "c.py"):
+        (workspace / name).write_text("x = 1\n", encoding="utf-8")
+
+    result = search_workspace_files.invoke({"pattern": "*.py", "limit": 2})
+
+    assert "[Showing the first 2 results; the limit was reached." in result
+    assert len([line for line in result.splitlines() if line.endswith(".py")]) == 2
+
+
+def test_text_search_reports_when_the_result_limit_is_reached(workspace):
+    (workspace / "notes.txt").write_text(
+        "deploy one\ndeploy two\ndeploy three\n", encoding="utf-8"
+    )
+
+    result = search_workspace_text.invoke(
+        {"query": "deploy", "pattern": "*.txt", "limit": 2}
+    )
+
+    assert "notes.txt:1:" in result
+    assert "notes.txt:2:" in result
+    assert "notes.txt:3:" not in result
+    assert "[Showing the first 2 results; the limit was reached." in result
 
 
 def test_read_file_suggests_a_close_workspace_name(workspace):

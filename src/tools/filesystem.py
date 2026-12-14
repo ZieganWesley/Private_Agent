@@ -807,6 +807,33 @@ def list_directory(dir_path: str = ".") -> str:
         return f"Error listing directory: {exc}"
 
 
+def _with_search_notes(
+    body: str,
+    *,
+    limit: int,
+    capped: bool,
+    scan_limited: bool,
+) -> str:
+    """Add explicit limit notes so a clipped search result never looks complete."""
+    notes = []
+    if len(body) > _MAX_SEARCH_OUTPUT_CHARS:
+        body = body[:_MAX_SEARCH_OUTPUT_CHARS]
+        notes.append(
+            f"[Search output truncated at {_MAX_SEARCH_OUTPUT_CHARS} characters.]"
+        )
+    if scan_limited:
+        notes.append(
+            "[Search stopped at the configured workspace scan limit of "
+            f"{_MAX_SEARCH_BYTES} bytes.]"
+        )
+    if capped:
+        notes.append(
+            f"[Showing the first {limit} results; the limit was reached. "
+            "Raise limit or narrow the query for more.]"
+        )
+    return "\n".join([body, *notes]) if notes else body
+
+
 @tool(args_schema=SearchWorkspaceFilesInput)
 def search_workspace_files(
     pattern: str,
@@ -829,10 +856,12 @@ def search_workspace_files(
                     break
         if not matches:
             return "No matching workspace files."
-        result = "\n".join(matches)
-        if len(result) > _MAX_SEARCH_OUTPUT_CHARS:
-            result = result[:_MAX_SEARCH_OUTPUT_CHARS] + "\n[Search output truncated.]"
-        return result
+        return _with_search_notes(
+            "\n".join(matches),
+            limit=limit,
+            capped=len(matches) >= limit,
+            scan_limited=False,
+        )
     except (ValueError, OSError) as exc:
         return f"Error searching workspace files: {exc}"
 
@@ -905,12 +934,12 @@ def search_workspace_text(
                 continue
             if len(matches) >= limit:
                 break
-        result = "No matching workspace text." if not matches else "\n".join(matches)
-        if truncated_scan:
-            result += "\n[Search stopped at the configured workspace scan limit.]"
-        if len(result) > _MAX_SEARCH_OUTPUT_CHARS:
-            result = result[:_MAX_SEARCH_OUTPUT_CHARS] + "\n[Search output truncated.]"
-        return result
+        return _with_search_notes(
+            "No matching workspace text." if not matches else "\n".join(matches),
+            limit=limit,
+            capped=len(matches) >= limit,
+            scan_limited=truncated_scan,
+        )
     except (ValueError, OSError) as exc:
         return f"Error searching workspace text: {exc}"
 
@@ -965,15 +994,16 @@ def search_workspace_symbols(
                 continue
             if len(matches) >= limit:
                 break
-        if not matches:
-            result = f"No declarations found for symbol '{symbol.strip()}'."
-        else:
-            result = "\n".join(matches)
-        if truncated_scan:
-            result += "\n[Search stopped at the configured workspace scan limit.]"
-        if len(result) > _MAX_SEARCH_OUTPUT_CHARS:
-            result = result[:_MAX_SEARCH_OUTPUT_CHARS] + "\n[Search output truncated.]"
-        return result
+        return _with_search_notes(
+            (
+                f"No declarations found for symbol '{symbol.strip()}'."
+                if not matches
+                else "\n".join(matches)
+            ),
+            limit=limit,
+            capped=len(matches) >= limit,
+            scan_limited=truncated_scan,
+        )
     except (ValueError, OSError) as exc:
         return f"Error searching workspace symbols: {exc}"
 

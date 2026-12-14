@@ -131,8 +131,14 @@ def test_workspace_search_output_respects_the_configured_cap(
     monkeypatch.setattr(filesystem, "_MAX_SEARCH_OUTPUT_CHARS", 80)
     result = search_workspace_text.invoke({"query": "needle", "limit": 100})
 
-    assert "[Search output truncated.]" in result
-    assert len(result) <= 80 + len("\n[Search output truncated.]")
+    note = "[Search output truncated at 80 characters.]"
+    cap_note = (
+        "[Showing the first 100 results; the limit was reached. "
+        "Raise limit or narrow the query for more.]"
+    )
+    assert note in result
+    assert cap_note in result
+    assert len(result) <= 80 + len(note) + len(cap_note) + 2
 
 
 def test_citation_budget_is_enforced_from_the_configured_value(monkeypatch) -> None:

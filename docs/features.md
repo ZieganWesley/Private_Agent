@@ -94,6 +94,12 @@ today and links to the docs that own each detail.
 - Memory, planning and RAG tools, plus repository-intelligence and agent
   metrics (`get_agent_metrics`), MCP servers with per-tool approval
   (`mcp.auto_approve_tools`) and hooks (`hooks.<name>.command`).
+- Workspace searches (`search_workspace_files`, `search_workspace_text`,
+  `search_workspace_symbols`) print the matches and then say why the list
+  stopped: the per-call `limit`, the workspace scan byte budget, or the output
+  character cap. A clipped list is never shown as a complete list.
+- `read_local_file` ends with `[read_local_file: lines X-Y of N total]`, so a
+  partial read is visible. `offset` and `limit` read a later window.
 - Tool selection can be replaced with `tools.override_tool_list`; tools are
   registered in `AVAILABLE_TOOLS` from `src/tools`.
 
@@ -108,6 +114,26 @@ today and links to the docs that own each detail.
   `research`, `memory`) with a reserved output share and safety margin.
 - Session resume and listing: `--resume [SESSION ID]`, `--list-sessions`,
   and a saved summary per session.
+
+### Context window management and its limits
+
+- The prompt budget is `max_context_tokens` (default 12000) minus the reserved
+  output share and a safety margin.
+- History stays bounded: `max_history_messages` caps the stored messages, each
+  stored message is truncated to `MAX_CONTEXT_TOKENS * 4` characters, and
+  tool output is capped by `max_tool_output_chars`.
+- Compaction starts at `context_compaction_threshold` (default `0.8`) and keeps
+  `context_keep_recent_messages` (default `6`) verbatim; the summary is limited
+  to `context_summary_chars` (default `1500`).
+- Conversation turns and tool calls are saved in SQLite by default, so a
+  resumed session reloads them instead of keeping them only in memory.
+- The resumed prompt gets a bounded tool-call summary: the 8 newest calls,
+  160 characters of arguments and 240 characters of result per call, 1600
+  characters in total. Clipped fields end with ` ...`; older calls are marked
+  as omitted. Full rows stay in the `tool_calls` table for audit.
+- What is not reloaded: the old prompt itself, in-memory RAG documents and
+  full skill text. A resumed session rebuilds context from the database and
+  the current workspace, so a long earlier turn is summarized, not replayed.
 - KV-cache hints for local servers (`kv_cache_enabled`,
   `kv_cache_min_prefix_tokens`, `kv_cache_provider_hints`).
 

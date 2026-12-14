@@ -356,7 +356,8 @@ def test_workspace_symbol_search_is_bounded_and_rejects_unsafe_patterns(
     result = search_workspace_symbols.invoke(
         {"symbol": "REPEATED", "pattern": "*.py", "limit": 2}
     )
-    assert len(result.splitlines()) == 2
+    assert result.count("def repeated():") == 2
+    assert "[Showing the first 2 results; the limit was reached." in result
     assert "cannot traverse parents" in search_workspace_symbols.invoke(
         {"symbol": "repeated", "pattern": "../*.py"}
     )
