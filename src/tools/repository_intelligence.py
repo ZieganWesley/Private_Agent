@@ -48,24 +48,27 @@ def _resolve_root(root_path: str) -> str:
     return stripped
 
 
-def _missing(what: str, root_path: str) -> str:
-    """Explain an empty lookup and how to build or search the index."""
+def _index_has_symbols(root_path: str) -> bool:
+    """Return whether the repository index contains any symbols."""
     index_path = pathlib.Path(root_path) / ".private_agent" / "repo_index.db"
     try:
         import sqlite3
 
         if not index_path.is_file():
-            raise sqlite3.Error("missing")
+            return False
         connection = sqlite3.connect(str(index_path))
         try:
-            symbol_count = connection.execute(
-                "SELECT COUNT(*) FROM symbols"
-            ).fetchone()[0]
+            count = connection.execute("SELECT COUNT(*) FROM symbols").fetchone()[0]
         finally:
             connection.close()
     except sqlite3.Error, OSError:
-        symbol_count = 0
-    if not symbol_count:
+        return False
+    return bool(count)
+
+
+def _missing(what: str, root_path: str) -> str:
+    """Explain an empty lookup and how to build or search the index."""
+    if not _index_has_symbols(root_path):
         return (
             f"No {what} found in {root_path}. The repository index is not "
             "built yet: run index_repository on that folder first, then retry."
@@ -171,6 +174,8 @@ def find_dependencies_tool(target: str, root_path: str = ".") -> str:
 def trace_execution_flow_tool(entry: str, root_path: str = ".") -> str:
     """Trace execution flow from an entry symbol (defaults to the workspace)."""
     root_path = _resolve_root(root_path)
+    if not _index_has_symbols(root_path):
+        return _missing(f"flow from {entry!r}", root_path)
     results = trace_execution_flow(entry, root_path=root_path)
     if not results:
         return _missing(f"flow from {entry!r}", root_path)
@@ -181,6 +186,8 @@ def trace_execution_flow_tool(entry: str, root_path: str = ".") -> str:
 def build_repository_graph_tool(root_path: str = ".") -> str:
     """Build and return a repository knowledge graph summary (defaults to the workspace)."""
     root_path = _resolve_root(root_path)
+    if not _index_has_symbols(root_path):
+        return _missing("repository graph", root_path)
     result = build_repository_graph(root_path=root_path)
     return (
         f"Graph: {len(result['nodes'])} nodes, {len(result['edges'])} edges.\n"
@@ -216,6 +223,8 @@ def trace_architectural_path_tool(
 def get_repository_graph_tool(root_path: str = ".") -> str:
     """Return a Mermaid rendering of the repository graph (defaults to the workspace)."""
     root_path = _resolve_root(root_path)
+    if not _index_has_symbols(root_path):
+        return _missing("repository graph", root_path)
     return get_repository_graph(root_path=root_path)
 
 
@@ -223,6 +232,8 @@ def get_repository_graph_tool(root_path: str = ".") -> str:
 def get_repository_map(root_path: str = ".") -> str:
     """Build a persistent repository map (defaults to the workspace)."""
     root_path = _resolve_root(root_path)
+    if not _index_has_symbols(root_path):
+        return _missing("repository map", root_path)
     return build_repository_map(root_path=root_path)
 
 
