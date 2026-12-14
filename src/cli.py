@@ -184,6 +184,12 @@ def main():
         help="Enable a redacted per-session JSONL debug log under "
         "~/.config/private_agent/logs for sharing with developers.",
     )
+    parser.add_argument(
+        "--debug-model",
+        action="store_true",
+        help="Use a stand-in model that asks you to type each assistant reply. "
+        "Tools, permissions and the session flow stay the same as a normal run.",
+    )
     args = parser.parse_args()
     if args.config:
         os.environ["PRIVATE_AGENT_CONFIG"] = args.config
@@ -204,6 +210,16 @@ def main():
         os.environ["PRIVATE_AGENT_SANDBOX_NETWORK"] = "1"
     if args.debug:
         os.environ["PRIVATE_AGENT_DEBUG"] = "1"
+    if args.debug_model:
+        from agent.providers.debug_model import (
+            DEBUG_MODEL_FLAG_ENV,
+            DEBUG_MODEL_NAME,
+            DEBUG_PROVIDER_NAME,
+        )
+
+        os.environ[DEBUG_MODEL_FLAG_ENV] = "1"
+        os.environ.setdefault("PRIVATE_AGENT_PROVIDER", DEBUG_PROVIDER_NAME)
+        os.environ.setdefault("PRIVATE_AGENT_MODEL", DEBUG_MODEL_NAME)
     if args.list_sessions:
         raise SystemExit(list_saved_sessions())
     if args.doctor:

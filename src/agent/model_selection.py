@@ -117,6 +117,10 @@ def inspect_openai_compatible_model_capabilities(
     runtime: LocalRuntime, model_name: str
 ) -> dict[str, bool | None | int]:
     """Detect capabilities of a model served by a local OpenAI-compatible runtime."""
+    if getattr(runtime, "kind", "") == "debug":
+        from .providers.debug_model import debug_capabilities
+
+        return debug_capabilities()
     return detect_openai_compatible_capabilities(
         model_name,
         base_url=runtime.base_url,
@@ -297,6 +301,10 @@ def _make_selected_local_chat_model(
     api_mode: str | None = None,
 ):
     """Build a chat model using the configured provider API surface."""
+    if getattr(runtime, "kind", "") == "debug":
+        from .providers.debug_model import DebugChatModel
+
+        return DebugChatModel()
     mode = str(api_mode or PROVIDER_API_MODE).strip().lower()
     if mode in {"completions", "responses"}:
         return TransportChatModel(

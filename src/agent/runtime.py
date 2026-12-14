@@ -1222,6 +1222,14 @@ async def _build_session_setup(
             + " | ".join(discovered)
         )
     local_runtimes = _discover_available_local_runtimes()
+    from .providers.debug_model import debug_local_runtime, debug_model_enabled
+
+    if debug_model_enabled():
+        local_runtimes = [debug_local_runtime(), *local_runtimes]
+        console.print(
+            "[info][Debug model][/info] You type each model reply; tools, "
+            "permissions and memory behave as in a normal run."
+        )
     log_event(
         RUN_LOGGER,
         "providers.local_discovery_completed",
