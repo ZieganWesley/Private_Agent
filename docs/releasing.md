@@ -178,7 +178,9 @@ job and attaches it to the release next to the wheel and the source archive.
 | Asset | Runner |
 |---|---|
 | `private-agent-vX.Y.Z-linux-x86_64` | `ubuntu-latest` |
+| `private-agent-vX.Y.Z-linux-arm64` | `ubuntu-24.04-arm` |
 | `private-agent-vX.Y.Z-macos-x86_64` | `macos-15-intel` |
+| `private-agent-vX.Y.Z-macos-arm64` | `macos-14` |
 
 Windows is not built: the application refuses native Windows and points users
 at WSL. The release job waits for the binary job (`needs: binary`), downloads
