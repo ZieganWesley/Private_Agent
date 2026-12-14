@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 from .console import console as _shared_console
+from .states import empty_state
 from .markdown_view import print_markdown
 
 
@@ -43,6 +44,9 @@ class ChatTranscript:
         message = ChatMessage(role, content, timestamp)
         self.messages.append(message)
         if not echo:
+            return message
+        if not (content or "").strip():
+            self.console.print(empty_state("No message content."))
             return message
         if self.sink is not None:
             self.sink.add_transcript_message(role, content, markdown=markdown)

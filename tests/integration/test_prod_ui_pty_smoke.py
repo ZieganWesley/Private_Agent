@@ -228,3 +228,45 @@ def test_prod_ui_pty_disabled_command_completion_is_struck_through_and_tab_skipp
     tabbed_input = [line for line in tabbed.splitlines() if "You ›" in line]
     assert tabbed_input and "/th" in tabbed_input[0], tabbed
     assert "/thinking" not in tabbed_input[0], tabbed
+
+
+def test_prod_ui_pty_completion_enter_autofills_highlighted_command(tmp_path):
+    """Enter fills the highlighted completion instead of submitting it."""
+
+    def _completion_row(screen: str) -> bool:
+        return any(
+            "/help" in line and "You ›" not in line and "Commands:" not in line
+            for line in screen.splitlines()
+        )
+
+    def drive(driver):
+        driver.pump(2.0)
+        driver.write(b"/he")
+        assert driver.wait_until(_completion_row)
+        driver.snapshot("completion-enter-before.raw")
+        driver.write(b"\r")
+        driver.pump(1.0)
+        driver.snapshot("completion-enter-after.raw")
+        assert driver.wait_until(
+            lambda screen: any(
+                "You ›" in line and "/help" in line
+                for line in screen.splitlines()
+            )
+        )
+        driver.write(b"\x15exit\r")
+        driver.pump(1.0)
+
+    raw, _ = run_cli_in_pty(
+        tmp_path,
+        replies=((PROMPT_MARKER, drive),),
+        extra_env={"PA_REAL_PROMPT": "1"},
+        script_dir=tmp_path,
+    )
+    after = ansi_screen(
+        (tmp_path / "completion-enter-after.raw").read_text(
+            encoding="utf-8", errors="replace"
+        )
+    )
+
+    after_input = [line for line in after.splitlines() if "You ›" in line]
+    assert after_input and "/help" in after_input[0], after

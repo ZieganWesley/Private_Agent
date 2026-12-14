@@ -1,0 +1,163 @@
+"""Reusable loading, empty, and error states for terminal surfaces.
+
+Terminal UI code used to leave a blank pane or a bare spinner when a list had
+no items, when data was still loading, or when a request failed.  These helpers
+give every surface one shared shape for those three states so the copy, border
+colour and spacing stay consistent.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from typing import Any
+
+from rich.console import Console, Group
+from rich.panel import Panel
+from rich.table import Table
+from rich.text import Text
+
+from .console import resolve_style
+from .markup import sanitize_terminal_text
+
+
+def _clean(value: Any) -> str:
+    if value is None:
+        return ""
+    return sanitize_terminal_text(str(value))
+
+
+def _clean_many(values: Sequence[Any] | None) -> tuple[str, ...]:
+    result: list[str] = []
+    for value in values or ():
+        text = _clean(value)
+        if text:
+            result.append(text)
+    return tuple(result)
+
+
+@dataclass
+class UIState:
+    """A small, immutable description of one UI state."""
+
+    kind: str = "empty"
+    message: str = ""
+    title: str | None = None
+    detail: str | None = None
+    hint: str | None = None
+    hints: Sequence[str] = field(default_factory=tuple)
+    reference_id: str | None = None
+    model_name: str | None = None
+    error_type: str | None = None
+
+    def __post_init__(self) -> None:
+        self.kind = str(self.kind).strip().lower() or "empty"
+        self.message = _clean(self.message)
+        self.title = _clean(self.title) if self.title is not None else None
+        self.detail = _clean(self.detail) if self.detail is not None else None
+        self.hint = _clean(self.hint) if self.hint is not None else None
+        merged_hints = list(self.hints or ())
+        if self.hint:
+            merged_hints.append(self.hint)
+        self.hints = _clean_many(merged_hints)
+        self.hint = None
+        self.reference_id = _clean(self.reference_id) if self.reference_id else None
+        self.model_name = _clean(self.model_name) if self.model_name else None
+        self.error_type = _clean(self.error_type) if self.error_type else None
+
+    @property
+    def resolved_title(self) -> str:
+        if self.title:
+            return self.title
+        return {
+            "loading": "Loading",
+            "empty": "Empty",
+            "error": "Error",
+        }.get(self.kind, self.kind.title() or "State")
+
+    @property
+    def border_token(self) -> str:
+        return "border.error" if self.kind == "error" else "border"
+
+    @property
+    def title_token(self) -> str:
+        if self.kind == "empty":
+            return "muted"
+        if self.kind == "error":
+            return "error"
+        return "accent"
+
+    @property
+    def message_token(self) -> str:
+        return "muted" if self.kind == "empty" else "value"
+
+    def render(self) -> Panel:
+        blocks: list[Any] = []
+        if self.kind == "error":
+            details: list[tuple[str, str]] = []
+            if self.reference_id:
+                details.append(("reference", self.reference_id))
+            if self.model_name:
+                details.append(("model", self.model_name))
+            if self.error_type:
+                details.append(("error", self.error_type))
+            if details:
+                table = Table.grid(padding=(0, 1))
+                table.add_column(
+                    style=resolve_style("muted"), justify="right", no_wrap=True
+                )
+                table.add_column(style=resolve_style("value"), overflow="fold")
+                for key, value in details:
+                    table.add_row(key, value)
+                blocks.append(table)
+        if self.message:
+            blocks.append(Text(self.message, style=resolve_style(self.message_token)))
+        if self.detail:
+            blocks.append(Text(self.detail, style=resolve_style("muted")))
+        for hint in self.hints:
+            blocks.append(Text(hint, style=resolve_style("muted")))
+        if not blocks:
+            blocks.append(Text(self.resolved_title, style=resolve_style("muted")))
+        glyph = {"loading": "…", "empty": "∅", "error": "✗"}.get(self.kind, "•")
+        return Panel(
+            Group(*blocks),
+            title=Text(
+                f"{glyph} {self.resolved_title}",
+                style=resolve_style(self.title_token),
+            ),
+            border_style=resolve_style(self.border_token),
+            padding=(0, 1),
+        )
+
+    def __rich_console__(self, console: Console, options: Any):
+        yield self.render()
+
+
+def _make(kind: str, *args: Any, **kwargs: Any) -> UIState:
+    kwargs = dict(kwargs)
+    pending = list(args)
+    for key in ("message", "detail"):
+        if pending and key not in kwargs:
+            kwargs[key] = pending.pop(0)
+    kwargs["kind"] = kind
+    return UIState(**kwargs)
+
+
+def loading_state(*args: Any, **kwargs: Any) -> UIState:
+    return _make("loading", *args, **kwargs)
+
+
+def empty_state(*args: Any, **kwargs: Any) -> UIState:
+    return _make("empty", *args, **kwargs)
+
+
+def error_state(*args: Any, **kwargs: Any) -> UIState:
+    return _make("error", *args, **kwargs)
+
+
+__all__ = [
+    "UIState",
+    "loading_state",
+    "empty_state",
+    "error_state",
+]

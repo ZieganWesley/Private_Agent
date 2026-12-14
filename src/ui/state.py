@@ -13,6 +13,8 @@ from rich.markup import escape
 
 from .theme import SEGMENT_LABELS, SEGMENT_SEPARATOR
 
+# Imported lazily inside functions to avoid a cycle; see ``progress_text`` usage.
+
 # Context-window gauge glyphs (owned here so theme stays minimal).
 GAUGE_FILLED = "\u25b0"
 GAUGE_EMPTY = "\u25b1"
@@ -66,15 +68,11 @@ def context_bar(
     tokens: Any, maximum: Any, *, width: int = 24, accessible: bool = False
 ) -> str:
     """Return a filled bar and percentage for the context window in use."""
-    used, limit, fraction = _context_use(tokens, maximum)
-    if limit <= 0:
-        return ""
-    cells = max(1, int(width))
-    filled = min(cells, int(fraction * cells + 0.5))
-    percent = used / limit * 100
-    if accessible:
-        return f"{used}/{limit} ({percent:.0f}%)"
-    return f"{GAUGE_FILLED * filled}{GAUGE_EMPTY * (cells - filled)} {percent:.0f}%"
+    from .progress import progress_text
+
+    return progress_text(
+        tokens, maximum, width=width, accessible=accessible
+    )
 
 
 def _pair_text(pair: tuple[str, str]) -> str:

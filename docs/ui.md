@@ -95,8 +95,8 @@ live in [ui-architecture.md](ui-architecture.md).
 
 ## Follow-ups
 
-- Broader visual polish of long help output.
-- A shared progress-bar style across all status surfaces.
+- Broader visual polish of long help output. (Open follow-up.)
+- A shared progress-bar style across all status surfaces. (Completed via `src/ui/progress.py`.)
 
 ## Status Ribbon, Input & Mode Updates
 

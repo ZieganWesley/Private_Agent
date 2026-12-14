@@ -581,6 +581,27 @@ async def _choose_provider(
                 "no chat models. Choose another runtime or online mode.[/warning]"
             )
             return None
+        _embedding_models = tuple(
+            getattr(local_runtime, "embedding_models", ()) or ()
+        )
+        _reranker_models = tuple(
+            getattr(local_runtime, "reranker_models", ()) or ()
+        )
+        if _embedding_models or _reranker_models:
+            console.print(
+                f"[info][Model roles][/info] {local_runtime.name}: "
+                f"{len(available_models)} chat, "
+                f"{len(_embedding_models)} embedding, "
+                f"{len(_reranker_models)} reranker"
+            )
+            if _embedding_models:
+                console.print(
+                    "  embedding: " + ", ".join(str(m) for m in _embedding_models)
+                )
+            if _reranker_models:
+                console.print(
+                    "  reranker: " + ", ".join(str(m) for m in _reranker_models)
+                )
         if _rt.PREFERRED_MODEL and _rt.PREFERRED_MODEL not in available_models:
             console.print(
                 f"[warning]Configured preferred model '{_rt.PREFERRED_MODEL}' is not "

@@ -192,7 +192,7 @@ End-user view:
 
 - Keep command help and slash commands consistent and discoverable, including
   the struck-through disabled-command states.
-- Surface clear loading, empty, and error states in the terminal UI.
+- Surface clear loading, empty, and error states in the terminal UI. (Completed via the p-series state rollout: shared helpers in `src/ui/states.py` and `src/ui/progress.py`, applied to chat transcript, pickers, status views, menus, and the reduced-motion spinner path.)
 - Preserve fast incremental rendering for long chats, and keep the status
   ribbon accurate in both footer modes.
 - Show model roles (chat, embedding, rerank) clearly during local runtime

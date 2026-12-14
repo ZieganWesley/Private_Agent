@@ -12,6 +12,7 @@ import contextlib
 import os
 from typing import Any, Literal
 
+from .states import loading_state
 from .theme import ACCESSIBLE_ENV, REDUCED_MOTION_ENV
 
 LOADING = "loading"
@@ -156,7 +157,7 @@ class StatusIndicator:
             return self
         if motion_reduced():
             with contextlib.suppress(ValueError, OSError, RuntimeError):
-                self._console.print(self._render(), highlight=False)
+                self._console.print(loading_state(self.message))
                 self._static = True
             return self
         try:

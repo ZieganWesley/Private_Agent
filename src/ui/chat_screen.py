@@ -44,6 +44,7 @@ from .markup import sanitize_terminal_text
 from .power_profile import POWER_MANAGER
 from .startup import capability_icons, ready_header
 from .state import StatusState
+from .states import empty_state, loading_state
 from .theme import ACCESSIBLE_ENV
 from .transcript_model import TranscriptModel
 
@@ -664,7 +665,7 @@ class ChatScreenUI:
 
     def _render_chat_pane(
         self, *, fill_height: bool = True, pane_h: int | None = None
-    ) -> Panel:
+    ) -> Any:
         if pane_h is None:
             pane_h = self._pane_height()
         from .console import console_size as _console_size
@@ -680,6 +681,10 @@ class ChatScreenUI:
             items.append(streaming)
 
         total = len(items)
+        if total == 0 and not has_streaming:
+            if self._processing:
+                return loading_state("Loading response...")
+            return empty_state("No messages yet.")
         if self.scroll_offset > 0 and not self._scroll_pinned_top:
             visible, start_index, end_index = self._compute_visible_items(
                 items, pane_h, pane_w

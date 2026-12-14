@@ -19,6 +19,7 @@ from rich.table import Table
 from rich.text import Text
 
 from .console import resolve_style
+from .states import empty_state
 
 
 @dataclass(frozen=True)
@@ -62,8 +63,11 @@ def status_panel(
     sections: Sequence[StatusSection],
     *,
     subtitle: str | None = None,
-) -> Panel:
+) -> Any:
     """Render titled sections inside one bordered panel."""
+    if not sections:
+        heading = title or "Status"
+        return empty_state(heading, title=heading)
     body: list[Any] = []
     for index, section in enumerate(sections):
         if index:
