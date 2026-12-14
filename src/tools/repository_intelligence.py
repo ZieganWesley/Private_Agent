@@ -7,6 +7,8 @@ started in another folder.
 
 from __future__ import annotations
 
+import pathlib
+
 from langchain_core.tools import tool
 
 from repository_intelligence import (
@@ -47,7 +49,27 @@ def _resolve_root(root_path: str) -> str:
 
 
 def _missing(what: str, root_path: str) -> str:
-    """Explain an empty lookup and how to search another folder."""
+    """Explain an empty lookup and how to build or search the index."""
+    index_path = pathlib.Path(root_path) / ".private_agent" / "repo_index.db"
+    try:
+        import sqlite3
+
+        if not index_path.is_file():
+            raise sqlite3.Error("missing")
+        connection = sqlite3.connect(str(index_path))
+        try:
+            symbol_count = connection.execute(
+                "SELECT COUNT(*) FROM symbols"
+            ).fetchone()[0]
+        finally:
+            connection.close()
+    except sqlite3.Error, OSError:
+        symbol_count = 0
+    if not symbol_count:
+        return (
+            f"No {what} found in {root_path}. The repository index is not "
+            "built yet: run index_repository on that folder first, then retry."
+        )
     return (
         f"No {what} found in {root_path}. Check the spelling, or pass "
         "root_path to search another folder."
