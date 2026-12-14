@@ -33,6 +33,14 @@ today and links to the docs that own each detail.
   result and an `ok`/`error` status. `PersistentMemory.get_tool_calls()` reads
   the rows back. Results longer than `tool_result_preview_chars` end with an
   explicit `[truncated: showing N of M characters]` note.
+- When a session resumes (`--continue` or `--resume`), the saved tool calls
+  are added to the session's memory context, so the model sees what the
+  earlier turns ran. The summary is bounded to the 8 newest calls, 160
+  characters of arguments and 240 characters of result per call, and 1600
+  characters in total. Older calls are marked as omitted.
+- `--debug-model` with `PRIVATE_AGENT_DEBUG_MODEL_PROMPT=<file>` appends every
+  prompt the debug model receives, one JSON object per call. Use it to check
+  the exact context, including the resumed tool-call summary.
 
 ## Models and providers
 

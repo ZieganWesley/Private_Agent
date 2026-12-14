@@ -10,6 +10,10 @@ Reply syntax (one input line, ``\\n`` becomes a newline):
 * ``TOOL: <name> {json object}``: returned as a tool call. Send several
   ``TOOL:`` lines to request several tool calls in one reply.
 * ``?``: print the names of the bound tools.
+
+Set ``PRIVATE_AGENT_DEBUG_MODEL_PROMPT`` to a file path to append every
+prompt the model receives, one JSON object per call. This shows exactly what
+context the model saw, including the resumed memory context.
 """
 
 from __future__ import annotations
@@ -23,6 +27,7 @@ from typing import Any
 from langchain_core.messages import AIMessage
 
 DEBUG_MODEL_FLAG_ENV = "PRIVATE_AGENT_DEBUG_MODEL"
+DEBUG_MODEL_PROMPT_ENV = "PRIVATE_AGENT_DEBUG_MODEL_PROMPT"
 DEBUG_MODEL_NAME = "debug-model"
 DEBUG_PROVIDER_NAME = "Debug (typed replies)"
 _TOOL_PREFIX = "tool:"
@@ -98,6 +103,34 @@ def parse_reply(raw: str) -> tuple[str, list[dict[str, Any]]]:
     return text, tool_calls
 
 
+def _message_text(message: Any) -> str:
+    """Return a message's text, keeping non-string content readable."""
+    content = getattr(message, "content", message)
+    if isinstance(content, str):
+        return content
+    return json.dumps(content, ensure_ascii=False, default=str)
+
+
+def _dump_prompt(messages: Any, call_index: int) -> None:
+    """Append the prompt the model received when a dump path is configured."""
+    path = os.environ.get(DEBUG_MODEL_PROMPT_ENV, "").strip()
+    if not path:
+        return
+    try:
+        rows = [
+            {
+                "role": str(getattr(message, "type", "") or ""),
+                "content": _message_text(message),
+            }
+            for message in messages or []
+        ]
+        entry = {"call": call_index, "messages": rows}
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    except OSError, TypeError, ValueError:
+        return
+
+
 class DebugChatModel:
     """Chat-model shim that reads the assistant reply from the operator."""
 
@@ -129,6 +162,7 @@ class DebugChatModel:
     async def ainvoke(self, messages: Any) -> AIMessage:
         """Ask the operator for the reply the model would have produced."""
         self.calls += 1
+        _dump_prompt(messages, self.calls)
         prompt = (
             "[debug model] Type the assistant reply "
             '(TOOL: name {json} for a tool call, "?" for tool names): '
@@ -151,6 +185,7 @@ class DebugChatModel:
 __all__ = [
     "DEBUG_MODEL_FLAG_ENV",
     "DEBUG_MODEL_NAME",
+    "DEBUG_MODEL_PROMPT_ENV",
     "DEBUG_PROVIDER_NAME",
     "DebugChatModel",
     "debug_capabilities",
