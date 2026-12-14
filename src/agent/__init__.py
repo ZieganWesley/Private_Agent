@@ -12,15 +12,24 @@ from . import runtime as _runtime
 _build_bounded_user_input = _prompts.build_bounded_user_input
 trim_history_to_context_budget = _prompts.trim_history_to_context_budget
 
-_LIGHT_HELPER_MODULES = (
-    _prompts,
+_LIGHT_HELPER_MODULES = (_prompts,)
+
+_HEAVY_HELPER_NAMES = (
+    "learning",
+    "memory_context",
+    "model_selection",
+    "task_commands",
+    "task_lease",
+    "tool_display",
+    "streaming",
 )
 
-_HEAVY_HELPER_NAMES = ("learning", "memory_context", "model_selection", "task_commands", "task_lease", "tool_display", "streaming")
 
 def _load_heavy_module(name: str):
     import importlib
+
     return importlib.import_module(f".{name}", __name__)
+
 
 __all__ = list(
     dict.fromkeys(

@@ -183,7 +183,9 @@ async def finalize_online_rag(
                 console.print(loading_state("Finishing RAG index..."))
                 status_ctx = None
             else:
-                status_ctx = console.status("[bold info]Finishing RAG index...[/bold info]")
+                status_ctx = console.status(
+                    "[bold info]Finishing RAG index...[/bold info]"
+                )
         except AttributeError, TypeError, ValueError:
             status_ctx = None
         if status_ctx is not None:

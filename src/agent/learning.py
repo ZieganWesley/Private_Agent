@@ -20,6 +20,7 @@ from config import (
     MAX_SKILL_NAME_CHARS,
     MAX_SKILL_PREVIEW_CHARS,
 )
+
 PersistentMemory = _LazyProxy("database", "PersistentMemory")
 create_skill_file = _LazyProxy("skills", "create_skill_file")
 from ui.console import confirm_prompt_text

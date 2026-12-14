@@ -6,10 +6,8 @@ import io
 
 from rich.console import Console
 
-from ui import empty_state
 from ui.chat_screen import ChatScreenUI
 from ui.chat_ui import ChatTranscript
-from ui.state import StatusState
 
 
 def _render(renderable, width: int = 100) -> str:

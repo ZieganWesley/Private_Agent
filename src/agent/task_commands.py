@@ -4,8 +4,6 @@
 
 from __future__ import annotations
 
-from agent.lazy_imports import _LazyProxy
-
 import ipaddress
 import json
 import logging
@@ -22,17 +20,26 @@ from urllib.parse import urlsplit, urlunsplit
 from rich.panel import Panel
 from rich.table import Table
 
+from agent.lazy_imports import _LazyProxy
 from config import CODE_OUTPUT_ROOT
+
 PersistentMemory = _LazyProxy("database", "PersistentMemory")
 SandboxManager = _LazyProxy("sandbox", "SandboxManager")
 from ui.markdown_view import markdown_renderable
 
 from .console import console, resolve_style
+
 _offer_skill_capture = _LazyProxy("agent.learning", "_offer_skill_capture")
-_coding_allows_command_network = _LazyProxy("agent.permissions", "coding_allows_command_network")
-_coding_uses_isolated_copy = _LazyProxy("agent.permissions", "coding_uses_isolated_copy")
-_select_coding_access_level = _LazyProxy("agent.permissions", "select_coding_access_level")
-TASK_LEASE_SECONDS = _LazyProxy('agent.task_lease', 'TASK_LEASE_SECONDS')
+_coding_allows_command_network = _LazyProxy(
+    "agent.permissions", "coding_allows_command_network"
+)
+_coding_uses_isolated_copy = _LazyProxy(
+    "agent.permissions", "coding_uses_isolated_copy"
+)
+_select_coding_access_level = _LazyProxy(
+    "agent.permissions", "select_coding_access_level"
+)
+TASK_LEASE_SECONDS = _LazyProxy("agent.task_lease", "TASK_LEASE_SECONDS")
 
 logger = logging.getLogger(__name__)
 

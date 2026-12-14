@@ -9,8 +9,8 @@ from __future__ import annotations
 from typing import Any
 
 from .console import console as _shared_console
-from .states import empty_state
 from .markdown_view import print_markdown
+from .states import empty_state
 
 
 class ChatMessage:

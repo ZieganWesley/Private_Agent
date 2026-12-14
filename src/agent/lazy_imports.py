@@ -225,8 +225,10 @@ def install_lazy_globals(namespace: dict) -> None:
 _original_isfunction = inspect.isfunction
 _original_iscoroutinefunction = inspect.iscoroutinefunction
 
+
 def _is_lazy_proxy(obj):
     return isinstance(obj, _LazyProxy)
+
 
 def _patched_isfunction(obj):
     if isinstance(obj, _LazyProxy):
@@ -236,6 +238,7 @@ def _patched_isfunction(obj):
             return False
     return _original_isfunction(obj)
 
+
 def _patched_iscoroutinefunction(obj):
     if isinstance(obj, _LazyProxy):
         try:
@@ -243,6 +246,7 @@ def _patched_iscoroutinefunction(obj):
         except Exception:  # noqa: BLE001 - lazy proxy load failed
             return False
     return _original_iscoroutinefunction(obj)
+
 
 inspect.isfunction = _patched_isfunction
 inspect.iscoroutinefunction = _patched_iscoroutinefunction

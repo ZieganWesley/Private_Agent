@@ -249,8 +249,7 @@ def test_prod_ui_pty_completion_enter_autofills_highlighted_command(tmp_path):
         driver.snapshot("completion-enter-after.raw")
         assert driver.wait_until(
             lambda screen: any(
-                "You ›" in line and "/help" in line
-                for line in screen.splitlines()
+                "You ›" in line and "/help" in line for line in screen.splitlines()
             )
         )
         driver.write(b"\x15exit\r")

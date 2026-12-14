@@ -112,6 +112,10 @@ ignore = ["E501"]
 [tool.ruff.lint.per-file-ignores]
 # Imports after the shared policy helpers are intentional (circular dependency).
 "src/tools/__init__.py" = ["E402"]
+# Lazy-proxy shims must exist before the imports they forward to.
+"src/agent/context/context_turn.py" = ["E402"]
+"src/agent/learning.py" = ["E402"]
+"src/agent/runtime_f_integration.py" = ["E402"]
 # Tests may assert on arbitrary failure, so blind catches there are deliberate.
 "tests/**" = ["BLE001"]
 

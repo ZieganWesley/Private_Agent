@@ -11,8 +11,8 @@ from rich.table import Table
 from rich.text import Text
 
 from .console import resolve_style
-from .states import empty_state
 from .markup import sanitize_terminal_text
+from .states import empty_state
 
 
 @dataclass(frozen=True)

@@ -70,9 +70,7 @@ def context_bar(
     """Return a filled bar and percentage for the context window in use."""
     from .progress import progress_text
 
-    return progress_text(
-        tokens, maximum, width=width, accessible=accessible
-    )
+    return progress_text(tokens, maximum, width=width, accessible=accessible)
 
 
 def _pair_text(pair: tuple[str, str]) -> str:

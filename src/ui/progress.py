@@ -67,7 +67,9 @@ def progress_bar(
     limit = max(total_value, 1)
     completed = min(max(used_value, 0), limit)
     fill = resolve_style(
-        "context.bar.over" if overflowed or used_value > total_value else "context.bar.fill"
+        "context.bar.over"
+        if overflowed or used_value > total_value
+        else "context.bar.fill"
     )
     return ProgressBar(
         total=limit,

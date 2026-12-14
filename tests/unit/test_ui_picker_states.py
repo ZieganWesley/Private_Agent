@@ -10,7 +10,6 @@ from rich.console import Console
 
 from ui.directory_picker import _ensure_target, picker_panel
 from ui.menu import menu_panel
-from ui.states import empty_state
 
 
 def _render(renderable, width: int = 80) -> str:
@@ -39,9 +38,7 @@ def test_directory_picker_create_failure_renders_error_state():
 
     buffer = io.StringIO()
     console = Console(file=buffer, width=80, no_color=True)
-    result = _ensure_target(
-        console, Path("/etc/hostname/child_xyz"), lambda _q: "y"
-    )
+    result = _ensure_target(console, Path("/etc/hostname/child_xyz"), lambda _q: "y")
     rendered = buffer.getvalue()
     assert result is None
     assert "Error" in rendered

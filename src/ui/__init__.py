@@ -45,7 +45,6 @@ from .theme import (
     TURN_LABEL,
 )
 
-
 # Lazy imports for heavier modules to avoid import cycles.
 _LAZY_UI_ATTRS = {
     "progress_bars_supported": ("progress", "bars_supported"),
@@ -57,10 +56,12 @@ _LAZY_UI_ATTRS = {
     "loading_state": ("states", "loading_state"),
 }
 
+
 def __getattr__(name: str):
     if name in _LAZY_UI_ATTRS:
         mod_name, attr = _LAZY_UI_ATTRS[name]
         import importlib
+
         mod = importlib.import_module(f".{mod_name}", __name__)
         val = getattr(mod, attr)
         globals()[name] = val

@@ -42,7 +42,9 @@ async def refresh_knowledge_base_if_stale(
                 from ui.states import loading_state
 
                 if motion_reduced():
-                    session_ui.print(loading_state("Refreshing local knowledge index..."))
+                    session_ui.print(
+                        loading_state("Refreshing local knowledge index...")
+                    )
                     status_ctx = None
                 else:
                     status_ctx = _rt.console.status(

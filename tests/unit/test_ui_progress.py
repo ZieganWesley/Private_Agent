@@ -12,7 +12,9 @@ from ui.progress import bars_supported
 
 def _render(renderable, width: int = 80) -> str:
     buffer = io.StringIO()
-    Console(file=buffer, width=width, no_color=True, color_system=None).print(renderable)
+    Console(file=buffer, width=width, no_color=True, color_system=None).print(
+        renderable
+    )
     return buffer.getvalue()
 
 
