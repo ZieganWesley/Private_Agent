@@ -58,12 +58,52 @@ def knowledge_base_signature(*args, **kwargs):
 
 _LAST_RAG_QUERY = ""
 
+TOOL_CALL_CONTEXT_MAX_CALLS = 8
+TOOL_CALL_ARGS_CHARS = 160
+TOOL_CALL_RESULT_CHARS = 240
+TOOL_CALL_CONTEXT_MAX_CHARS = 1600
+
+
+def _clip_tool_text(value: Any, limit: int) -> str:
+    """Collapse whitespace and mark a clipped tool field explicitly."""
+    text = " ".join(str(value or "").split())
+    if len(text) <= limit:
+        return text
+    return text[:limit] + " ..."
+
+
+def _recent_tool_calls_section(memory: Any, session_id: str | None) -> str:
+    """Summarize the resumed session's recent tool calls within a fixed budget."""
+    if not session_id or not hasattr(memory, "get_tool_calls"):
+        return ""
+    import sqlite3
+
+    try:
+        rows = memory.get_tool_calls(session_id, limit=TOOL_CALL_CONTEXT_MAX_CALLS)
+    except sqlite3.Error, ValueError, OSError:
+        return ""
+    if not rows:
+        return ""
+    lines = ["Recent tool calls in this session (bounded summaries, newest first):"]
+    used = len(lines[0])
+    for row in rows:
+        arguments = _clip_tool_text(row.get("arguments"), TOOL_CALL_ARGS_CHARS)
+        result = _clip_tool_text(row.get("result"), TOOL_CALL_RESULT_CHARS)
+        line = f"- {row.get('tool_name')}({arguments}) -> {row.get('status')}: {result}"
+        if used + len(line) > TOOL_CALL_CONTEXT_MAX_CHARS:
+            lines.append("[Older tool calls omitted from this summary.]")
+            break
+        lines.append(line)
+        used += len(line)
+    return "\n".join(lines)
+
 
 def _build_startup_memory_context(
     memory: PersistentMemory,
     skills_directory: str | None,
     *,
     exclude_session_id: str | None = None,
+    session_id: str | None = None,
 ) -> str:
     """Build bounded local reference context from recent episodes and saved skills."""
     episode_count = memory.count_episodic_memories()
@@ -173,8 +213,9 @@ def _build_startup_memory_context(
     omitted_skill_count = registered_skill_count
     selected_episodes: list[str] = []
     selected_skills: list[str] = []
+    tool_call_section = _recent_tool_calls_section(memory, session_id)
 
-    def render() -> str:
+    def render(*, include_tool_calls: bool = True) -> str:
         parts = [
             f"Stored episodic memories: {episode_count}. "
             f"Showing {len(selected_episodes)} recent summaries.",
@@ -185,6 +226,8 @@ def _build_startup_memory_context(
             *selected_episodes,
             *selected_skills,
         ]
+        if include_tool_calls and tool_call_section:
+            parts.append(tool_call_section)
         if omitted_episode_count or omitted_skill_count:
             parts.append(
                 "[Memory context budget: omitted "
@@ -211,7 +254,12 @@ def _build_startup_memory_context(
             else:
                 selected_skills.pop()
                 omitted_skill_count += 1
-    return render()
+    result = render()
+    if tool_call_section and _token_count(result) > MAX_MEMORY_CONTEXT_TOKENS:
+        result = (
+            render() + "\n\n[Recent tool calls omitted: memory context budget reached.]"
+        )
+    return result
 
 
 def _build_relevant_episode_context(

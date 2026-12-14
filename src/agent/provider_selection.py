@@ -1,4 +1,5 @@
 from agent.lazy_imports import _LazyProxy
+
 # ruff: noqa: F401, I001, E402
 # F401 stays: this module re-exports names for the package facade.
 import asyncio
@@ -21,6 +22,7 @@ from config import (
     WEB_RESEARCH_CONSENT,
 )
 from utils.run_logging import RUN_LOGGER, log_event
+
 SandboxManager = _LazyProxy("sandbox", "SandboxManager")
 from .console import console
 from .lazy_imports import _LazyProxy
@@ -582,12 +584,8 @@ async def _choose_provider(
                 "no chat models. Choose another runtime or online mode.[/warning]"
             )
             return None
-        _embedding_models = tuple(
-            getattr(local_runtime, "embedding_models", ()) or ()
-        )
-        _reranker_models = tuple(
-            getattr(local_runtime, "reranker_models", ()) or ()
-        )
+        _embedding_models = tuple(getattr(local_runtime, "embedding_models", ()) or ())
+        _reranker_models = tuple(getattr(local_runtime, "reranker_models", ()) or ())
         if _embedding_models or _reranker_models:
             console.print(
                 f"[info][Model roles][/info] {local_runtime.name}: "
@@ -857,6 +855,7 @@ async def _choose_provider(
             memory,
             skills_folder_input or None,
             exclude_session_id=session_id,
+            session_id=session_id,
         )
         if include_private_context
         else ""
