@@ -1,5 +1,176 @@
 # Changelog
 
+## v0.5.0 - 2026-12-14
+
+## Features
+
+- **ui:** honor reduced motion in animated status surfaces
+- **ui:** surface loading_state on empty chat transcript while processing
+
+  Show a shared loading state in the chat pane when a turn is running and no messages have arrived yet, instead of a blank/empty pane.
+- **ui:** surface loading_state in reduced-motion spinner path
+
+  Replace the bare text print in StatusIndicator's reduced-motion branch with the shared loading_state panel, and add a focused test.
+- **ui:** keep panel titles when replacing empty rows
+
+  Embed the shared empty state inside the directory picker and menu panels instead of replacing the whole panel, so the original heading survives.
+- **ui:** surface error_state on directory creation failure
+
+  Replace the bare error Text in directory_picker with the shared error_state panel, and add a focused test proving the state is surfaced.
+- **ui:** apply shared empty state to directory picker and menu surfaces
+
+  Replace bare "No visible subdirectories." and "No options." rows with the shared empty state renderable.
+- **ui:** apply shared empty state to chat transcript surface
+- **ui:** apply shared loading, empty, and error states to picker and status surfaces
+- **ui:** add shared progress-bar style across status surfaces
+
+  Centralize gauge and Rich progress-bar rendering in ui.progress and route context_bar and budget_bar through it. Add focused tests.
+- **ui:** surface clear loading, empty, and error states
+
+  Add shared loading, empty, and error state renderables with focused unit tests.
+- **provider:** surface local model roles during selection
+- **logging:** add structured debug events for model selection
+
+  Adds providers.online_model_selected and providers.model_routed_for_tools events alongside the existing local runtime and tool execution events; tests verify the event names stay present and sensitive fields are redacted.
+- **metrics:** record a round event for each completed tool round
+
+  Tool and turn events were already written to the metrics table. Add one round event with the round's elapsed seconds and step number, so get_agent_metrics reports tool, round and turn data. The new unit test runs one scripted round against a temporary metrics database and checks the report.
+- **missions:** require typed, checkable step evidence
+
+  Free-text evidence let a mission complete without proof. Evidence is now a typed record (test, file, url, manual) that is verified before the step or mission completes. Plain strings still load as manual records for old missions, and new records are stored as JSON.
+- **agent:** cap tool rounds and tool calls for local providers
+
+  Local models only had a wall-clock budget, so a stuck loop could keep calling tools. Apply the configured max_tool_iterations and max_tool_calls caps to every provider. An online session keeps its own consent choice.
+- **metrics:** record agent tool calls and turn durations
+
+  The metric_events table had no writer, so get_agent_metrics always reported an empty report. Record one event per tool call and per finished turn through a guarded sink, and close it when the session exits.
+
+## Bug Fixes
+
+- **runtime:** int-safe lazy task lease in task_commands
+- **runtime:** restore facade identity and lazy proxy comparisons
+- **runtime:** make _run_task_management a real alias for facade identity
+- **runtime:** restore _run_task_management lazy alias
+- **lazy-imports:** keep budget green and tests passing
+- **ui:** complete alias module exports for shared state and progress helpers
+
+  Add the missing `state_view` factory to `states.__all__` so every alias module re-exports the full canonical API, and propagate `__all__` from each canonical module into its alias modules.
+- **context:** apply online provider context-window limits
+
+  Read context_window from online model profiles into online_capabilities, and use the reported window (capped by MAX_CONTEXT_TOKENS) in request_limits_for_provider instead of always using the ceiling.
+- **types:** annotate the citation list after the retrieval move
+
+  The tuple assignment from the new helper lost the list type mypy inferred from the old inline code. Add the annotation; no runtime change.
+
+## Performance
+
+- **runtime:** defer heavy agent helpers and context cache policy
+- **ui:** lazy-load progress and state exports in ui package
+- **runtime:** lazy-load heavy imports to meet budget
+
+## Refactors
+
+- **ui:** simplify state token lookups and merge hint into hints
+
+  Collapse the per-kind token dicts into direct conditionals, and merge the singular hint into hints during normalization so render only iterates hints.
+- **ui:** remove redundant class-style state aliases
+
+  Drop LoadingState/EmptyState/ErrorState aliases in favor of the canonical factory functions, and update tests accordingly.
+- **ui:** simplify positional argument handling in state factory
+
+  Replace the nested if-chain in _make with a small loop over message/detail. Also sort imports per ruff.
+- **ui:** remove dead state_view helper and simplify status view
+
+  Drop the unused state_view factory and its exports, and collapse the repeated title expression in status_view's empty branch.
+- **ui:** remove unused state alias exports
+
+  Drop the dead panel/verb/view aliases (loading_panel, empty_panel, etc.) from states.py and ui.__init__, keeping only canonical names and state_view.
+- **ui:** simplify empty-state handling in menu surface
+
+  Return the shared empty_state directly with the panel title instead of nesting it inside an extra Panel, removing the unnecessary wrapper.
+- **ui:** remove wildcard alias modules in favor of canonical exports
+
+  Delete the many `ui.*` alias modules that re-exported `ui.states` and `ui.progress` via `*`, and update the focused tests to check the canonical modules' clear `__all__` exports instead.
+- **session:** move the slash-command chain to its own module
+
+  The command chain in the turn module is the last large block. Move it to session_turn_commands.py with a state object that carries the values it reads and writes, and return continue, exit, switch or proceed. The three source-text tests now read the new module, and the UI boundary allowlist covers the moved console print.
+- **session:** move code-task workspace setup out of the turn module
+
+  The approved-scope checks, the action journal, the workspace creation and the code-task tool registration are one sequence. Move them to a module that returns the workspace and the rebound state, or None to skip the turn. The sequence is unchanged.
+- **session:** move the agent tool loop out of the turn module
+
+  The plan/act/verify loop is one self-contained block. Move it and the compaction notice to a module, pass the per-turn controls in, and return the rebound tool list. The loop body is unchanged.
+- **session:** move knowledge-base refresh and search out
+
+  The RAG auto-refresh and the retrieval step are self-contained. Move them to their own module and keep the same UI messages, logging and fallbacks.
+- **session:** move the maintenance prompt out of the turn module
+
+  The run-turns module is 1,900 lines. Move the maintenance question reader to its own module, unchanged, and bind the pane, the session UI and the input history at the call site.
+- **agent:** move the turn limit rules into their own module
+
+  The limit, instruction and stop-message logic sat inside the 1,900-line turn module with no direct test. Move it to session/turn_limits.py and cover the local, consented-online and declined-online cases.
+
+## Documentation
+
+- **ui:** sync reduced-motion animated surfaces
+- **ui:** mark p-series state rollout and progress bar as complete
+
+  Update audit and UI docs to reflect the completed state rollout.
+- update repository documentation for current runtime modules
+- **approvals:** record the run-turns module split
+
+  The owner asked for the split on 2026-12-13. List the files and the moves, so the source edit stays covered by the approval artifact.
+- **approvals:** approve the P1-P6 agent hardening plan
+
+  The mission requires a separate approval artifact before any src/ edit. This file records the files, the tests and the risk for each phase.
+
+## Tests
+
+- **ui:** guard direct progress bar imports
+- **pty:** cover completion Enter autofill in real terminal
+- **release:** cover release-plan helpers and recovery paths
+
+  Adds focused tests for collect_commits, collect_merged_prs, _body_details, determine_bump, and _release_notes_override to keep release automation covered as changelog grouping and recovery paths evolve.
+- **import:** add regression guard for optional RAG/media extras
+
+  Importing core, tools, rag and media must not pull heavy optional dependencies (cv2, numpy, PIL, sounddevice, faster_whisper, chromadb, ...) into sys.modules; they stay lazy.
+- **profiling:** extend deep profiling to code-task paths
+
+  Adds a code_task_paths workload covering _slug, is_code_task_request, _copy_ignore and _project_files, with deterministic metrics recorded in deep_profiling_baseline.json.
+- **pty:** remove duplicate wait_for helper
+
+  Keep one wait_for implementation that delegates to wait_until.
+- **pty:** wait for menu text before the next keystroke
+
+  Replace fixed pump sleeps in the menu PTY tests with waits on the rendered menu text, so a slow runner cannot lose an answer. Add a wait_for helper to the shared PTY driver.
+- **pty:** wait for the frame before the remaining snapshots
+
+  Two more PTY tests slept a fixed time and then asserted on a snapshot: the disabled-command completion and the Ctrl+C live frame. On a busy runner the pane may still be drawing, so the snapshot misses the frame. Add a predicate wait to the PTY driver and wait for the completion row to appear and then clear, and for the live-turn hint, before each snapshot.
+- **pty:** wait for the rendered line before snapshotting
+
+  The live-input PTY test slept a fixed 0.4s and then asserted on a snapshot. On a busy macOS runner the pane was still drawing the typed line, so the snapshot held "/steer steer-live" without the tail and CI failed at random. Wait for the text on the rendered screen instead, with a deadline.
+- **ci:** give macOS its own import-time budget
+
+  The smoke job skipped the import-time budget on macOS, so startup coverage stopped at the Linux and ARM runners. The hosted Intel runner starts Python slower, so it now gets a 2.5 s limit with the same near-doubling guard while Linux keeps 1.5 s.
+- **agent:** add a scripted agent behaviour suite
+
+  The suite covered plumbing but not agent decisions. Add seven offline cases for mission guards, evidence checks, tool limits and metrics, plus a runner that prints one result line.
+- **pty:** wait for the rendered line before snapshotting
+
+  The live-input PTY test slept a fixed 0.4s and then asserted on a snapshot. On a busy macOS runner the pane was still drawing the typed line, so the snapshot held "/steer steer-live" without the tail and CI failed at random. Wait for the text on the rendered screen instead, with a deadline.
+
+## Build & Maintenance
+
+- **cd:** use macos-15 runner for arm64 binary build
+- **cd:** add arm64 binary builds to release matrix
+- **cd:** trigger weekly releases on Sunday
+
+  Add a Sunday schedule trigger to CD so pending changes are released weekly.
+- **docs:** remove approvals folder
+- **lint:** drop the F821 file-level waivers in the agent modules
+
+  ruff reports no undefined names without the waiver, so the suppressions only hid future problems. Keep F401 with a comment because those modules re-export names for the package facade.
+
 ## v0.4.8 - 2026-12-12
 
 ## Bug Fixes
