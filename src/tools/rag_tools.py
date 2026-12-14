@@ -14,7 +14,11 @@ def search_documents(query: str, k: int = 5, collection: str | None = None) -> s
     context = get_tool_context()
     vectorstore = getattr(context, "vectorstore", None)
     if vectorstore is None:
-        return "No document index is available for this session."
+        return (
+            "No document index is available for this session. Start the agent "
+            "with --rag <documents folder> to index local documents, then "
+            "search again."
+        )
     try:
         results = vectorstore.similarity_search(query, k=k, collection=collection)
     except (ValueError, RuntimeError, OSError, TypeError) as exc:

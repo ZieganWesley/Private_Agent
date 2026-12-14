@@ -249,10 +249,19 @@ def tools_for_packs(packs: Iterable[str]) -> set[str]:
     return names
 
 
+def available_capabilities() -> list[str]:
+    """Return the capability pack names the agent can enable."""
+    return sorted(PACKS)
+
+
 def enable_capability(name: str) -> str:
     """Enable a capability pack for the current turn."""
     if name not in PACKS:
-        return f"Unknown capability: {name}"
+        return (
+            f"Unknown capability: {name}. Available capabilities: "
+            + ", ".join(available_capabilities())
+            + "."
+        )
     try:
         from tools import get_tool_context
 

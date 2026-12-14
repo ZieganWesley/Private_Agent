@@ -160,6 +160,34 @@ def _workspace_files(root: Path, directory: Path):
                 yield path
 
 
+def _near_miss_hint(file_path: str) -> str:
+    """Suggest a close workspace path when a file or directory lookup fails."""
+    try:
+        root = SandboxManager.get_root()
+    except RuntimeError:
+        return ""
+    candidate = Path(file_path)
+    if not candidate.is_absolute():
+        candidate = root / candidate
+    parent = candidate.parent
+    try:
+        if not parent.is_dir():
+            return ""
+        names = [child.name for child in parent.iterdir()]
+    except OSError:
+        return ""
+    matches = difflib.get_close_matches(candidate.name, names, n=2, cutoff=0.6)
+    if not matches:
+        return ""
+    suggestions = []
+    for name in matches:
+        try:
+            suggestions.append(str((parent / name).relative_to(root)))
+        except ValueError:
+            suggestions.append(name)
+    return " Did you mean " + " or ".join(f"'{item}'" for item in suggestions) + "?"
+
+
 def _validate_search_directory(directory: str) -> tuple[Path, Path]:
     root = SandboxManager.get_root().resolve()
     target = SandboxManager.validate_path(directory)
@@ -703,7 +731,7 @@ def read_local_file(file_path: str, offset: int = 0, limit: int | None = None) -
     try:
         target = SandboxManager.validate_path(file_path)
         if not target.exists():
-            return f"Error: File '{file_path}' not found."
+            return f"Error: File '{file_path}' not found.{_near_miss_hint(file_path)}"
 
         max_size = MAX_READ_FILE_BYTES
         file_size = target.stat().st_size
@@ -763,7 +791,10 @@ def list_directory(dir_path: str = ".") -> str:
     try:
         target = SandboxManager.validate_path(dir_path)
         if not target.is_dir():
-            return f"Error: '{dir_path}' is not a valid directory."
+            return (
+                f"Error: '{dir_path}' is not a valid directory."
+                f"{_near_miss_hint(dir_path)}"
+            )
         items = []
         for child in target.iterdir():
             if child.name.startswith("."):
