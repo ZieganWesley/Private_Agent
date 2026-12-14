@@ -53,7 +53,7 @@ jobs:
             platform: linux-arm64
           - os: macos-15-intel
             platform: macos-x86_64
-          - os: macos-14
+          - os: macos-15
             platform: macos-arm64
     runs-on: ${{ matrix.os }}
 
