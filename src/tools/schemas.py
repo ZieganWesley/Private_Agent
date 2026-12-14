@@ -521,3 +521,103 @@ class AskUserInput(BaseModel):
         max_length=10,
         description="Optional predefined answer choices.",
     )
+
+
+_ISO_EXAMPLE = "Use ISO 8601, for example 2026-12-20 or 2026-12-20T09:00."
+
+
+class CreatePersonalTodoInput(BaseModel):
+    title: str = Field(
+        ..., min_length=1, max_length=200, description="Short todo title."
+    )
+    due_date: str | None = Field(
+        default=None, max_length=40, description="Optional due date. " + _ISO_EXAMPLE
+    )
+    notes: str = Field(default="", max_length=2000, description="Optional details.")
+
+
+class ListPersonalTodosInput(BaseModel):
+    status: Literal["open", "done", "all"] = Field(
+        default="open", description="Which todos to list."
+    )
+    limit: int = Field(default=50, ge=1, le=200, description="Maximum rows to return.")
+
+
+class UpdatePersonalTodoInput(BaseModel):
+    todo_id: int = Field(..., ge=1, description="ID returned when the todo was saved.")
+    title: str | None = Field(default=None, max_length=200, description="New title.")
+    due_date: str | None = Field(
+        default=None, max_length=40, description="New due date. " + _ISO_EXAMPLE
+    )
+    notes: str | None = Field(default=None, max_length=2000, description="New notes.")
+    status: Literal["open", "done"] | None = Field(
+        default=None, description="Mark the todo done or open again."
+    )
+
+
+class DeletePersonalTodoInput(BaseModel):
+    todo_id: int = Field(..., ge=1, description="ID of the todo to delete.")
+
+
+class CreateCalendarEventInput(BaseModel):
+    title: str = Field(
+        ..., min_length=1, max_length=200, description="Short event title."
+    )
+    starts_at: str = Field(
+        ..., max_length=40, description="Event start. " + _ISO_EXAMPLE
+    )
+    ends_at: str | None = Field(
+        default=None,
+        max_length=40,
+        description="Optional end; one hour after the start by default. "
+        + _ISO_EXAMPLE,
+    )
+    location: str = Field(default="", max_length=200, description="Optional place.")
+    notes: str = Field(default="", max_length=2000, description="Optional details.")
+
+
+class ListCalendarEventsInput(BaseModel):
+    start_date: str | None = Field(
+        default=None,
+        max_length=40,
+        description="Optional range start. " + _ISO_EXAMPLE,
+    )
+    end_date: str | None = Field(
+        default=None, max_length=40, description="Optional range end. " + _ISO_EXAMPLE
+    )
+    limit: int = Field(default=50, ge=1, le=200, description="Maximum rows to return.")
+
+
+class UpdateCalendarEventInput(BaseModel):
+    event_id: int = Field(
+        ..., ge=1, description="ID returned when the event was saved."
+    )
+    title: str | None = Field(default=None, max_length=200, description="New title.")
+    starts_at: str | None = Field(
+        default=None, max_length=40, description="New start. " + _ISO_EXAMPLE
+    )
+    ends_at: str | None = Field(
+        default=None, max_length=40, description="New end. " + _ISO_EXAMPLE
+    )
+    location: str | None = Field(default=None, max_length=200, description="New place.")
+    notes: str | None = Field(default=None, max_length=2000, description="New notes.")
+
+
+class DeleteCalendarEventInput(BaseModel):
+    event_id: int = Field(..., ge=1, description="ID of the event to delete.")
+
+
+class CreateEmailDraftInput(BaseModel):
+    to: str = Field(..., min_length=3, max_length=320, description="Recipient address.")
+    subject: str = Field(..., min_length=1, max_length=200, description="Subject line.")
+    body: str = Field(
+        ..., min_length=1, max_length=10000, description="Plain text body."
+    )
+
+
+class ListEmailDraftsInput(BaseModel):
+    limit: int = Field(default=20, ge=1, le=100, description="Maximum drafts to list.")
+
+
+class SendEmailInput(BaseModel):
+    draft_id: int = Field(..., ge=1, description="ID of the saved draft to send.")

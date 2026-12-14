@@ -13,6 +13,7 @@ from .episodes import EpisodeMixin
 from .learning import LearningMixin
 from .maintenance import MaintenanceMixin
 from .missions import MissionMixin
+from .personal import PersonalMixin
 from .provider_records import ProviderRecordMixin
 from .skills import SkillMixin
 from .task_actions import TaskActionMixin
@@ -31,6 +32,7 @@ class PersistentMemory(
     MaintenanceMixin,
     ToolCallMixin,
     MissionMixin,
+    PersonalMixin,
     ProviderRecordMixin,
 ):
     """SQLite-backed store for conversations, tasks, learning and episodes."""

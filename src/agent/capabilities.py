@@ -18,7 +18,9 @@ BASELINE_PACKS = {"Core"}
 # Packs whose tools can change the workspace, stored data, or a device. A
 # mid-turn escalation to one of these needs user approval through the
 # permission funnel (see ``agent.runtime_f_integration.approve_capability``).
-MUTATING_PACKS = frozenset({"Coding", "Research", "Memory", "Helper", "Media"})
+MUTATING_PACKS = frozenset(
+    {"Coding", "Research", "Memory", "Helper", "Media", "Personal"}
+)
 
 CORE_TOOLS = frozenset(
     {
@@ -137,6 +139,23 @@ _register(
     "Media capture and transcription rules.",
 )
 _register(
+    "Personal",
+    {
+        "create_personal_todo",
+        "list_personal_todos",
+        "update_personal_todo",
+        "delete_personal_todo",
+        "create_calendar_event",
+        "list_calendar_events",
+        "update_calendar_event",
+        "delete_calendar_event",
+        "draft_email",
+        "list_email_drafts",
+        "send_email",
+    },
+    "Personal todos, events and email drafts stay local; ask before sending.",
+)
+_register(
     "Memory",
     {
         "read_chat_history_from_sqlite",
@@ -174,6 +193,11 @@ _MEDIA_RE = re.compile(
 _MEMORY_RE = re.compile(
     r"\b(history|remember|recall|discuss(?:ed)?|earlier|previous|past|"
     r"skill|skills|sessions?|conversations?)\b",
+    re.IGNORECASE,
+)
+_PERSONAL_RE = re.compile(
+    r"\b(todos?|to-do|remind(?:er)?|calendar|events?|meetings?|appointments?|"
+    r"emails?|e-mails?|mailbox|inbox|drafts?)\b",
     re.IGNORECASE,
 )
 _HELPER_RE = re.compile(
@@ -236,6 +260,8 @@ def route_packs(
         packs.add("Memory")
     if _mentions(text, _HELPER_RE):
         packs.add("Helper")
+    if _mentions(text, _PERSONAL_RE):
+        packs.add("Personal")
 
     return packs
 

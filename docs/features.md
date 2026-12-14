@@ -103,6 +103,27 @@ today and links to the docs that own each detail.
 - Tool selection can be replaced with `tools.override_tool_list`; tools are
   registered in `AVAILABLE_TOOLS` from `src/tools`.
 
+### Personal productivity tools
+
+- `create_personal_todo`, `list_personal_todos`, `update_personal_todo` and
+  `delete_personal_todo` keep a local todo list in SQLite, scoped to the
+  session. A todo has a title, optional notes, an optional due date and the
+  states `open` and `done`.
+- `create_calendar_event`, `list_calendar_events`, `update_calendar_event` and
+  `delete_calendar_event` keep local calendar events. Times use ISO 8601; a
+  missing end is one hour after the start, and an end before the start is
+  refused. These events do not sync with an external calendar.
+- `draft_email` and `list_email_drafts` save drafts in SQLite and never send
+  them. `send_email` sends one saved draft through the SMTP account in the
+  environment; without that account it says so and keeps the draft. See
+  [configuration.md](configuration.md#environment-variables).
+- Personal changes ask for approval in `auto` mode. `send_email` and the two
+  delete tools are approval-gated, and `send_email` also needs the turn's
+  network consent. A failed send or a bad date returns the reason, and saved
+  data stays intact.
+- The tools appear in the `Personal` capability pack, which turns on when a
+  turn mentions todo, calendar, event, meeting or email.
+
 ## Memory, sessions and context
 
 - SQLite memory: conversations, episodes, learned items (review/expiry

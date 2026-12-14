@@ -445,9 +445,18 @@ there, so old files keep working:
 | `PRIVATE_AGENT_SANDBOX_NETWORK` | `1` allows network access for sandboxed commands. |
 | `NO_COLOR` | Disables colour output. |
 | `OPENAI_API_KEY` | Usable as `online_endpoints[].api_key_env` for an OpenAI endpoint. |
+| `PRIVATE_AGENT_SMTP_HOST` | SMTP server for `send_email`. Unset means sending is not configured. |
+| `PRIVATE_AGENT_SMTP_PORT` | SMTP port; defaults to `587`. |
+| `PRIVATE_AGENT_SMTP_FROM` | Sender address used by `send_email`. |
+| `PRIVATE_AGENT_SMTP_USER` | Login name, when the server needs one. |
+| `PRIVATE_AGENT_SMTP_PASSWORD` | Login password; read from the environment only. |
+| `PRIVATE_AGENT_SMTP_STARTTLS` | `0`/`false` disables STARTTLS; it is on by default. |
 
 Anything named by `api_key_env`, `auth_header_env` or `models.*.api_key_env` is
-read from the environment; keys are never written to logs.
+read from the environment; keys are never written to logs. The SMTP password is
+read the same way, and `send_email` never prints it. Without
+`PRIVATE_AGENT_SMTP_HOST` and `PRIVATE_AGENT_SMTP_FROM`, `send_email` reports
+that sending is not configured and keeps the draft in SQLite.
 
 ## Validation rules
 
