@@ -29,6 +29,7 @@ CORE_TOOLS = frozenset(
         "search_workspace_symbols",
         "list_directory",
         "search_documents",
+        "index_documents",
         "read_table_schema",
         "calculate",
         "run_subagent",

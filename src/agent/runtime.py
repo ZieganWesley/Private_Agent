@@ -606,6 +606,36 @@ async def _preflight_tool_calls(
             )
 
 
+async def _record_tool_batch(
+    *, memory, session_id, turn_id, calls, tool_messages
+) -> None:
+    """Persist each executed or blocked tool call; never fail the turn."""
+    from .tool_history import record_tool_call
+
+    calls_by_id = {str(call.get("id") or ""): call for call in (calls or [])}
+    for message in tool_messages:
+        call = calls_by_id.get(str(getattr(message, "tool_call_id", "") or "")) or {}
+        result = _visible_chunk_text(getattr(message, "content", ""))
+        try:
+            await asyncio.to_thread(
+                record_tool_call,
+                memory=memory,
+                session_id=session_id,
+                turn_id=turn_id,
+                tool_name=str(call.get("name") or "unknown"),
+                arguments=call.get("args") or {},
+                result=result,
+                ok=not _tool_result_is_error(result),
+            )
+        except Exception:  # noqa: BLE001 - a storage failure must not hide the tool result
+            log_event(
+                RUN_LOGGER,
+                "tool.record_failed",
+                level=logging.WARNING,
+                exc_info=True,
+            )
+
+
 async def _execute_tool_batch(
     *,
     response,
@@ -620,6 +650,7 @@ async def _execute_tool_batch(
     planning_only,
     deadline,
     console,
+    memory=None,
 ):
     if tool_tasks:
         remaining = deadline - time.monotonic()
@@ -713,6 +744,14 @@ async def _execute_tool_batch(
                 ):
                     planning_research_citations.append(citation)
     messages.extend(blocked_tool_messages + tool_messages)
+    if memory is not None and (blocked_tool_messages or tool_messages):
+        await _record_tool_batch(
+            memory=memory,
+            session_id=session_id,
+            turn_id=get_tool_context().turn_id,
+            calls=response.tool_calls,
+            tool_messages=blocked_tool_messages + tool_messages,
+        )
     if declined_media_calls:
         console.print(
             "Local media access was not permitted; no capture or file load occurred."

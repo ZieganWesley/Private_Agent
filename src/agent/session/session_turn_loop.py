@@ -133,6 +133,7 @@ async def run_agent_turn(
             planning_only=planning_only,
             deadline=deadline,
             console=_rt.console,
+            memory=memory,
         )
         if steering_channel:
             steering_channel.resume()

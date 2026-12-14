@@ -272,6 +272,24 @@ class ConnectionMixin:
                     "CREATE INDEX IF NOT EXISTS idx_chat_history_skill_task "
                     "ON chat_history(skill_task_id)"
                 )
+                self.conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS tool_calls (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        session_id TEXT NOT NULL,
+                        turn_id TEXT,
+                        tool_name TEXT NOT NULL,
+                        arguments TEXT NOT NULL,
+                        result TEXT NOT NULL,
+                        status TEXT NOT NULL,
+                        timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
+                    )
+                    """
+                )
+                self.conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_tool_calls_session "
+                    "ON tool_calls(session_id, id)"
+                )
                 self._configure_episode_fts()
                 self.conn.execute(
                     """

@@ -46,12 +46,14 @@ def test_parse_reply_rejects_a_tool_line_without_a_name():
 
 @pytest.mark.asyncio
 async def test_debug_model_returns_the_typed_reply_and_bound_tools():
+    prompts = []
     typed = iter(["?", 'TOOL: calculate {"expression": "2+2"}'])
-    printed = []
-    model = debug_model.DebugChatModel(
-        input_fn=lambda _prompt: next(typed),
-        print_fn=printed.append,
-    )
+
+    def answer(prompt):
+        prompts.append(prompt)
+        return next(typed)
+
+    model = debug_model.DebugChatModel(input_fn=answer)
 
     class _Tool:
         name = "calculate"
@@ -61,7 +63,7 @@ async def test_debug_model_returns_the_typed_reply_and_bound_tools():
 
     assert response.content == ""
     assert response.tool_calls[0]["name"] == "calculate"
-    assert any("calculate" in line for line in printed)
+    assert "Tools: calculate" in prompts[1]
 
 
 def test_debug_runtime_reports_a_tool_capable_model_without_network(monkeypatch):

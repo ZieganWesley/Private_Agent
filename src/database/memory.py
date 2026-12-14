@@ -17,6 +17,7 @@ from .provider_records import ProviderRecordMixin
 from .skills import SkillMixin
 from .task_actions import TaskActionMixin
 from .tasks import TaskMixin
+from .tool_calls import ToolCallMixin
 
 
 class PersistentMemory(
@@ -28,6 +29,7 @@ class PersistentMemory(
     EpisodeMixin,
     SkillMixin,
     MaintenanceMixin,
+    ToolCallMixin,
     MissionMixin,
     ProviderRecordMixin,
 ):
@@ -35,6 +37,7 @@ class PersistentMemory(
 
     SCHEMA_TABLE_ALLOWLIST = {
         "chat_history",
+        "tool_calls",
         "agent_tasks",
         "agent_plan_revisions",
         "agent_todo_steps",

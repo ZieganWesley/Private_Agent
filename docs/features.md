@@ -19,8 +19,20 @@ today and links to the docs that own each detail.
    authorized tool calls through the sandbox, and the streaming reply.
 5. `agent/command_dispatch.py` handles slash commands; `/mission` and `/stop`
    drive the mission loop and turn control.
-6. `database/` persists conversations, episodes, learned items, tasks, skills
-   and missions; `rag/` keeps the local index.
+6. `database/` persists conversations, episodes, learned items, tasks, skills,
+   missions and executed tool calls; `rag/` keeps the local index.
+
+## Documents and tool history
+
+- `index_documents(directory)` indexes a workspace folder, so
+  `search_documents` can query it in the same session. The index is keyword
+  based when no embedding model is configured and lives in
+  `<folder>/.private_agent/document_index`.
+- Every executed or blocked tool call is saved to the `tool_calls` SQLite
+  table with the session id, turn id, tool name, JSON arguments, a bounded
+  result and an `ok`/`error` status. `PersistentMemory.get_tool_calls()` reads
+  the rows back. Results longer than `tool_result_preview_chars` end with an
+  explicit `[truncated: showing N of M characters]` note.
 
 ## Models and providers
 

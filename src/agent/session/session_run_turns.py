@@ -808,6 +808,7 @@ async def run_turns(
             )
             _tool_context = _rt.get_tool_context()
             _tool_context.turn_id = turn_id
+            _tool_context.vectorstore = vectorstore
             _rt.set_tool_context(_tool_context)
             # The reader starts with the turn, so the pane keeps accepting
             # steering input through the first model call; the prompt path

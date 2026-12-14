@@ -130,6 +130,7 @@ class ToolContext:
     subagent_runner: Any = None
     enabled_packs: set = field(default_factory=set)
     task_key: Any = None
+    vectorstore: Any = None
 
 
 _TOOL_CONTEXT_UNSET = object()
@@ -236,6 +237,7 @@ def set_tool_context(context: ToolContext) -> None:
             if isinstance(context.skill_registry, dict)
             else context.skill_registry
         )
+    current.vectorstore = context.vectorstore
     if context.enabled_packs is not current.enabled_packs:
         current.enabled_packs.clear()
         current.enabled_packs.update(context.enabled_packs)
@@ -693,7 +695,7 @@ from .planner import (
     revise_task_plan,
     update_todo_step,
 )
-from .rag_tools import search_documents
+from .rag_tools import index_documents, search_documents
 from .repository_intelligence import (
     build_repository_graph_tool,
     find_callees_tool,
@@ -776,6 +778,7 @@ AVAILABLE_TOOLS = {
     "record_microphone_audio": record_microphone_audio,
     "transcribe_workspace_audio": transcribe_workspace_audio,
     "search_documents": search_documents,
+    "index_documents": index_documents,
     "calculate": calculate,
     "create_docx": create_docx,
     "create_xlsx": create_xlsx,

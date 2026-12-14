@@ -1,6 +1,8 @@
-"""Document search tool for the agent."""
+"""Document search and indexing tools for the agent."""
 
 from langchain_core.tools import tool
+
+from sandbox import SandboxManager
 
 from . import get_tool_context
 
@@ -15,9 +17,9 @@ def search_documents(query: str, k: int = 5, collection: str | None = None) -> s
     vectorstore = getattr(context, "vectorstore", None)
     if vectorstore is None:
         return (
-            "No document index is available for this session. Start the agent "
-            "with --rag <documents folder> to index local documents, then "
-            "search again."
+            "No document index is available for this session. Run "
+            "index_documents on a workspace folder, or start the agent with "
+            "--rag <documents folder>, then search again."
         )
     try:
         results = vectorstore.similarity_search(query, k=k, collection=collection)
@@ -33,3 +35,36 @@ def search_documents(query: str, k: int = 5, collection: str | None = None) -> s
         content = getattr(doc, "page_content", "") or ""
         lines.append(f"[{index}] {label}\n{content}")
     return "\n\n".join(lines)
+
+
+@tool
+def index_documents(directory: str = ".") -> str:
+    """Index documents from a workspace folder so search_documents can find them."""
+    from rag.indexing import initialize_knowledge_base
+
+    try:
+        target = SandboxManager.validate_path(directory)
+    except (ValueError, OSError) as exc:
+        return f"Error: {exc}"
+    if not target.is_dir():
+        return f"Error: '{directory}' is not a workspace directory."
+    store = initialize_knowledge_base(
+        str(target),
+        index_path=str(target / ".private_agent" / "document_index"),
+    )
+    if store is None:
+        return (
+            f"No supported documents were found in '{directory}'. Add .md, .txt, "
+            ".pdf, .docx, .csv or .sqlite files and try again."
+        )
+    chunks = list(getattr(store, "documents", []) or [])
+    if not chunks:
+        return (
+            f"No supported documents were found in '{directory}'. Add .md, .txt, "
+            ".pdf, .docx, .csv or .sqlite files and try again."
+        )
+    get_tool_context().vectorstore = store
+    return (
+        f"Indexed {len(chunks)} chunk(s) from '{directory}' for document search. "
+        "Use search_documents to query them."
+    )

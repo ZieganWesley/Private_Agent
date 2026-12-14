@@ -1,12 +1,14 @@
 """Tests for issue #119: tools find the workspace and explain empty results."""
 
 import pytest
+from langchain_core.documents import Document
 
 from agent.capabilities import available_capabilities, enable_capability
 from sandbox import SandboxManager
+from tools import get_tool_context
 from tools.capabilities_tool import enable_capability as enable_capability_tool
 from tools.filesystem import read_local_file
-from tools.rag_tools import search_documents
+from tools.rag_tools import index_documents, search_documents
 from tools.repository_intelligence import find_symbol_tool
 
 
@@ -70,3 +72,50 @@ def test_read_file_without_a_near_match_keeps_a_plain_error(workspace):
     result = read_local_file.invoke({"file_path": "nothing/here.txt"})
 
     assert result == "Error: File 'nothing/here.txt' not found."
+
+
+class _KeywordStore:
+    def __init__(self, documents):
+        self.documents = documents
+
+    def similarity_search(self, query, k=5, collection=None):
+        return [doc for doc in self.documents if query in doc.page_content][:k]
+
+
+def test_index_documents_makes_search_return_workspace_content(workspace, monkeypatch):
+    captured = {}
+
+    def fake_initialize(docs_path, *, index_path=None, **kwargs):
+        captured["docs_path"] = docs_path
+        captured["index_path"] = index_path
+        return _KeywordStore(
+            [
+                Document(
+                    page_content="greet returns a greeting",
+                    metadata={"source": "README.md"},
+                )
+            ]
+        )
+
+    monkeypatch.setattr("rag.indexing.initialize_knowledge_base", fake_initialize)
+    get_tool_context().vectorstore = None
+
+    indexed = index_documents.invoke({"directory": "."})
+    found = search_documents.invoke({"query": "greeting"})
+
+    assert indexed.startswith("Indexed 1 chunk(s) from '.'")
+    assert ".private_agent" in captured["index_path"]
+    assert captured["docs_path"] == str(workspace.resolve())
+    assert "greet returns a greeting" in found
+    assert "README.md" in found
+
+
+def test_index_documents_reports_a_folder_without_documents(workspace, monkeypatch):
+    monkeypatch.setattr(
+        "rag.indexing.initialize_knowledge_base",
+        lambda *_args, **_kwargs: _KeywordStore([]),
+    )
+
+    result = index_documents.invoke({"directory": "."})
+
+    assert "No supported documents were found" in result

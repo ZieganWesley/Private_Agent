@@ -101,12 +101,11 @@ def parse_reply(raw: str) -> tuple[str, list[dict[str, Any]]]:
 class DebugChatModel:
     """Chat-model shim that reads the assistant reply from the operator."""
 
-    def __init__(self, *, input_fn=None, print_fn=None):
+    def __init__(self, *, input_fn=None):
         self.model_name = DEBUG_MODEL_NAME
         self.tools: list[Any] = []
         self.calls = 0
         self._input = input_fn
-        self._print = print_fn
 
     def bind_tools(self, tools: Any):
         self.tools = list(tools or [])
@@ -118,14 +117,6 @@ class DebugChatModel:
         from ui.console import console
 
         return console.input(prompt)
-
-    def _show(self, markup: str) -> None:
-        if self._print is not None:
-            self._print(markup)
-            return
-        from ui.console import console
-
-        console.print(markup)
 
     def _tool_names(self) -> str:
         names = [
@@ -145,19 +136,16 @@ class DebugChatModel:
         while True:
             raw = await asyncio.to_thread(self._ask, prompt)
             if str(raw).strip() == "?":
-                self._show(f"[info][debug model][/info] Tools: {self._tool_names()}")
+                prompt = f"[debug model] Tools: {self._tool_names()}\nReply: "
                 continue
             try:
                 text, tool_calls = parse_reply(raw)
             except ValueError as exc:
-                self._show(f"[warning][debug model] {exc}[/warning]")
+                prompt = f"[debug model] {exc} Try again: "
                 continue
             if text or tool_calls:
                 return AIMessage(content=text, tool_calls=tool_calls)
-            self._show(
-                "[warning][debug model] Empty reply ignored; type text or a "
-                "TOOL line.[/warning]"
-            )
+            prompt = "[debug model] Empty reply ignored; type text or a TOOL line: "
 
 
 __all__ = [
