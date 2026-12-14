@@ -8,7 +8,10 @@ import sqlite3
 import sys
 from typing import Any
 
-from langchain_core.messages import HumanMessage, SystemMessage
+from agent.lazy_imports import _LazyProxy
+
+HumanMessage = _LazyProxy("langchain_core.messages", "HumanMessage")
+SystemMessage = _LazyProxy("langchain_core.messages", "SystemMessage")
 from rich.panel import Panel
 from rich.table import Table
 
@@ -17,8 +20,8 @@ from config import (
     MAX_SKILL_NAME_CHARS,
     MAX_SKILL_PREVIEW_CHARS,
 )
-from database import PersistentMemory
-from skills import create_skill_file
+PersistentMemory = _LazyProxy("database", "PersistentMemory")
+create_skill_file = _LazyProxy("skills", "create_skill_file")
 from ui.console import confirm_prompt_text
 
 from .console import console, resolve_style

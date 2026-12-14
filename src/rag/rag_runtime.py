@@ -34,9 +34,16 @@ async def finalize_rag_selection(
         try:
             if not rag_task.done():
                 try:
-                    status_ctx = console.status(
-                        "[bold info]Finishing RAG index...[/bold info]"
-                    )
+                    from ui.spinner import motion_reduced
+                    from ui.states import loading_state
+
+                    if motion_reduced():
+                        console.print(loading_state("Finishing RAG index..."))
+                        status_ctx = None
+                    else:
+                        status_ctx = console.status(
+                            "[bold info]Finishing RAG index...[/bold info]"
+                        )
                 except AttributeError, TypeError, ValueError:
                     status_ctx = None
                 if status_ctx is not None:

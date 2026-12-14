@@ -13,13 +13,6 @@ from .console import (
     success,
     warning,
 )
-from .progress import (
-    bars_supported as progress_bars_supported,
-)
-from .progress import (
-    progress_bar,
-    progress_text,
-)
 from .ribbon import ribbon_text, status_ribbon
 from .spinner import (
     LOADING,
@@ -42,12 +35,6 @@ from .state import (
     context_state_line,
     context_style,
 )
-from .states import (
-    UIState,
-    empty_state,
-    error_state,
-    loading_state,
-)
 from .theme import (
     MESSAGE_LEVELS,
     MESSAGE_SYMBOLS,
@@ -60,7 +47,24 @@ from .theme import (
 
 
 # Lazy imports for heavier modules to avoid import cycles.
+_LAZY_UI_ATTRS = {
+    "progress_bars_supported": ("progress", "bars_supported"),
+    "progress_bar": ("progress", "progress_bar"),
+    "progress_text": ("progress", "progress_text"),
+    "UIState": ("states", "UIState"),
+    "empty_state": ("states", "empty_state"),
+    "error_state": ("states", "error_state"),
+    "loading_state": ("states", "loading_state"),
+}
+
 def __getattr__(name: str):
+    if name in _LAZY_UI_ATTRS:
+        mod_name, attr = _LAZY_UI_ATTRS[name]
+        import importlib
+        mod = importlib.import_module(f".{mod_name}", __name__)
+        val = getattr(mod, attr)
+        globals()[name] = val
+        return val
     if name == "SessionUI":
         from .session_ui import SessionUI
 

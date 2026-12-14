@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from agent.lazy_imports import _LazyProxy
+
 import ipaddress
 import json
 import logging
@@ -21,16 +23,16 @@ from rich.panel import Panel
 from rich.table import Table
 
 from config import CODE_OUTPUT_ROOT
-from database import PersistentMemory
-from sandbox import SandboxManager
+PersistentMemory = _LazyProxy("database", "PersistentMemory")
+SandboxManager = _LazyProxy("sandbox", "SandboxManager")
 from ui.markdown_view import markdown_renderable
 
 from .console import console, resolve_style
-from .learning import _offer_skill_capture
-from .permissions import coding_allows_command_network as _coding_allows_command_network
-from .permissions import coding_uses_isolated_copy as _coding_uses_isolated_copy
-from .permissions import select_coding_access_level as _select_coding_access_level
-from .task_lease import TASK_LEASE_SECONDS
+_offer_skill_capture = _LazyProxy("agent.learning", "_offer_skill_capture")
+_coding_allows_command_network = _LazyProxy("agent.permissions", "coding_allows_command_network")
+_coding_uses_isolated_copy = _LazyProxy("agent.permissions", "coding_uses_isolated_copy")
+_select_coding_access_level = _LazyProxy("agent.permissions", "select_coding_access_level")
+TASK_LEASE_SECONDS = _LazyProxy('agent.task_lease', 'TASK_LEASE_SECONDS')
 
 logger = logging.getLogger(__name__)
 
@@ -719,7 +721,7 @@ def _run_task_management(
                     task_id,
                     owner_id,
                     session_id,
-                    lease_seconds=TASK_LEASE_SECONDS,
+                    lease_seconds=int(TASK_LEASE_SECONDS),
                     allow_takeover=takeover,
                 ):
                     console.print(
@@ -1096,4 +1098,5 @@ class _LazyProxy:
         return repr(self._load())
 
 
-from tools import get_tool_context, set_tool_context
+get_tool_context = _LazyProxy("tools", "get_tool_context")
+set_tool_context = _LazyProxy("tools", "set_tool_context")

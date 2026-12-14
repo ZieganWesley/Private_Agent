@@ -790,7 +790,7 @@ async def run_turns(
                 system_prompts=system_prompts,
                 prompt_history=prompt_history[-_rt.MAX_HISTORY_MESSAGES :],
                 user_message=_rt.HumanMessage(content=enriched_input),
-                policy=_rt._CONTEXT_CACHE_STATE["policy"],
+                policy=_rt._CONTEXT_CACHE_STATE["policy"](),
                 provider=provider_type,
                 previous_hash=_rt._CONTEXT_CACHE_STATE["prefix_hash"],
             )

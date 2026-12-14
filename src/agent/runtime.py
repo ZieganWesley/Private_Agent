@@ -1,5 +1,6 @@
 # ruff: noqa: F401, I001, E402
 # F401 stays: this module re-exports names for the package facade.
+from __future__ import annotations
 import asyncio
 import contextlib
 import hashlib
@@ -15,17 +16,17 @@ import time
 import uuid
 from dataclasses import dataclass
 from typing import Any, TYPE_CHECKING
-from langchain_core.messages import (
-    AIMessage,
-    AIMessageChunk,
-    HumanMessage,
-    SystemMessage,
-    ToolMessage,
-)
-from prompt_toolkit.history import InMemoryHistory
-from rich.table import Table
-from . import capabilities as capability_packs
-from . import runtime_f_integration as f_integration
+from .lazy_imports import _LazyModule, _LazyProxy
+
+AIMessage = _LazyProxy('langchain_core.messages', 'AIMessage')
+AIMessageChunk = _LazyProxy('langchain_core.messages', 'AIMessageChunk')
+HumanMessage = _LazyProxy('langchain_core.messages', 'HumanMessage')
+SystemMessage = _LazyProxy('langchain_core.messages', 'SystemMessage')
+ToolMessage = _LazyProxy('langchain_core.messages', 'ToolMessage')
+InMemoryHistory = _LazyProxy('prompt_toolkit.history', 'InMemoryHistory')
+Table = _LazyProxy('rich.table', 'Table')
+capability_packs = _LazyModule("agent.capabilities")
+f_integration = _LazyModule("agent.runtime_f_integration")
 
 from config import (
     AGENT_PERMISSION_MODE,
@@ -75,159 +76,116 @@ from config import (
     load_or_create_config,
     merge_project_config,
 )
-from database import PersistentMemory
-from core.events import Event, ToolFinished, ToolStarted, get_event_bus
-from core.hooks import (
-    collect_post_tool_hook_output,
-    evaluate_pre_tool_hooks,
-    load_hooks,
-    safe_run_session_start_hooks,
-)
-from rag.citations import format_retrieved_citations
-from utils.run_logging import RUN_LOGGER, log_event, logging_context
-from sandbox import SandboxManager
-from .compaction import (
-    compact_history,
-    compact_loop_messages,
-    message_text,
-    messages_tokens,
-    needs_history_compaction,
-    summary_system_message,
-)
-from .context.context_engine import (
-    ContextEngine,
-    is_enabled as context_engine_is_enabled,
-)
-from .context.context_turn import build_turn_prompt, rag_budget_for, start_turn_context
-from .context.context_runtime import context_cache_policy, prepare_context_request
-from .context.context_telemetry import (
-    build_runtime_context_report,
-    log_context_allocation,
-)
-from .context.context_engine import plan_turn_compaction
-from .console import console
-from .commands import mission_runtime as _mission_runtime
-from .commands.mission_runtime import mission_slash_command as _mission_slash_command
-from .session.session_orchestration import (
-    confirm_provider_selection as _confirm_provider_selection,
-    finalize_selected_rag as _finalize_selected_rag,
-    initialize_confirmed_rag as _initialize_confirmed_rag,
-    start_chat_surface as _start_chat_surface,
-)
-from .steering_session import begin_steering_turn
 from .lazy_imports import _LazyProxy
-from .memory_context import (
-    _build_learned_context,
-    _build_relevant_episode_context,
-    _build_startup_memory_context,
-    _is_coding_guidance_request,
-    _load_task,
-    _prune_memory_retention,
-    _retrieve_rag_documents,
-    _save_turn_messages,
-    build_rag_context,
-)
-from .permissions import (
-    authorize_network_research as _authorize_network_research,
-)
-from .permissions import (
-    coding_allows_command_network as _coding_allows_command_network,
-)
-from .permissions import (
-    coding_permission_mode as _coding_permission_mode,
-)
-from .permissions import (
-    coding_uses_isolated_copy as _coding_uses_isolated_copy,
-)
-from .permissions import (
-    enforce_full_mode_confirmation as _enforce_full_mode_impl,
-)
-from .permissions import (
-    evaluate_permission_rules as _evaluate_permission_rules,
-)
-from .permissions import (
-    prompt_tool_approval as _prompt_tool_approval,
-)
-from .permissions import (
-    select_permission_mode as _select_permission_mode_impl,
-)
-from .permissions import (
-    tool_needs_permission as _tool_needs_permission,
-)
-from .project_paths import discover_project_resources
-from .prompt_prefix import build_system_messages, project_instructions
-from .prompts import (
-    calculate_prompt_budgets,
-    estimate_context_window,
-)
-from .prompts import (
-    current_datetime_context as _current_datetime_context,
-)
-from .providers.provider_fallback import (
-    _bind_tools,
-    _invoke_initial_model_with_fallback,
-)
-from .providers.provider_resume import (
-    always_ask_provider,
-    auto_select_single_provider,
-    match_runtime_by_address,
-    persist_provider_choice,
-    provider_record_for_resume,
-)
-from .providers import (
-    has_saved_online_config as _has_saved_online_config,
-)
-from .providers import (
-    online_request_failure as _online_request_failure,
-)
-from .session.session_resume import resolve_session_id, take_over_session_task_lease
-from .session.session_state import SESSION_INFO as _SESSION_INFO
+
+PersistentMemory = _LazyProxy("database", "PersistentMemory")
+Event = _LazyProxy('core.events', 'Event')
+ToolFinished = _LazyProxy('core.events', 'ToolFinished')
+ToolStarted = _LazyProxy('core.events', 'ToolStarted')
+get_event_bus = _LazyProxy('core.events', 'get_event_bus')
+collect_post_tool_hook_output = _LazyProxy('core.hooks', 'collect_post_tool_hook_output')
+evaluate_pre_tool_hooks = _LazyProxy('core.hooks', 'evaluate_pre_tool_hooks')
+load_hooks = _LazyProxy('core.hooks', 'load_hooks')
+safe_run_session_start_hooks = _LazyProxy('core.hooks', 'safe_run_session_start_hooks')
+format_retrieved_citations = _LazyProxy("rag.citations", "format_retrieved_citations")
+RUN_LOGGER = _LazyProxy("utils.run_logging", "RUN_LOGGER")
+log_event = _LazyProxy("utils.run_logging", "log_event")
+logging_context = _LazyProxy("utils.run_logging", "logging_context")
+SandboxManager = _LazyProxy("sandbox", "SandboxManager")
+compact_history = _LazyProxy('agent.compaction', 'compact_history')
+compact_loop_messages = _LazyProxy('agent.compaction', 'compact_loop_messages')
+message_text = _LazyProxy('agent.compaction', 'message_text')
+messages_tokens = _LazyProxy('agent.compaction', 'messages_tokens')
+needs_history_compaction = _LazyProxy('agent.compaction', 'needs_history_compaction')
+summary_system_message = _LazyProxy('agent.compaction', 'summary_system_message')
+ContextEngine = _LazyProxy('agent.context.context_engine', 'ContextEngine')
+context_engine_is_enabled = _LazyProxy('agent.context.context_engine', 'is_enabled')
+build_turn_prompt = _LazyProxy('agent.context.context_turn', 'build_turn_prompt')
+rag_budget_for = _LazyProxy('agent.context.context_turn', 'rag_budget_for')
+start_turn_context = _LazyProxy('agent.context.context_turn', 'start_turn_context')
+context_cache_policy = _LazyProxy('agent.context.context_runtime', 'context_cache_policy')
+prepare_context_request = _LazyProxy('agent.context.context_runtime', 'prepare_context_request')
+build_runtime_context_report = _LazyProxy('agent.context.context_telemetry', 'build_runtime_context_report')
+log_context_allocation = _LazyProxy('agent.context.context_telemetry', 'log_context_allocation')
+plan_turn_compaction = _LazyProxy('agent.context.context_engine', 'plan_turn_compaction')
+from .console import console
+_mission_runtime = _LazyModule('agent.commands.mission_runtime')
+_mission_slash_command = _LazyProxy('agent.commands.mission_runtime', 'mission_slash_command')
+_confirm_provider_selection = _LazyProxy('agent.session.session_orchestration', 'confirm_provider_selection')
+_finalize_selected_rag = _LazyProxy('agent.session.session_orchestration', 'finalize_selected_rag')
+_initialize_confirmed_rag = _LazyProxy('agent.session.session_orchestration', 'initialize_confirmed_rag')
+_start_chat_surface = _LazyProxy('agent.session.session_orchestration', 'start_chat_surface')
+begin_steering_turn = _LazyProxy('agent.steering_session', 'begin_steering_turn')
+from .lazy_imports import _LazyProxy
+_build_learned_context = _LazyProxy('agent.memory_context', '_build_learned_context')
+_build_relevant_episode_context = _LazyProxy('agent.memory_context', '_build_relevant_episode_context')
+_is_coding_guidance_request = _LazyProxy('agent.memory_context', '_is_coding_guidance_request')
+_load_task = _LazyProxy('agent.memory_context', '_load_task')
+_prune_memory_retention = _LazyProxy('agent.memory_context', '_prune_memory_retention')
+_retrieve_rag_documents = _LazyProxy('agent.memory_context', '_retrieve_rag_documents')
+_save_turn_messages = _LazyProxy('agent.memory_context', '_save_turn_messages')
+build_rag_context = _LazyProxy('agent.memory_context', 'build_rag_context')
+_authorize_network_research = _LazyProxy('agent.permissions', 'authorize_network_research')
+_coding_allows_command_network = _LazyProxy('agent.permissions', 'coding_allows_command_network')
+_coding_permission_mode = _LazyProxy('agent.permissions', 'coding_permission_mode')
+_coding_uses_isolated_copy = _LazyProxy('agent.permissions', 'coding_uses_isolated_copy')
+_enforce_full_mode_impl = _LazyProxy('agent.permissions', 'enforce_full_mode_confirmation')
+_evaluate_permission_rules = _LazyProxy('agent.permissions', 'evaluate_permission_rules')
+_prompt_tool_approval = _LazyProxy('agent.permissions', 'prompt_tool_approval')
+_select_permission_mode_impl = _LazyProxy('agent.permissions', 'select_permission_mode')
+_tool_needs_permission = _LazyProxy('agent.permissions', 'tool_needs_permission')
+discover_project_resources = _LazyProxy('agent.project_paths', 'discover_project_resources')
+build_system_messages = _LazyProxy('agent.prompt_prefix', 'build_system_messages')
+project_instructions = _LazyProxy('agent.prompt_prefix', 'project_instructions')
+calculate_prompt_budgets = _LazyProxy('agent.prompts', 'calculate_prompt_budgets')
+estimate_context_window = _LazyProxy('agent.prompts', 'estimate_context_window')
+_current_datetime_context = _LazyProxy('agent.prompts', 'current_datetime_context')
+_bind_tools = _LazyProxy('agent.providers.provider_fallback', '_bind_tools')
+_invoke_initial_model_with_fallback = _LazyProxy('agent.providers.provider_fallback', '_invoke_initial_model_with_fallback')
+always_ask_provider = _LazyProxy('agent.providers.provider_resume', 'always_ask_provider')
+auto_select_single_provider = _LazyProxy('agent.providers.provider_resume', 'auto_select_single_provider')
+match_runtime_by_address = _LazyProxy('agent.providers.provider_resume', 'match_runtime_by_address')
+persist_provider_choice = _LazyProxy('agent.providers.provider_resume', 'persist_provider_choice')
+provider_record_for_resume = _LazyProxy('agent.providers.provider_resume', 'provider_record_for_resume')
+_has_saved_online_config = _LazyProxy('agent.providers', 'has_saved_online_config')
+_online_request_failure = _LazyProxy('agent.providers', 'online_request_failure')
+resolve_session_id = _LazyProxy('agent.session.session_resume', 'resolve_session_id')
+take_over_session_task_lease = _LazyProxy('agent.session.session_resume', 'take_over_session_task_lease')
+_SESSION_INFO = _LazyProxy('agent.session.session_state', 'SESSION_INFO')
 from .session.session_state import SESSION_STATS as _SESSION_STATS
-from .session.session_summary import (
-    _acknowledge_interrupt,
-    _history_with_summary,
-    _print_context_state,
-    _print_session_statistics,
-    _summarize_and_save_session,
-)
-from .session.session_types import (
-    ProviderPreference,
-    ProviderSelection,
-    SessionRuntime,
-    SessionSetup,
-)
-from .streaming import (
-    _invoke_with_status,
-    _visible_chunk_text,
-)
-from .task_commands import (
-    _approved_coding_task_scope,
-    _planning_search_citations,
-)
-from .task_lease import (
-    TASK_LEASE_SECONDS,
-    _maintain_task_lease,
-)
-from .undo import undo_last_turn
-from . import command_dispatch  # noqa: F401
+_acknowledge_interrupt = _LazyProxy('agent.session.session_summary', '_acknowledge_interrupt')
+_history_with_summary = _LazyProxy('agent.session.session_summary', '_history_with_summary')
+_print_context_state = _LazyProxy('agent.session.session_summary', '_print_context_state')
+_print_session_statistics = _LazyProxy('agent.session.session_summary', '_print_session_statistics')
+_summarize_and_save_session = _LazyProxy('agent.session.session_summary', '_summarize_and_save_session')
+ProviderPreference = _LazyProxy('agent.session.session_types', 'ProviderPreference')
+ProviderSelection = _LazyProxy('agent.session.session_types', 'ProviderSelection')
+SessionRuntime = _LazyProxy('agent.session.session_types', 'SessionRuntime')
+SessionSetup = _LazyProxy('agent.session.session_types', 'SessionSetup')
+_invoke_with_status = _LazyProxy('agent.streaming', '_invoke_with_status')
+_visible_chunk_text = _LazyProxy('agent.streaming', '_visible_chunk_text')
+_approved_coding_task_scope = _LazyProxy("agent.task_commands", "_approved_coding_task_scope")
+_planning_search_citations = _LazyProxy("agent.task_commands", "_planning_search_citations")
+TASK_LEASE_SECONDS = _LazyProxy('agent.task_lease', 'TASK_LEASE_SECONDS')
+_maintain_task_lease = _LazyProxy("agent.task_lease", "_maintain_task_lease")
+undo_last_turn = _LazyProxy("agent.undo", "undo_last_turn")
+command_dispatch = _LazyModule('agent.command_dispatch')  # noqa: F401
 from .command_dispatch import _run_doctor_command  # noqa: F401
-from . import provider_selection  # noqa: F401
-from .provider_selection import _choose_provider  # noqa: F401
-from . import turn_executor  # noqa: F401
-from .turn_executor import (  # noqa: F401
-    _is_thinking_command_blocked,
-    _run_agent_cli_session,
-    _store_turn_output,
-    _thinking_commands_disabled_for,
-    run_agent_cli,
-    run_agent_cli_async,
-)
+_provider_selection = _LazyModule("agent.provider_selection")  # noqa: F401
+_choose_provider = _LazyProxy("agent.provider_selection", "_choose_provider")  # noqa: F401
+_turn_executor = _LazyModule("agent.turn_executor")  # noqa: F401
+_is_thinking_command_blocked = _LazyProxy("agent.turn_executor", "_is_thinking_command_blocked")  # noqa: F401
+_run_agent_cli_session = _LazyProxy("agent.turn_executor", "_run_agent_cli_session")  # noqa: F401
+_store_turn_output = _LazyProxy("agent.turn_executor", "_store_turn_output")  # noqa: F401
+_thinking_commands_disabled_for = _LazyProxy("agent.turn_executor", "_thinking_commands_disabled_for")  # noqa: F401
+run_agent_cli = _LazyProxy("agent.turn_executor", "run_agent_cli")  # noqa: F401
+run_agent_cli_async = _LazyProxy("agent.turn_executor", "run_agent_cli_async")  # noqa: F401
 
 
 def _device_tools_allowed(provider_type: str) -> bool:
     """Compatibility wrapper that honors runtime monkeypatches."""
-    provider_selection.ONLINE_PERMISSION_OVERRIDE = ONLINE_PERMISSION_OVERRIDE
-    return provider_selection._device_tools_allowed(provider_type)
+    _provider_selection.ONLINE_PERMISSION_OVERRIDE = ONLINE_PERMISSION_OVERRIDE
+    return _provider_selection._device_tools_allowed(provider_type)
 
 
 def _tool_unavailable_reason(
@@ -238,7 +196,7 @@ def _tool_unavailable_reason(
     isolation_warning: str | None,
 ) -> str | None:
     """Compatibility wrapper that honors runtime monkeypatches."""
-    return provider_selection._tool_unavailable_reason(
+    return _provider_selection._tool_unavailable_reason(
         name,
         provider_type=provider_type,
         capabilities=capabilities,
@@ -253,7 +211,7 @@ def _tools_for_model(
     isolation_warning: str | None,
 ) -> list:
     """Compatibility wrapper that honors runtime monkeypatches."""
-    return provider_selection._tools_for_model(
+    return _provider_selection._tools_for_model(
         provider_type=provider_type,
         capabilities=capabilities,
         isolation_warning=isolation_warning,
@@ -265,7 +223,7 @@ _ACTIVE_MEMORY: PersistentMemory | None = None
 _ACTIVE_RAG_TASK: Any | None = None
 _CONTEXT_REPORT_STATE: dict[str, Any] = {"value": {}}
 _CONTEXT_CACHE_STATE: dict[str, Any] = {
-    "policy": context_cache_policy(),
+    "policy": context_cache_policy,
     "prefix_hash": None,
 }
 
@@ -1088,7 +1046,7 @@ async def _execute_task_tool_call(
             call_id,
             str(tool_call.get("name") or ""),
             tool_call.get("args", {}),
-            lease_seconds=TASK_LEASE_SECONDS,
+            lease_seconds=int(TASK_LEASE_SECONDS),
         )
     except (ValueError, sqlite3.Error, OSError) as exc:
         error_details = (
@@ -1768,73 +1726,62 @@ if TYPE_CHECKING:
     )  # noqa: F401
     from tools.media import approve_local_capture, clear_captured_images  # noqa: F401
 
-from agent.command_dispatch import (
-    dispatch_scroll_command,
-    dispatch_session_command,
-    handle_scroll_command,
-    handle_session_command,
-)
-from agent.interactive import (
-    format_help as _format_interactive_help,
-    include_file_context,
-    include_folder_context,
-    load_custom_slash_commands,
-    prompt_user_input,
-)
-from agent.learning import _record_code_task_validation
-from agent.model_selection import (
-    _discover_available_local_runtimes,
-    _effective_context_window,
-    _make_selected_local_chat_model,
-    inspect_openai_compatible_model_capabilities,
-    request_limits_for_model,
-    request_limits_for_provider,
-    select_online_model,
-)
-from agent.tool_display import (
-    _display_tool_error,
-    _display_tool_request,
-    _display_tool_result,
-    _redact_sensitive_values,
-    _redact_tool_arguments,
-    _tool_log_redactions,
-    _tool_result_is_error,
-)
-from code_tasks import (
-    CodeTaskWorkspace,
-    checkpoint_code_task,
-    finalize_code_task,
-    run_project_unit_tests,
-)
-from skills import load_skills_from_folder, match_skill_by_relevancy
-from tools import (
-    AVAILABLE_TOOLS,
-    LOCAL_ONLY_NETWORK_TOOL_NAMES,
-    MCP_TOOL_NAMES,
-    MCP_TOOL_SOURCES,
-    MCP_TOOL_TRANSPORTS,
-    NETWORK_TOOL_NAMES,
-    approved_tool_invocation,
-    clear_schema_reads,
-    close_mcp_sandbox_dirs,
-    close_outbound_http_clients,
-    describe_tool_catalog,
-    get_tool_context,
-    has_internet_connection,
-    load_configured_mcp_tools,
-    mark_internet_unavailable,
-    mark_network_unavailable,
-    mark_offline,
-    note_network_failure,
-    ollama_client_kwargs,
-    record_network_failure,
-    record_request_error,
-    record_request_failure,
-    reset_internet_check_cache,
-    reset_internet_check_for_turn,
-    set_offline,
-    set_tool_context,
-)
+dispatch_scroll_command = _LazyProxy('agent.command_dispatch', 'dispatch_scroll_command')
+dispatch_session_command = _LazyProxy('agent.command_dispatch', 'dispatch_session_command')
+handle_scroll_command = _LazyProxy('agent.command_dispatch', 'handle_scroll_command')
+handle_session_command = _LazyProxy('agent.command_dispatch', 'handle_session_command')
+_format_interactive_help = _LazyProxy('agent.interactive', 'format_help')
+include_file_context = _LazyProxy('agent.interactive', 'include_file_context')
+include_folder_context = _LazyProxy('agent.interactive', 'include_folder_context')
+load_custom_slash_commands = _LazyProxy('agent.interactive', 'load_custom_slash_commands')
+prompt_user_input = _LazyProxy('agent.interactive', 'prompt_user_input')
+_record_code_task_validation = _LazyProxy('agent.learning', '_record_code_task_validation')
+_discover_available_local_runtimes = _LazyProxy('agent.model_selection', '_discover_available_local_runtimes')
+_effective_context_window = _LazyProxy('agent.model_selection', '_effective_context_window')
+_make_selected_local_chat_model = _LazyProxy('agent.model_selection', '_make_selected_local_chat_model')
+inspect_openai_compatible_model_capabilities = _LazyProxy('agent.model_selection', 'inspect_openai_compatible_model_capabilities')
+request_limits_for_model = _LazyProxy('agent.model_selection', 'request_limits_for_model')
+request_limits_for_provider = _LazyProxy('agent.model_selection', 'request_limits_for_provider')
+select_online_model = _LazyProxy('agent.model_selection', 'select_online_model')
+_display_tool_error = _LazyProxy('agent.tool_display', '_display_tool_error')
+_display_tool_request = _LazyProxy('agent.tool_display', '_display_tool_request')
+_display_tool_result = _LazyProxy('agent.tool_display', '_display_tool_result')
+_redact_sensitive_values = _LazyProxy('agent.tool_display', '_redact_sensitive_values')
+_redact_tool_arguments = _LazyProxy('agent.tool_display', '_redact_tool_arguments')
+_tool_log_redactions = _LazyProxy('agent.tool_display', '_tool_log_redactions')
+_tool_result_is_error = _LazyProxy('agent.tool_display', '_tool_result_is_error')
+CodeTaskWorkspace = _LazyProxy('code_tasks', 'CodeTaskWorkspace')
+checkpoint_code_task = _LazyProxy('code_tasks', 'checkpoint_code_task')
+finalize_code_task = _LazyProxy('code_tasks', 'finalize_code_task')
+run_project_unit_tests = _LazyProxy('code_tasks', 'run_project_unit_tests')
+load_skills_from_folder = _LazyProxy('skills', 'load_skills_from_folder')
+match_skill_by_relevancy = _LazyProxy('skills', 'match_skill_by_relevancy')
+AVAILABLE_TOOLS = _LazyProxy('tools', 'AVAILABLE_TOOLS')
+LOCAL_ONLY_NETWORK_TOOL_NAMES = _LazyProxy('tools', 'LOCAL_ONLY_NETWORK_TOOL_NAMES')
+MCP_TOOL_NAMES = _LazyProxy('tools', 'MCP_TOOL_NAMES')
+MCP_TOOL_SOURCES = _LazyProxy('tools', 'MCP_TOOL_SOURCES')
+MCP_TOOL_TRANSPORTS = _LazyProxy('tools', 'MCP_TOOL_TRANSPORTS')
+NETWORK_TOOL_NAMES = _LazyProxy('tools', 'NETWORK_TOOL_NAMES')
+approved_tool_invocation = _LazyProxy('tools', 'approved_tool_invocation')
+clear_schema_reads = _LazyProxy('tools', 'clear_schema_reads')
+close_mcp_sandbox_dirs = _LazyProxy('tools', 'close_mcp_sandbox_dirs')
+close_outbound_http_clients = _LazyProxy('tools', 'close_outbound_http_clients')
+describe_tool_catalog = _LazyProxy('tools', 'describe_tool_catalog')
+get_tool_context = _LazyProxy('tools', 'get_tool_context')
+has_internet_connection = _LazyProxy('tools', 'has_internet_connection')
+load_configured_mcp_tools = _LazyProxy('tools', 'load_configured_mcp_tools')
+mark_internet_unavailable = _LazyProxy('tools', 'mark_internet_unavailable')
+mark_network_unavailable = _LazyProxy('tools', 'mark_network_unavailable')
+mark_offline = _LazyProxy('tools', 'mark_offline')
+note_network_failure = _LazyProxy('tools', 'note_network_failure')
+ollama_client_kwargs = _LazyProxy('tools', 'ollama_client_kwargs')
+record_network_failure = _LazyProxy('tools', 'record_network_failure')
+record_request_error = _LazyProxy('tools', 'record_request_error')
+record_request_failure = _LazyProxy('tools', 'record_request_failure')
+reset_internet_check_cache = _LazyProxy('tools', 'reset_internet_check_cache')
+reset_internet_check_for_turn = _LazyProxy('tools', 'reset_internet_check_for_turn')
+set_offline = _LazyProxy('tools', 'set_offline')
+set_tool_context = _LazyProxy('tools', 'set_tool_context')
 
 LOCAL_MEDIA_TOOL_NAMES = _LazyProxy("tools", "LOCAL_MEDIA_TOOL_NAMES")
 _append_captured_images_from_tool_results = _LazyProxy(
@@ -1843,5 +1790,5 @@ _append_captured_images_from_tool_results = _LazyProxy(
 _local_image_input_error = _LazyProxy("agent.tool_display", "_local_image_input_error")
 approve_local_capture = _LazyProxy("tools.media", "approve_local_capture")
 clear_captured_images = _LazyProxy("tools.media", "clear_captured_images")
-from agent.memory_context import _run_memory_maintenance
-from agent.task_commands import _run_task_management
+_run_memory_maintenance = _LazyProxy('agent.memory_context', '_run_memory_maintenance')
+from .task_commands import _run_task_management
