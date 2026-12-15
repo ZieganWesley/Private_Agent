@@ -52,11 +52,6 @@ def index_documents(directory: str = ".") -> str:
         str(target),
         index_path=str(target / ".private_agent" / "document_index"),
     )
-    if store is None:
-        return (
-            f"No supported documents were found in '{directory}'. Add .md, .txt, "
-            ".pdf, .docx, .csv or .sqlite files and try again."
-        )
     chunks = list(getattr(store, "documents", []) or [])
     if not chunks:
         return (

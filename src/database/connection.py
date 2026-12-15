@@ -290,6 +290,63 @@ class ConnectionMixin:
                     "CREATE INDEX IF NOT EXISTS idx_tool_calls_session "
                     "ON tool_calls(session_id, id)"
                 )
+                self.conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS personal_todos (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        session_id TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        notes TEXT NOT NULL DEFAULT '',
+                        due_date TEXT,
+                        status TEXT NOT NULL DEFAULT 'open'
+                            CHECK (status IN ('open', 'done')),
+                        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    )
+                    """
+                )
+                self.conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_personal_todos_session "
+                    "ON personal_todos(session_id, status, id)"
+                )
+                self.conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS personal_calendar_events (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        session_id TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        starts_at TEXT NOT NULL,
+                        ends_at TEXT NOT NULL,
+                        location TEXT NOT NULL DEFAULT '',
+                        notes TEXT NOT NULL DEFAULT '',
+                        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    )
+                    """
+                )
+                self.conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_personal_events_session "
+                    "ON personal_calendar_events(session_id, starts_at, id)"
+                )
+                self.conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS personal_email_drafts (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        session_id TEXT NOT NULL,
+                        to_addr TEXT NOT NULL,
+                        subject TEXT NOT NULL,
+                        body TEXT NOT NULL,
+                        status TEXT NOT NULL DEFAULT 'draft'
+                            CHECK (status IN ('draft', 'sent')),
+                        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    )
+                    """
+                )
+                self.conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_personal_drafts_session "
+                    "ON personal_email_drafts(session_id, id)"
+                )
                 self._configure_episode_fts()
                 self.conn.execute(
                     """

@@ -7,6 +7,8 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     import sqlite3
     import threading
+    from collections.abc import Callable
+    from contextlib import AbstractContextManager
 
 
 class ToolCallMixin:
@@ -14,6 +16,7 @@ class ToolCallMixin:
 
     conn: sqlite3.Connection
     _lock: threading.Lock
+    _write_transaction: Callable[[], AbstractContextManager[None]]
 
     def save_tool_call(
         self,
@@ -26,7 +29,7 @@ class ToolCallMixin:
         ok: bool = True,
     ) -> int:
         """Store one executed tool call and return its row id."""
-        with self._lock, self.conn:
+        with self._lock, self._write_transaction():
             cursor = self.conn.execute(
                 "INSERT INTO tool_calls "
                 "(session_id, turn_id, tool_name, arguments, result, status) "

@@ -8,6 +8,7 @@ started in another folder.
 from __future__ import annotations
 
 import pathlib
+import sqlite3
 
 from langchain_core.tools import tool
 
@@ -52,8 +53,6 @@ def _index_has_symbols(root_path: str) -> bool:
     """Return whether the repository index contains any symbols."""
     index_path = pathlib.Path(root_path) / ".private_agent" / "repo_index.db"
     try:
-        import sqlite3
-
         if not index_path.is_file():
             return False
         connection = sqlite3.connect(str(index_path))

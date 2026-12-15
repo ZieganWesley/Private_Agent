@@ -74,10 +74,8 @@ def _clip_tool_text(value: Any, limit: int) -> str:
 
 def _recent_tool_calls_section(memory: Any, session_id: str | None) -> str:
     """Summarize the resumed session's recent tool calls within a fixed budget."""
-    if not session_id or not hasattr(memory, "get_tool_calls"):
+    if not session_id:
         return ""
-    import sqlite3
-
     try:
         rows = memory.get_tool_calls(session_id, limit=TOOL_CALL_CONTEXT_MAX_CALLS)
     except sqlite3.Error, ValueError, OSError:
@@ -215,7 +213,7 @@ def _build_startup_memory_context(
     selected_skills: list[str] = []
     tool_call_section = _recent_tool_calls_section(memory, session_id)
 
-    def render(*, include_tool_calls: bool = True) -> str:
+    def render() -> str:
         parts = [
             f"Stored episodic memories: {episode_count}. "
             f"Showing {len(selected_episodes)} recent summaries.",
@@ -226,7 +224,7 @@ def _build_startup_memory_context(
             *selected_episodes,
             *selected_skills,
         ]
-        if include_tool_calls and tool_call_section:
+        if tool_call_section:
             parts.append(tool_call_section)
         if omitted_episode_count or omitted_skill_count:
             parts.append(
