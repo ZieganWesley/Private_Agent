@@ -313,6 +313,45 @@ def test_background_start_blocks_git_in_a_code_task(tmp_path, monkeypatch):
     assert "checkpoint_code_task" in result
 
 
+def _start_and_wait_terminal(command):
+    with (
+        approved_tool_invocation(),
+        patch("tools.shell.sys.stdin", MagicMock(isatty=lambda: True)),
+    ):
+        result = shell.start_background_process.invoke({"command": command})
+    process_id = result.split()[3]
+    deadline = time.time() + 5
+    status = ""
+    while time.time() < deadline:
+        status = shell.get_background_process_status.invoke({"process_id": process_id})
+        if "status=running" not in status:
+            break
+        time.sleep(0.05)
+    return process_id, status
+
+
+def test_stop_background_process_reports_already_finished_completed(tmp_path):
+    SandboxManager.set_root(str(tmp_path))
+    process_id, status = _start_and_wait_terminal("echo done")
+    assert "status=completed" in status
+    stopped = shell.stop_background_process.invoke({"process_id": process_id})
+    assert "already finished" in stopped
+    assert "status=completed" in stopped
+    assert "not running" not in stopped
+    assert shell._BACKGROUND_PROCESSES[process_id]["status"] == "completed"
+
+
+def test_stop_background_process_reports_already_finished_failed(tmp_path):
+    SandboxManager.set_root(str(tmp_path))
+    process_id, status = _start_and_wait_terminal("false")
+    assert "status=failed" in status
+    stopped = shell.stop_background_process.invoke({"process_id": process_id})
+    assert "already finished" in stopped
+    assert "status=failed" in stopped
+    assert "not running" not in stopped
+    assert shell._BACKGROUND_PROCESSES[process_id]["status"] == "failed"
+
+
 def test_background_tools_follow_permission_sets():
     from agent.permissions import (
         MONITORED_COMMAND_TOOL_NAMES,

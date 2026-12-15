@@ -491,6 +491,11 @@ def stop_background_process(process_id: str) -> str:
         item = _BACKGROUND_PROCESSES.get(process_id)
         if item is None:
             return f"Error: Unknown background process '{process_id}'."
+        if item["status"] in ("completed", "failed"):
+            return (
+                f"Background process {process_id} already finished "
+                f"(status={item['status']}, returncode={item['returncode']})."
+            )
         if item["status"] != "running":
             return (
                 f"Background process {process_id} is not running "
