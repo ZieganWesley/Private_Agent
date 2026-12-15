@@ -10,7 +10,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from sandbox import SandboxManager
-from tools import approved_tool_invocation, shell
+from tools import approved_tool_invocation, get_tool_context, shell
 
 
 @pytest.fixture(autouse=True)
@@ -214,6 +214,114 @@ def test_stop_background_process_escalates_to_sigkill(tmp_path, monkeypatch):
         assert item["status"] == "stopped"
     finally:
         _dispose(process_id)
+
+
+def test_start_background_process_returns_before_the_command_finishes(
+    tmp_path, monkeypatch
+):
+    SandboxManager.set_root(str(tmp_path))
+    with (
+        approved_tool_invocation(),
+        patch("tools.shell.sys.stdin", MagicMock(isatty=lambda: True)),
+    ):
+        started = time.monotonic()
+        result = shell.start_background_process.invoke(
+            {"command": "sleep 30", "timeout": 30}
+        )
+        elapsed = time.monotonic() - started
+    process_id = result.split()[3]
+    try:
+        assert "Started background process" in result
+        assert elapsed < 3.0
+        status = shell.get_background_process_status.invoke({"process_id": process_id})
+        assert "status=running" in status
+    finally:
+        shell.stop_background_process.invoke({"process_id": process_id})
+
+
+def test_background_process_stops_at_its_time_limit(tmp_path, monkeypatch):
+    SandboxManager.set_root(str(tmp_path))
+    with (
+        approved_tool_invocation(),
+        patch("tools.shell.sys.stdin", MagicMock(isatty=lambda: True)),
+    ):
+        result = shell.start_background_process.invoke(
+            {"command": "sleep 30", "timeout": 1}
+        )
+    process_id = result.split()[3]
+    deadline = time.time() + 5
+    status = ""
+    while time.time() < deadline:
+        status = shell.get_background_process_status.invoke({"process_id": process_id})
+        if "status=timed_out" in status:
+            break
+        time.sleep(0.05)
+    assert "status=timed_out" in status
+    assert "returncode=None" not in status
+    assert "not running" in shell.stop_background_process.invoke(
+        {"process_id": process_id}
+    )
+
+
+def test_background_process_limit_reports_a_clear_error(tmp_path, monkeypatch):
+    SandboxManager.set_root(str(tmp_path))
+    monkeypatch.setattr(shell, "_BACKGROUND_MAX_PROCESSES", 1)
+    with (
+        approved_tool_invocation(),
+        patch("tools.shell.sys.stdin", MagicMock(isatty=lambda: True)),
+    ):
+        first = shell.start_background_process.invoke({"command": "sleep 30"})
+        process_id = first.split()[3]
+        try:
+            second = shell.start_background_process.invoke({"command": "sleep 30"})
+            assert "Background process limit reached (1 running)" in second
+            assert "stop_background_process" in second
+        finally:
+            shell.stop_background_process.invoke({"process_id": process_id})
+
+
+def test_background_status_uses_real_newlines(tmp_path, monkeypatch):
+    SandboxManager.set_root(str(tmp_path))
+    with (
+        approved_tool_invocation(),
+        patch("tools.shell.sys.stdin", MagicMock(isatty=lambda: True)),
+    ):
+        result = shell.start_background_process.invoke({"command": "echo hello"})
+    process_id = result.split()[3]
+    deadline = time.time() + 5
+    status = ""
+    while time.time() < deadline:
+        status = shell.get_background_process_status.invoke({"process_id": process_id})
+        if "status=running" not in status:
+            break
+        time.sleep(0.05)
+    assert "status=completed" in status
+    assert "\nRecent output:\n" in status
+    assert "hello" in status
+
+
+def test_background_start_blocks_git_in_a_code_task(tmp_path, monkeypatch):
+    SandboxManager.set_root(str(tmp_path))
+    monkeypatch.setattr(
+        get_tool_context(), "code_task", type("CodeTask", (), {"root": tmp_path})()
+    )
+    with (
+        approved_tool_invocation(),
+        patch("tools.shell.sys.stdin", MagicMock(isatty=lambda: True)),
+    ):
+        result = shell.start_background_process.invoke({"command": "git status"})
+    assert "checkpoint_code_task" in result
+
+
+def test_background_tools_follow_permission_sets():
+    from agent.permissions import (
+        MONITORED_COMMAND_TOOL_NAMES,
+        MUTATING_TOOL_NAMES,
+    )
+
+    assert "start_background_process" in MUTATING_TOOL_NAMES
+    assert "stop_background_process" in MUTATING_TOOL_NAMES
+    assert "start_background_process" in MONITORED_COMMAND_TOOL_NAMES
 
 
 def test_stop_background_process_tolerates_vanished_group(tmp_path, monkeypatch):

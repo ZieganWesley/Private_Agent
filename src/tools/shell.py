@@ -217,6 +217,10 @@ _BACKGROUND_PROCESS_LOCK = threading.RLock()
 _BACKGROUND_PROCESSES: dict[str, dict] = {}
 # Seconds a background group gets to exit after SIGTERM before SIGKILL.
 _BACKGROUND_STOP_GRACE_SECONDS = 5.0
+_BACKGROUND_MAX_PROCESSES = 8
+_BACKGROUND_MAX_TRACKED = 50
+_BACKGROUND_MAX_RUNTIME_SECONDS = 3600
+_BACKGROUND_OUTPUT_TAIL_CHARS = 4000
 
 
 def _background_process_count() -> int:
@@ -227,6 +231,21 @@ def _background_process_count() -> int:
         )
 
 
+def _close_background_output(item: dict) -> None:
+    handle = item.get("stdout_handle")
+    if handle is not None:
+        with contextlib.suppress(OSError):
+            handle.close()
+        item["stdout_handle"] = None
+
+
+def _cancel_background_timer(item: dict) -> None:
+    timer = item.get("timer")
+    if timer is not None:
+        timer.cancel()
+        item["timer"] = None
+
+
 def _reap_background_processes() -> None:
     with _BACKGROUND_PROCESS_LOCK:
         for item in _BACKGROUND_PROCESSES.values():
@@ -235,11 +254,46 @@ def _reap_background_processes() -> None:
                 item["status"] = "completed" if process.returncode == 0 else "failed"
                 item["returncode"] = process.returncode
                 item["ended_at"] = time.time()
-                handle = item.get("stdout_handle")
-                if handle is not None:
-                    with contextlib.suppress(OSError):
-                        handle.close()
-                    item["stdout_handle"] = None
+                _cancel_background_timer(item)
+                _close_background_output(item)
+
+
+def _prune_background_history() -> None:
+    """Drop the oldest finished records and their output files."""
+    excess = len(_BACKGROUND_PROCESSES) - _BACKGROUND_MAX_TRACKED
+    if excess <= 0:
+        return
+    finished = sorted(
+        (
+            item
+            for item in _BACKGROUND_PROCESSES.values()
+            if item["status"] != "running"
+        ),
+        key=lambda item: item.get("ended_at") or item.get("started_at") or 0,
+    )
+    for item in finished[:excess]:
+        _BACKGROUND_PROCESSES.pop(item["process_id"], None)
+        with contextlib.suppress(OSError):
+            os.unlink(item["output_path"])
+
+
+def _expire_background_process(process_id: str) -> None:
+    """Stop a background process that reached its run-time limit."""
+    with _BACKGROUND_PROCESS_LOCK:
+        item = _BACKGROUND_PROCESSES.get(process_id)
+        if item is None or item["status"] != "running":
+            return
+        process = item["process"]
+    _stop_background_group(process)
+    with _BACKGROUND_PROCESS_LOCK:
+        item = _BACKGROUND_PROCESSES.get(process_id)
+        if item is None or item["status"] != "running":
+            return
+        item["status"] = "timed_out"
+        item["returncode"] = process.returncode
+        item["ended_at"] = time.time()
+        item["timer"] = None
+        _close_background_output(item)
 
 
 def _signal_background_group(pgid: int, sig: int) -> bool:
@@ -285,15 +339,24 @@ def _stop_background_group(process: subprocess.Popen) -> None:
         process.wait(timeout=_BACKGROUND_STOP_GRACE_SECONDS)
 
 
-def _read_background_output(item: dict, tail: int = 4000) -> str:
+def _read_background_output(
+    item: dict, tail: int = _BACKGROUND_OUTPUT_TAIL_CHARS
+) -> str:
+    """Read only the tail of the output file, in bounded memory."""
     try:
-        with open(item["output_path"], encoding="utf-8", errors="replace") as handle:
+        size = os.path.getsize(item["output_path"])
+        with open(item["output_path"], "rb") as handle:
+            if size > tail * 4:
+                handle.seek(size - tail * 4)
             data = handle.read()
     except OSError as exc:
         return f"Output unavailable: {exc}"
-    if len(data) > tail:
-        return data[-tail:]
-    return data
+    text = data.decode("utf-8", errors="replace")
+    if len(text) > tail:
+        return (
+            text[-tail:] + f"\n[Output truncated: showing the last {tail} characters.]"
+        )
+    return text
 
 
 @tool(args_schema=StartBackgroundProcessInput)
@@ -315,23 +378,43 @@ def start_background_process(command: str, timeout: int | None = None) -> str:
                 "Error: Command execution requires explicit approval through the "
                 "central permission policy; no command was run."
             )
+        if get_tool_context().code_task is not None and "git" in (
+            shell_command_programs(command)
+        ):
+            return (
+                "Error: Use checkpoint_code_task for local code-task checkpoints; "
+                "manual Git commands are disabled."
+            )
+        if _background_process_count() >= _BACKGROUND_MAX_PROCESSES:
+            return (
+                f"Error: Background process limit reached ({_BACKGROUND_MAX_PROCESSES} "
+                "running). Stop one with stop_background_process first."
+            )
         use_shell = requires_shell_interpreter(command)
         sandbox_root = (
             get_tool_context().code_task.root
             if get_tool_context().code_task is not None
             else SandboxManager.get_root()
         )
+        launch_args = command_args
         if use_shell:
-            command = f"cd {shlex.quote(_current_shell_cwd(sandbox_root))} && {command}"
-            command_args = [
+            launch_command = (
+                f"cd {shlex.quote(_current_shell_cwd(sandbox_root))} && {command}"
+            )
+            launch_args = [
                 _SANDBOX_SHELL,
                 "-c",
-                _sandbox_shell_script(command, sandbox_root),
+                _sandbox_shell_script(launch_command, sandbox_root),
             ]
         isolated_command, environment = code_tasks._isolated_command(
-            command_args,
+            launch_args,
             sandbox_root,
             allow_network=_sandbox_network_allowed(),
+        )
+        effective_timeout = (
+            SHELL_COMMAND_TIMEOUT
+            if timeout is None
+            else max(1, min(int(timeout), _BACKGROUND_MAX_RUNTIME_SECONDS))
         )
         process_id = uuid.uuid4().hex[:12]
         output_handle = tempfile.NamedTemporaryFile(  # noqa: SIM115
@@ -350,6 +433,10 @@ def start_background_process(command: str, timeout: int | None = None) -> str:
             start_new_session=True,
         )
         started_at = time.time()
+        timer = threading.Timer(
+            effective_timeout, _expire_background_process, args=(process_id,)
+        )
+        timer.daemon = True
         with _BACKGROUND_PROCESS_LOCK:
             _BACKGROUND_PROCESSES[process_id] = {
                 "process_id": process_id,
@@ -362,15 +449,16 @@ def start_background_process(command: str, timeout: int | None = None) -> str:
                 "output_path": output_path,
                 "stdout_handle": stdout_handle,
                 "ended_at": None,
+                "timeout": effective_timeout,
+                "timer": timer,
             }
-        if timeout is not None:
-            with contextlib.suppress(subprocess.TimeoutExpired):
-                process.wait(timeout=timeout)
-            _reap_background_processes()
+            timer.start()
+            _prune_background_history()
         running = _background_process_count()
         return (
             f"Started background process {process_id} (pid {process.pid}). "
-            f"Running background processes: {running}."
+            f"Running background processes: {running}. "
+            f"Stops after {effective_timeout} seconds."
         )
     except (OSError, ValueError, RuntimeError) as exc:
         return f"Error starting background process: {exc}"
@@ -390,8 +478,8 @@ def get_background_process_status(process_id: str) -> str:
         running = _background_process_count()
     return (
         f"Process {process_id}: status={status}, pid={item['pid']}, "
-        f"returncode={returncode}, running_background_processes={running}.\\n"
-        f"Recent output:\\n{output}"
+        f"returncode={returncode}, running_background_processes={running}.\n"
+        f"Recent output:\n{output}"
     )
 
 
@@ -403,16 +491,18 @@ def stop_background_process(process_id: str) -> str:
         item = _BACKGROUND_PROCESSES.get(process_id)
         if item is None:
             return f"Error: Unknown background process '{process_id}'."
+        if item["status"] != "running":
+            return (
+                f"Background process {process_id} is not running "
+                f"(status={item['status']})."
+            )
         process = item["process"]
+        _cancel_background_timer(item)
         _stop_background_group(process)
         item["status"] = "stopped"
         item["returncode"] = process.returncode
         item["ended_at"] = time.time()
-        handle = item.get("stdout_handle")
-        if handle is not None:
-            with contextlib.suppress(OSError):
-                handle.close()
-            item["stdout_handle"] = None
+        _close_background_output(item)
         _reap_background_processes()
         running = _background_process_count()
     return f"Stopped background process {process_id}. Running background processes: {running}."
@@ -432,7 +522,7 @@ def list_background_processes() -> str:
         lines.append(
             f"- {item['process_id']} (pid {item['pid']}): {item['status']} - {item['command']}"
         )
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def background_process_indicator() -> str:

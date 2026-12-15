@@ -85,6 +85,13 @@ today and links to the docs that own each detail.
   to the workspace (`max_read_file_bytes`, `file_read_chunk_bytes`).
 - Shell tool: explicit approval, timeout (`shell_command_timeout_seconds`) and
   sandbox isolation; risky programs need extra confirmation.
+- Background processes: `start_background_process` starts an approved command
+  in the same sandbox and returns at once. `get_background_process_status`,
+  `list_background_processes` and `stop_background_process` inspect or stop it.
+  Starts and stops use the same approval rules as shell commands, at most 8
+  processes run at once, status shows only a bounded output tail, and each
+  process stops when its run-time limit expires (configured shell timeout by
+  default, at most 3600 seconds).
 - Network and web tools: search (SearxNG or DuckDuckGo), page fetch with
   redirect and size caps, and download with executable/script extensions
   refused.

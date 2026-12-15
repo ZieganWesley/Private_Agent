@@ -74,7 +74,10 @@ class StartBackgroundProcessInput(BaseModel):
     timeout: int | None = Field(
         None,
         ge=1,
-        description="Optional startup timeout in seconds.",
+        description=(
+            "Maximum run time in seconds before the process is stopped "
+            "(capped at 3600; defaults to the configured shell timeout)."
+        ),
     )
 
 

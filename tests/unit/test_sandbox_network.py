@@ -2,6 +2,7 @@ import re
 import shutil
 import subprocess
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
@@ -10,6 +11,15 @@ import code_tasks
 import tools.shell as shell
 from sandbox import SandboxManager
 from tools import approved_tool_invocation, get_tool_context
+
+
+def _wait_for_background_process(process_id, timeout=10.0):
+    deadline = time.time() + timeout
+    status = shell.get_background_process_status.invoke({"process_id": process_id})
+    while time.time() < deadline and "status=running" in status:
+        time.sleep(0.05)
+        status = shell.get_background_process_status.invoke({"process_id": process_id})
+    return status
 
 
 class _NetworkHandler(BaseHTTPRequestHandler):
@@ -123,9 +133,7 @@ def test_shell_and_background_tools_honor_network_permission(
             )
         denied_match = re.search(r"Started background process ([0-9a-f]+)", denied_bg)
         assert denied_match is not None
-        denied_status = shell.get_background_process_status.invoke(
-            {"process_id": denied_match.group(1)}
-        )
+        denied_status = _wait_for_background_process(denied_match.group(1))
         assert "status=failed" in denied_status
         assert "sandbox-network-ok" not in denied_status
 
@@ -136,9 +144,7 @@ def test_shell_and_background_tools_honor_network_permission(
             )
         allowed_match = re.search(r"Started background process ([0-9a-f]+)", allowed_bg)
         assert allowed_match is not None
-        allowed_status = shell.get_background_process_status.invoke(
-            {"process_id": allowed_match.group(1)}
-        )
+        allowed_status = _wait_for_background_process(allowed_match.group(1))
         assert "status=completed" in allowed_status
         assert "sandbox-network-ok" in allowed_status
     finally:

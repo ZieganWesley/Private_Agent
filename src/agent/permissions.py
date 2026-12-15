@@ -19,6 +19,8 @@ MUTATING_TOOL_NAMES = frozenset(
         "rename_workspace_file",
         "delete_workspace_file",
         "run_shell_command",
+        "start_background_process",
+        "stop_background_process",
         "download_web_file",
         "delete_chat_history_from_sqlite",
         "delete_chat_history_entry_from_sqlite",
@@ -34,6 +36,7 @@ MUTATING_TOOL_NAMES = frozenset(
 MONITORED_COMMAND_TOOL_NAMES = frozenset(
     {
         "run_shell_command",
+        "start_background_process",
         "run_project_unit_tests",
         "checkpoint_code_task",
         "finalize_code_task",
@@ -590,7 +593,7 @@ async def authorize_network_research(
 def _permission_rule_target(name: str, args: Any) -> str:
     if not isinstance(args, dict):
         return ""
-    if name == "run_shell_command":
+    if name in {"run_shell_command", "start_background_process"}:
         return str(args.get("command", ""))
     for key in ("file_path", "path", "dir_path", "target_path"):
         if key in args and args.get(key) is not None:
