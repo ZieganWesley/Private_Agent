@@ -17,7 +17,7 @@ import contextlib
 import sys
 from collections.abc import Sequence
 from getpass import getpass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from config import (
     APP_CONFIG,
@@ -45,7 +45,23 @@ remote_allowed = _LazyProxy("providers.endpoints", "remote_allowed")
 TransportChatModel = _LazyProxy("providers.transport_model", "TransportChatModel")
 
 console = _LazyProxy("agent.console", "console")
-LocalRuntime = _LazyProxy("agent.local_runtimes", "LocalRuntime")
+if TYPE_CHECKING:
+    from agent.local_runtimes import LocalRuntime
+    from agent.model_catalog import (
+        DEFAULT_CATALOG_TTL_SECONDS,
+        ModelCatalog,
+        ModelRecord,
+        RequestLimits,
+    )
+else:
+    LocalRuntime = _LazyProxy("agent.local_runtimes", "LocalRuntime")
+    DEFAULT_CATALOG_TTL_SECONDS = _LazyProxy(
+        "agent.model_catalog", "DEFAULT_CATALOG_TTL_SECONDS"
+    )
+    ModelCatalog = _LazyProxy("agent.model_catalog", "ModelCatalog")
+    ModelRecord = _LazyProxy("agent.model_catalog", "ModelRecord")
+    RequestLimits = _LazyProxy("agent.model_catalog", "RequestLimits")
+
 _is_loopback_url = _LazyProxy("agent.local_runtimes", "_is_loopback_url")
 discover_local_runtimes = _LazyProxy("agent.local_runtimes", "discover_local_runtimes")
 detect_openai_compatible_capabilities = _LazyProxy(
@@ -54,12 +70,6 @@ detect_openai_compatible_capabilities = _LazyProxy(
 detect_openai_compatible_model_record = _LazyProxy(
     "agent.model_capabilities", "detect_openai_compatible_model_record"
 )
-DEFAULT_CATALOG_TTL_SECONDS = _LazyProxy(
-    "agent.model_catalog", "DEFAULT_CATALOG_TTL_SECONDS"
-)
-ModelCatalog = _LazyProxy("agent.model_catalog", "ModelCatalog")
-ModelRecord = _LazyProxy("agent.model_catalog", "ModelRecord")
-RequestLimits = _LazyProxy("agent.model_catalog", "RequestLimits")
 _create_openai_compatible_chat_model = _LazyProxy(
     "agent.providers", "create_openai_compatible_chat_model"
 )
@@ -454,43 +464,6 @@ def fetch_local_chat_models() -> list[str]:
             seen.add(model_name)
             chat_models.append(model_name)
     return chat_models
-
-
-class _LazyProxy:
-    __slots__ = ("_module", "_attr", "_value", "_loaded")
-
-    def __init__(self, module_path, attr_name):
-        self._module = module_path
-        self._attr = attr_name
-        self._value = None
-        self._loaded = False
-
-    def _load(self):
-        if not self._loaded:
-            import importlib
-
-            module = importlib.import_module(self._module)
-            self._value = getattr(module, self._attr)
-            self._loaded = True
-        return self._value
-
-    def __getattr__(self, item):
-        return getattr(self._load(), item)
-
-    def __setattr__(self, name, value):
-        if name in self.__slots__:
-            object.__setattr__(self, name, value)
-        else:
-            setattr(self._load(), name, value)
-
-    def __call__(self, *args, **kwargs):
-        return self._load()(*args, **kwargs)
-
-    def __bool__(self) -> bool:
-        return bool(self._load())
-
-    def __repr__(self):
-        return repr(self._load())
 
 
 _public_only_async_client = _LazyProxy("tools", "_public_only_async_client")

@@ -72,6 +72,8 @@ class PersonalMixin:
         self, session_id: str, *, status: str = "open", limit: int = 50
     ) -> list[dict]:
         """List this session's todos, oldest due date first."""
+        where: str
+        params: tuple[str, ...]
         if status == "all":
             where, params = "session_id = ?", (session_id,)
         else:

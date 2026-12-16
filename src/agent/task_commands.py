@@ -15,6 +15,7 @@ import subprocess
 import sys
 import time
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 from urllib.parse import urlsplit, urlunsplit
 
 from rich.panel import Panel
@@ -23,7 +24,11 @@ from rich.table import Table
 from agent.lazy_imports import _LazyProxy
 from config import CODE_OUTPUT_ROOT
 
-PersistentMemory = _LazyProxy("database", "PersistentMemory")
+if TYPE_CHECKING:
+    from database import PersistentMemory
+else:
+    PersistentMemory = _LazyProxy("database", "PersistentMemory")
+
 SandboxManager = _LazyProxy("sandbox", "SandboxManager")
 from ui.markdown_view import markdown_renderable
 
@@ -1066,43 +1071,6 @@ def _approved_coding_task_scope(
     if scope.get("network_access") is not _coding_allows_command_network(access_level):
         return None
     return scope
-
-
-class _LazyProxy:
-    __slots__ = ("_module", "_attr", "_value", "_loaded")
-
-    def __init__(self, module_path, attr_name):
-        self._module = module_path
-        self._attr = attr_name
-        self._value = None
-        self._loaded = False
-
-    def _load(self):
-        if not self._loaded:
-            import importlib
-
-            module = importlib.import_module(self._module)
-            self._value = getattr(module, self._attr)
-            self._loaded = True
-        return self._value
-
-    def __getattr__(self, item):
-        return getattr(self._load(), item)
-
-    def __setattr__(self, name, value):
-        if name in self.__slots__:
-            object.__setattr__(self, name, value)
-        else:
-            setattr(self._load(), name, value)
-
-    def __call__(self, *args, **kwargs):
-        return self._load()(*args, **kwargs)
-
-    def __bool__(self) -> bool:
-        return bool(self._load())
-
-    def __repr__(self):
-        return repr(self._load())
 
 
 get_tool_context = _LazyProxy("tools", "get_tool_context")

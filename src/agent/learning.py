@@ -6,7 +6,7 @@ import logging
 import re
 import sqlite3
 import sys
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from agent.lazy_imports import _LazyProxy
 
@@ -21,7 +21,11 @@ from config import (
     MAX_SKILL_PREVIEW_CHARS,
 )
 
-PersistentMemory = _LazyProxy("database", "PersistentMemory")
+if TYPE_CHECKING:
+    from database import PersistentMemory
+else:
+    PersistentMemory = _LazyProxy("database", "PersistentMemory")
+
 create_skill_file = _LazyProxy("skills", "create_skill_file")
 from ui.console import confirm_prompt_text
 

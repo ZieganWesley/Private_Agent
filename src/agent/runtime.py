@@ -18,11 +18,20 @@ from dataclasses import dataclass
 from typing import Any, TYPE_CHECKING
 from .lazy_imports import _LazyModule, _LazyProxy
 
-AIMessage = _LazyProxy("langchain_core.messages", "AIMessage")
-AIMessageChunk = _LazyProxy("langchain_core.messages", "AIMessageChunk")
-HumanMessage = _LazyProxy("langchain_core.messages", "HumanMessage")
-SystemMessage = _LazyProxy("langchain_core.messages", "SystemMessage")
-ToolMessage = _LazyProxy("langchain_core.messages", "ToolMessage")
+if TYPE_CHECKING:
+    from langchain_core.messages import (
+        AIMessage,
+        AIMessageChunk,
+        HumanMessage,
+        SystemMessage,
+        ToolMessage,
+    )
+else:
+    AIMessage = _LazyProxy("langchain_core.messages", "AIMessage")
+    AIMessageChunk = _LazyProxy("langchain_core.messages", "AIMessageChunk")
+    HumanMessage = _LazyProxy("langchain_core.messages", "HumanMessage")
+    SystemMessage = _LazyProxy("langchain_core.messages", "SystemMessage")
+    ToolMessage = _LazyProxy("langchain_core.messages", "ToolMessage")
 InMemoryHistory = _LazyProxy("prompt_toolkit.history", "InMemoryHistory")
 Table = _LazyProxy("rich.table", "Table")
 capability_packs = _LazyModule("agent.capabilities")
@@ -78,7 +87,13 @@ from config import (
 )
 from .lazy_imports import _LazyProxy
 
-PersistentMemory = _LazyProxy("database", "PersistentMemory")
+if TYPE_CHECKING:
+    from database import PersistentMemory
+    from .session.session_types import SessionSetup
+else:
+    PersistentMemory = _LazyProxy("database", "PersistentMemory")
+    SessionSetup = _LazyProxy("agent.session.session_types", "SessionSetup")
+
 Event = _LazyProxy("core.events", "Event")
 ToolFinished = _LazyProxy("core.events", "ToolFinished")
 ToolStarted = _LazyProxy("core.events", "ToolStarted")
@@ -226,7 +241,6 @@ _summarize_and_save_session = _LazyProxy(
 ProviderPreference = _LazyProxy("agent.session.session_types", "ProviderPreference")
 ProviderSelection = _LazyProxy("agent.session.session_types", "ProviderSelection")
 SessionRuntime = _LazyProxy("agent.session.session_types", "SessionRuntime")
-SessionSetup = _LazyProxy("agent.session.session_types", "SessionSetup")
 _invoke_with_status = _LazyProxy("agent.streaming", "_invoke_with_status")
 _visible_chunk_text = _LazyProxy("agent.streaming", "_visible_chunk_text")
 _approved_coding_task_scope = _LazyProxy(
@@ -1918,19 +1932,20 @@ _redact_sensitive_values = _LazyProxy("agent.tool_display", "_redact_sensitive_v
 _redact_tool_arguments = _LazyProxy("agent.tool_display", "_redact_tool_arguments")
 _tool_log_redactions = _LazyProxy("agent.tool_display", "_tool_log_redactions")
 _tool_result_is_error = _LazyProxy("agent.tool_display", "_tool_result_is_error")
-CodeTaskWorkspace = _LazyProxy("code_tasks", "CodeTaskWorkspace")
-checkpoint_code_task = _LazyProxy("code_tasks", "checkpoint_code_task")
-finalize_code_task = _LazyProxy("code_tasks", "finalize_code_task")
-run_project_unit_tests = _LazyProxy("code_tasks", "run_project_unit_tests")
-load_skills_from_folder = _LazyProxy("skills", "load_skills_from_folder")
-match_skill_by_relevancy = _LazyProxy("skills", "match_skill_by_relevancy")
-AVAILABLE_TOOLS = _LazyProxy("tools", "AVAILABLE_TOOLS")
-LOCAL_ONLY_NETWORK_TOOL_NAMES = _LazyProxy("tools", "LOCAL_ONLY_NETWORK_TOOL_NAMES")
-MCP_TOOL_NAMES = _LazyProxy("tools", "MCP_TOOL_NAMES")
-MCP_TOOL_SOURCES = _LazyProxy("tools", "MCP_TOOL_SOURCES")
-MCP_TOOL_TRANSPORTS = _LazyProxy("tools", "MCP_TOOL_TRANSPORTS")
-NETWORK_TOOL_NAMES = _LazyProxy("tools", "NETWORK_TOOL_NAMES")
-approved_tool_invocation = _LazyProxy("tools", "approved_tool_invocation")
+if not TYPE_CHECKING:
+    CodeTaskWorkspace = _LazyProxy("code_tasks", "CodeTaskWorkspace")
+    checkpoint_code_task = _LazyProxy("code_tasks", "checkpoint_code_task")
+    finalize_code_task = _LazyProxy("code_tasks", "finalize_code_task")
+    run_project_unit_tests = _LazyProxy("code_tasks", "run_project_unit_tests")
+    load_skills_from_folder = _LazyProxy("skills", "load_skills_from_folder")
+    match_skill_by_relevancy = _LazyProxy("skills", "match_skill_by_relevancy")
+    AVAILABLE_TOOLS = _LazyProxy("tools", "AVAILABLE_TOOLS")
+    LOCAL_ONLY_NETWORK_TOOL_NAMES = _LazyProxy("tools", "LOCAL_ONLY_NETWORK_TOOL_NAMES")
+    MCP_TOOL_NAMES = _LazyProxy("tools", "MCP_TOOL_NAMES")
+    MCP_TOOL_SOURCES = _LazyProxy("tools", "MCP_TOOL_SOURCES")
+    MCP_TOOL_TRANSPORTS = _LazyProxy("tools", "MCP_TOOL_TRANSPORTS")
+    NETWORK_TOOL_NAMES = _LazyProxy("tools", "NETWORK_TOOL_NAMES")
+    approved_tool_invocation = _LazyProxy("tools", "approved_tool_invocation")
 clear_schema_reads = _LazyProxy("tools", "clear_schema_reads")
 close_mcp_sandbox_dirs = _LazyProxy("tools", "close_mcp_sandbox_dirs")
 close_outbound_http_clients = _LazyProxy("tools", "close_outbound_http_clients")

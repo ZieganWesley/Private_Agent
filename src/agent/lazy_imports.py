@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import importlib
 import inspect
-from typing import Any
+from typing import Any, cast
 
 
 class _LazyProxy:
@@ -248,5 +248,5 @@ def _patched_iscoroutinefunction(obj):
     return _original_iscoroutinefunction(obj)
 
 
-inspect.isfunction = _patched_isfunction
-inspect.iscoroutinefunction = _patched_iscoroutinefunction
+inspect.isfunction = cast(Any, _patched_isfunction)
+inspect.iscoroutinefunction = cast(Any, _patched_iscoroutinefunction)
