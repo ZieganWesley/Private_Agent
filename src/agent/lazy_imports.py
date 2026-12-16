@@ -62,6 +62,9 @@ class _LazyProxy:
     def __eq__(self, other: Any) -> bool:
         return self._load() == other
 
+    def __hash__(self) -> int:
+        return hash(self._load())
+
     def __ne__(self, other: Any) -> bool:
         return self._load() != other
 
