@@ -95,10 +95,22 @@ def list_microphone_devices() -> str:
     try:
         sd = importlib.import_module("sounddevice")
     except ImportError:
-        return (
-            "Microphone capture is optional. Install media support with "
-            "`python -m pip install '.[media]'`."
-        )
+        from utils.optional_dependencies import handle_missing_library
+
+        if not handle_missing_library(
+            "sounddevice", console=console, command="list_microphone_devices"
+        ):
+            return (
+                "Microphone capture is optional. Install media support with "
+                "`python -m pip install '.[media]'`."
+            )
+        try:
+            sd = importlib.import_module("sounddevice")
+        except ImportError:
+            return (
+                "Microphone capture is optional. Install media support with "
+                "`python -m pip install '.[media]'`."
+            )
     try:
         devices = sd.query_devices()
         available = [
@@ -236,10 +248,22 @@ def load_workspace_video(file_path: str) -> str:
     try:
         cv2 = importlib.import_module("cv2")
     except ImportError:
-        return (
-            "Video sampling is optional. Install media support with "
-            "`python -m pip install '.[media]'`."
-        )
+        from utils.optional_dependencies import handle_missing_library
+
+        if not handle_missing_library(
+            "cv2", console=console, command="load_workspace_video"
+        ):
+            return (
+                "Video sampling is optional. Install media support with "
+                "`python -m pip install '.[media]'`."
+            )
+        try:
+            cv2 = importlib.import_module("cv2")
+        except ImportError:
+            return (
+                "Video sampling is optional. Install media support with "
+                "`python -m pip install '.[media]'`."
+            )
     if os.path.splitext(file_path)[1].lower() not in {
         ".mp4",
         ".mov",
@@ -347,10 +371,22 @@ def _load_local_whisper_model():
     try:
         faster_whisper = importlib.import_module("faster_whisper")
     except ImportError as exc:
-        raise RuntimeError(
-            "Offline transcription support is unavailable. Install media dependencies "
-            "with `python -m pip install '.[media]'`."
-        ) from exc
+        from utils.optional_dependencies import handle_missing_library
+
+        if not handle_missing_library(
+            "faster_whisper", console=console, command="transcribe_workspace_audio"
+        ):
+            raise RuntimeError(
+                "Offline transcription support is unavailable. Install media dependencies "
+                "with `python -m pip install '.[media]'`."
+            ) from exc
+        try:
+            faster_whisper = importlib.import_module("faster_whisper")
+        except ImportError as retry_exc:
+            raise RuntimeError(
+                "Offline transcription support is unavailable. Install media dependencies "
+                "with `python -m pip install '.[media]'`."
+            ) from retry_exc
     return faster_whisper.WhisperModel(
         model_path,
         device="cpu",
@@ -418,10 +454,22 @@ def capture_webcam_image(device_index: int = DEFAULT_CAMERA_DEVICE_INDEX) -> str
     try:
         cv2 = importlib.import_module("cv2")
     except ImportError:
-        return (
-            "Camera capture is optional. Install media support with "
-            "`python -m pip install '.[media]'`."
-        )
+        from utils.optional_dependencies import handle_missing_library
+
+        if not handle_missing_library(
+            "cv2", console=console, command="capture_webcam_image"
+        ):
+            return (
+                "Camera capture is optional. Install media support with "
+                "`python -m pip install '.[media]'`."
+            )
+        try:
+            cv2 = importlib.import_module("cv2")
+        except ImportError:
+            return (
+                "Camera capture is optional. Install media support with "
+                "`python -m pip install '.[media]'`."
+            )
     global _image_capture_count
     with _image_lock:
         if _image_capture_count >= MAX_IMAGES_PER_TURN:
@@ -479,10 +527,23 @@ def load_workspace_image(file_path: str) -> str:
         cv2 = importlib.import_module("cv2")
         np = importlib.import_module("numpy")
     except ImportError:
-        return (
-            "Image loading is optional. Install media support with "
-            "`python -m pip install '.[media]'`."
-        )
+        from utils.optional_dependencies import handle_missing_library
+
+        if not handle_missing_library(
+            "cv2", console=console, command="load_workspace_image"
+        ):
+            return (
+                "Image loading is optional. Install media support with "
+                "`python -m pip install '.[media]'`."
+            )
+        try:
+            cv2 = importlib.import_module("cv2")
+            np = importlib.import_module("numpy")
+        except ImportError:
+            return (
+                "Image loading is optional. Install media support with "
+                "`python -m pip install '.[media]'`."
+            )
 
     if os.path.splitext(file_path)[1].lower() not in {
         ".jpg",
@@ -583,10 +644,22 @@ def record_microphone_audio(
     try:
         sd = importlib.import_module("sounddevice")
     except ImportError:
-        return (
-            "Microphone capture is optional. Install media support with "
-            "`python -m pip install '.[media]'`."
-        )
+        from utils.optional_dependencies import handle_missing_library
+
+        if not handle_missing_library(
+            "sounddevice", console=console, command="record_microphone_audio"
+        ):
+            return (
+                "Microphone capture is optional. Install media support with "
+                "`python -m pip install '.[media]'`."
+            )
+        try:
+            sd = importlib.import_module("sounddevice")
+        except ImportError:
+            return (
+                "Microphone capture is optional. Install media support with "
+                "`python -m pip install '.[media]'`."
+            )
 
     model_path = os.environ.get("PRIVATE_AGENT_WHISPER_MODEL_PATH") or os.environ.get(
         "PRIVATE_AGENT_AUDIO_MODEL_PATH"

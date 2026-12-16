@@ -77,6 +77,12 @@ def prompt_install_library(
         from ui.console import console as shared_console
 
         console = shared_console
+    try:
+        interactive = bool(sys.stdin.isatty())
+    except AttributeError, ValueError, OSError:
+        interactive = False
+    if not interactive and not getattr(console, "_force_prompt", False):
+        return False
     module = module_name_for(library)
     package = package_name_for(library)
     try:
