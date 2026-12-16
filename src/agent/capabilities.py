@@ -145,15 +145,8 @@ _register(
         "list_personal_todos",
         "update_personal_todo",
         "delete_personal_todo",
-        "create_calendar_event",
-        "list_calendar_events",
-        "update_calendar_event",
-        "delete_calendar_event",
-        "draft_email",
-        "list_email_drafts",
-        "send_email",
     },
-    "Personal todos, events and email drafts stay local; ask before sending.",
+    "Personal todos stay local in SQLite; ask before changing them.",
 )
 _register(
     "Memory",
@@ -196,8 +189,7 @@ _MEMORY_RE = re.compile(
     re.IGNORECASE,
 )
 _PERSONAL_RE = re.compile(
-    r"\b(todos?|to-do|remind(?:er)?|calendar|events?|meetings?|appointments?|"
-    r"emails?|e-mails?|mailbox|inbox|drafts?)\b",
+    r"\b(todos?|to-do|remind(?:er)?)\b",
     re.IGNORECASE,
 )
 _HELPER_RE = re.compile(

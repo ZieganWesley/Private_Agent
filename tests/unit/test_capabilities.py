@@ -66,7 +66,7 @@ def test_all_registered_tools_preserved():
     out = capabilities.filter_tools_list(
         objs,
         "/code /research /plan fix and search https://example.com weather image "
-        "chat history record audio todo calendar email",
+        "chat history record audio todo reminder",
     )
     out_names = {t.name for t in out}
     assert set(names).issubset(out_names)

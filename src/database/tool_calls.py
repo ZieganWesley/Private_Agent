@@ -27,8 +27,13 @@ class ToolCallMixin:
         result: str,
         *,
         ok: bool = True,
+        status: str | None = None,
     ) -> int:
         """Store one executed tool call and return its row id."""
+        if status is None:
+            status = "ok" if ok else "error"
+        elif status not in {"ok", "error", "denied", "blocked"}:
+            status = "error"
         with self._lock, self._write_transaction():
             cursor = self.conn.execute(
                 "INSERT INTO tool_calls "
@@ -40,7 +45,7 @@ class ToolCallMixin:
                     tool_name,
                     arguments,
                     result,
-                    "ok" if ok else "error",
+                    status,
                 ),
             )
             return int(cursor.lastrowid or 0)

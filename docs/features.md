@@ -91,7 +91,9 @@ today and links to the docs that own each detail.
   Starts and stops use the same approval rules as shell commands, at most 8
   processes run at once, status shows only a bounded output tail, and each
   process stops when its run-time limit expires (configured shell timeout by
-  default, at most 3600 seconds).
+  default, at most 3600 seconds). Stopping a process that already finished
+  reports its final status instead of hiding it, and stale `bg-*.log` output
+  files from earlier sessions are removed at startup.
 - Network and web tools: search (SearxNG or DuckDuckGo), page fetch with
   redirect and size caps, and download with executable/script extensions
   refused.
@@ -116,20 +118,12 @@ today and links to the docs that own each detail.
   `delete_personal_todo` keep a local todo list in SQLite, scoped to the
   session. A todo has a title, optional notes, an optional due date and the
   states `open` and `done`.
-- `create_calendar_event`, `list_calendar_events`, `update_calendar_event` and
-  `delete_calendar_event` keep local calendar events. Times use ISO 8601; a
-  missing end is one hour after the start, and an end before the start is
-  refused. These events do not sync with an external calendar.
-- `draft_email` and `list_email_drafts` save drafts in SQLite and never send
-  them. `send_email` sends one saved draft through the SMTP account in the
-  environment; without that account it says so and keeps the draft. See
-  [configuration.md](configuration.md#environment-variables).
-- Personal changes ask for approval in `auto` mode. `send_email` and the two
-  delete tools are approval-gated, and `send_email` also needs the turn's
-  network consent. A failed send or a bad date returns the reason, and saved
-  data stays intact.
+- Calendar and email tools are not part of this agent. Todos stay local and
+  never leave the machine.
+- Personal changes ask for approval in `auto` mode. A bad date returns the
+  reason, and saved data stays intact.
 - The tools appear in the `Personal` capability pack, which turns on when a
-  turn mentions todo, calendar, event, meeting or email.
+  turn mentions a todo, to-do or reminder.
 
 ## Memory, sessions and context
 

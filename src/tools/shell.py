@@ -89,6 +89,24 @@ def reset_shell_cwd() -> None:
         _SHELL_CWD = _SANDBOX_WORKSPACE
 
 
+def _print_shell_safety_notice(command: str) -> None:
+    """Show the sandbox limits and high-risk warning before running a command."""
+    risk_notice = (
+        " This command matches a high-risk pattern."
+        if evaluate_shell_command(command)
+        else ""
+    )
+    console.print(
+        "[warning]Commands run in a Linux OS sandbox with "
+        + (
+            "network access enabled by the approved coding access level, "
+            if _sandbox_network_allowed()
+            else "network disabled, "
+        )
+        + f"workspace-only writes, and resource limits.{risk_notice}[/warning]"
+    )
+
+
 def _sandbox_shell_script(command: str, root: Path) -> str:
     logger.debug(
         "_sandbox_shell_script called with command length=" + str(len(command))
@@ -122,22 +140,9 @@ def run_shell_command(command: str, timeout: int | None = None) -> str:
                 "Error: Shell execution requires an interactive terminal and explicit "
                 "per-command approval; no command was run."
             )
-        risk_notice = (
-            " This command matches a high-risk pattern."
-            if evaluate_shell_command(command)
-            else ""
-        )
         import code_tasks
 
-        console.print(
-            "[warning]Commands run in a Linux OS sandbox with "
-            + (
-                "network access enabled by the approved coding access level, "
-                if _sandbox_network_allowed()
-                else "network disabled, "
-            )
-            + f"workspace-only writes, and resource limits.{risk_notice}[/warning]"
-        )
+        _print_shell_safety_notice(command)
         if not _tool_invocation_approved.get():
             return (
                 "Error: Command execution requires explicit approval through the "
@@ -221,6 +226,40 @@ _BACKGROUND_MAX_PROCESSES = 8
 _BACKGROUND_MAX_TRACKED = 50
 _BACKGROUND_MAX_RUNTIME_SECONDS = 3600
 _BACKGROUND_OUTPUT_TAIL_CHARS = 4000
+_BACKGROUND_OUTPUT_MAX_AGE_SECONDS = 24 * 60 * 60
+
+
+def cleanup_stale_background_outputs(
+    max_age_seconds: int = _BACKGROUND_OUTPUT_MAX_AGE_SECONDS,
+) -> int:
+    """Remove old ``bg-*.log`` files left by earlier sessions."""
+    active = {
+        item.get("output_path")
+        for item in _BACKGROUND_PROCESSES.values()
+        if item.get("status") == "running"
+    }
+    cutoff = time.time() - max_age_seconds
+    removed = 0
+    try:
+        entries = list(os.scandir(tempfile.gettempdir()))
+    except OSError:
+        return 0
+    for entry in entries:
+        if (
+            not entry.name.startswith("bg-")
+            or not entry.name.endswith(".log")
+            or entry.path in active
+            or not entry.is_file(follow_symlinks=False)
+        ):
+            continue
+        try:
+            if entry.stat(follow_symlinks=False).st_mtime > cutoff:
+                continue
+            os.unlink(entry.path)
+        except OSError:
+            continue
+        removed += 1
+    return removed
 
 
 def _background_process_count() -> int:
@@ -378,6 +417,7 @@ def start_background_process(command: str, timeout: int | None = None) -> str:
                 "Error: Command execution requires explicit approval through the "
                 "central permission policy; no command was run."
             )
+        _print_shell_safety_notice(command)
         if get_tool_context().code_task is not None and "git" in (
             shell_command_programs(command)
         ):
@@ -491,11 +531,13 @@ def stop_background_process(process_id: str) -> str:
         item = _BACKGROUND_PROCESSES.get(process_id)
         if item is None:
             return f"Error: Unknown background process '{process_id}'."
-        if item["status"] in ("completed", "failed"):
+        if item["status"] in ("completed", "failed", "timed_out"):
             return (
                 f"Background process {process_id} already finished "
                 f"(status={item['status']}, returncode={item['returncode']})."
             )
+        if item["status"] == "stopped":
+            return f"Background process {process_id} was already stopped."
         if item["status"] != "running":
             return (
                 f"Background process {process_id} is not running "

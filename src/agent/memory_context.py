@@ -96,6 +96,51 @@ def _recent_tool_calls_section(memory: Any, session_id: str | None) -> str:
     return "\n".join(lines)
 
 
+def _workspace_index_status() -> str:
+    """Report document and repository index state when an index exists."""
+    notes: list[str] = []
+    rag_path = pathlib.Path(RAG_INDEX_PATH).expanduser()
+    state_path = rag_path / ".index_state.json"
+    if state_path.is_file():
+        try:
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+        except OSError, ValueError:
+            notes.append(
+                f"Document index state at {rag_path} is unreadable; rebuild it."
+            )
+        else:
+            sources = len(state) if isinstance(state, dict) else 0
+            notes.append(f"Document index: {sources} tracked source(s) at {rag_path}.")
+    try:
+        from sandbox import SandboxManager
+
+        workspace_root = SandboxManager.get_root_or_none()
+    except Exception:  # noqa: BLE001 - index status is informational only
+        workspace_root = None
+    if workspace_root is not None:
+        repo_index = pathlib.Path(workspace_root) / ".private_agent" / "repo_index.db"
+        if repo_index.is_file():
+            try:
+                connection = sqlite3.connect(str(repo_index))
+                try:
+                    symbols = connection.execute(
+                        "SELECT COUNT(*) FROM symbols"
+                    ).fetchone()[0]
+                finally:
+                    connection.close()
+            except sqlite3.Error:
+                notes.append(
+                    "Repository index is unreadable; run index_repository to rebuild it."
+                )
+            else:
+                notes.append(
+                    f"Repository index: {symbols} symbol(s) for {workspace_root}."
+                )
+    if not notes:
+        return ""
+    return "Workspace indexes: " + " ".join(notes)
+
+
 def _build_startup_memory_context(
     memory: PersistentMemory,
     skills_directory: str | None,
@@ -212,6 +257,7 @@ def _build_startup_memory_context(
     selected_episodes: list[str] = []
     selected_skills: list[str] = []
     tool_call_section = _recent_tool_calls_section(memory, session_id)
+    index_section = _workspace_index_status()
 
     def render() -> str:
         parts = [
@@ -221,9 +267,10 @@ def _build_startup_memory_context(
                 "Registered skill files available as references: "
                 f"{len(selected_skills)}."
             ),
-            *selected_episodes,
-            *selected_skills,
         ]
+        if index_section:
+            parts.append(index_section)
+        parts.extend([*selected_episodes, *selected_skills])
         if tool_call_section:
             parts.append(tool_call_section)
         if omitted_episode_count or omitted_skill_count:

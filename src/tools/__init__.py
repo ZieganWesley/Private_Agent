@@ -319,23 +319,13 @@ NETWORK_TOOL_NAMES = frozenset(
         "get_weather",
     }
 )
-# Personal records stay in local SQLite; only send_email leaves the machine.
-PERSONAL_READ_TOOL_NAMES = frozenset(
-    {
-        "list_personal_todos",
-        "list_calendar_events",
-        "list_email_drafts",
-    }
-)
+# Personal records stay in local SQLite.
+PERSONAL_READ_TOOL_NAMES = frozenset({"list_personal_todos"})
 PERSONAL_WRITE_TOOL_NAMES = frozenset(
     {
         "create_personal_todo",
         "update_personal_todo",
         "delete_personal_todo",
-        "create_calendar_event",
-        "update_calendar_event",
-        "delete_calendar_event",
-        "draft_email",
     }
 )
 # Reveal the machine's own location, so they are limited to local sessions.
@@ -381,8 +371,6 @@ def describe_tool_catalog() -> list[dict[str, str]]:
                 if name in auto_approved_names
                 else "approval required"
             )
-        elif name == "send_email":
-            permission = "explicit approval and network consent required for each send"
         elif name in NETWORK_TOOL_NAMES:
             permission = "network consent required"
         elif name == "create_skill":
@@ -445,9 +433,7 @@ def describe_tool_catalog() -> list[dict[str, str]]:
         else:
             permission = "workspace path validation"
 
-        if name == "send_email":
-            effects = "network; sends email through the configured SMTP account"
-        elif name in PERSONAL_READ_TOOL_NAMES:
+        if name in PERSONAL_READ_TOOL_NAMES:
             effects = "read-only local personal records"
         elif name in PERSONAL_WRITE_TOOL_NAMES:
             effects = "may modify local personal records"
@@ -720,16 +706,9 @@ from .memory import (
     search_chat_history_in_sqlite,
 )
 from .personal import (
-    create_calendar_event,
     create_personal_todo,
-    delete_calendar_event,
     delete_personal_todo,
-    draft_email,
-    list_calendar_events,
-    list_email_drafts,
     list_personal_todos,
-    send_email,
-    update_calendar_event,
     update_personal_todo,
 )
 from .planner import (
@@ -813,13 +792,6 @@ AVAILABLE_TOOLS = {
     "list_personal_todos": list_personal_todos,
     "update_personal_todo": update_personal_todo,
     "delete_personal_todo": delete_personal_todo,
-    "create_calendar_event": create_calendar_event,
-    "list_calendar_events": list_calendar_events,
-    "update_calendar_event": update_calendar_event,
-    "delete_calendar_event": delete_calendar_event,
-    "draft_email": draft_email,
-    "list_email_drafts": list_email_drafts,
-    "send_email": send_email,
     "ask_user": ask_user,
     "enable_capability": enable_capability,
     "inspect_task_plan": inspect_task_plan,
@@ -857,7 +829,6 @@ AVAILABLE_TOOLS = {
 }
 AVAILABLE_TOOLS.update(MEDIA_DOWNLOAD_TOOLS)
 NETWORK_TOOL_NAMES = NETWORK_TOOL_NAMES | set(MEDIA_DOWNLOAD_TOOL_NAMES)
-NETWORK_TOOL_NAMES = NETWORK_TOOL_NAMES | {"send_email"}
 
 
 async def load_mcp_tools(*args, **kwargs) -> list:

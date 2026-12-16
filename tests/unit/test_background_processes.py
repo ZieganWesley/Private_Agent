@@ -258,9 +258,10 @@ def test_background_process_stops_at_its_time_limit(tmp_path, monkeypatch):
         time.sleep(0.05)
     assert "status=timed_out" in status
     assert "returncode=None" not in status
-    assert "not running" in shell.stop_background_process.invoke(
-        {"process_id": process_id}
-    )
+    stopped = shell.stop_background_process.invoke({"process_id": process_id})
+    assert "already finished" in stopped
+    assert "status=timed_out" in stopped
+    assert "not running" not in stopped
 
 
 def test_background_process_limit_reports_a_clear_error(tmp_path, monkeypatch):
@@ -350,6 +351,42 @@ def test_stop_background_process_reports_already_finished_failed(tmp_path):
     assert "status=failed" in stopped
     assert "not running" not in stopped
     assert shell._BACKGROUND_PROCESSES[process_id]["status"] == "failed"
+
+
+def test_stop_background_process_reports_already_stopped(tmp_path):
+    SandboxManager.set_root(str(tmp_path))
+    with (
+        approved_tool_invocation(),
+        patch("tools.shell.sys.stdin", MagicMock(isatty=lambda: True)),
+    ):
+        result = shell.start_background_process.invoke({"command": "sleep 30"})
+    process_id = result.split()[3]
+    shell.stop_background_process.invoke({"process_id": process_id})
+    again = shell.stop_background_process.invoke({"process_id": process_id})
+    assert "already stopped" in again
+    assert shell._BACKGROUND_PROCESSES[process_id]["status"] == "stopped"
+
+
+def test_cleanup_stale_background_outputs_removes_only_old_logs(tmp_path, monkeypatch):
+    import tempfile
+
+    old_log = tmp_path / "bg-old-session.log"
+    new_log = tmp_path / "bg-new-session.log"
+    other_file = tmp_path / "other.log"
+    old_log.write_text("old", encoding="utf-8")
+    new_log.write_text("new", encoding="utf-8")
+    other_file.write_text("keep", encoding="utf-8")
+    old_time = time.time() - 2 * 24 * 60 * 60
+    os.utime(old_log, (old_time, old_time))
+    os.utime(other_file, (old_time, old_time))
+    monkeypatch.setattr(tempfile, "gettempdir", lambda: str(tmp_path))
+
+    removed = shell.cleanup_stale_background_outputs()
+
+    assert removed == 1
+    assert not old_log.exists()
+    assert new_log.exists()
+    assert other_file.exists()
 
 
 def test_background_tools_follow_permission_sets():

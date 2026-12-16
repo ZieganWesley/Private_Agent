@@ -1404,6 +1404,15 @@ async def _build_session_setup(
         )
     memory = PersistentMemory(db_path=DEFAULT_DB_PATH)
     _ACTIVE_MEMORY = memory
+    from tools.shell import cleanup_stale_background_outputs
+
+    cleaned_outputs = await asyncio.to_thread(cleanup_stale_background_outputs)
+    if cleaned_outputs:
+        log_event(
+            RUN_LOGGER,
+            "background.cleaned_outputs",
+            cleaned_files=cleaned_outputs,
+        )
     recovered_actions = await asyncio.to_thread(
         memory.reconcile_task_actions_after_restart
     )

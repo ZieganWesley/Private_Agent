@@ -824,7 +824,7 @@ def _with_search_notes(
     if scan_limited:
         notes.append(
             "[Search stopped at the configured workspace scan limit of "
-            f"{_MAX_SEARCH_BYTES} bytes.]"
+            f"{_MAX_SEARCH_BYTES} bytes. Narrow the query for more.]"
         )
     if capped:
         notes.append(

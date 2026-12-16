@@ -1,8 +1,7 @@
-"""Personal productivity records: todos, calendar events and email drafts.
+"""Personal productivity records: local todos.
 
 Rows stay in local SQLite and are scoped to the session that created them, so
-a resumed session can list what it saved. Email drafts are stored here; the
-send tool is the only part that may leave the machine.
+a resumed session can list what it saved.
 """
 
 from __future__ import annotations
@@ -26,27 +25,6 @@ _TODO_COLUMNS = (
     "created_at",
     "updated_at",
 )
-_EVENT_COLUMNS = (
-    "id",
-    "session_id",
-    "title",
-    "starts_at",
-    "ends_at",
-    "location",
-    "notes",
-    "created_at",
-    "updated_at",
-)
-_DRAFT_COLUMNS = (
-    "id",
-    "session_id",
-    "to_addr",
-    "subject",
-    "body",
-    "status",
-    "created_at",
-    "updated_at",
-)
 
 
 def _as_dict(columns: tuple[str, ...], row: tuple | None) -> dict | None:
@@ -60,7 +38,7 @@ def _rows(columns: tuple[str, ...], rows: list[tuple]) -> list[dict]:
 
 
 class PersonalMixin:
-    """Personal todos, calendar events and email drafts."""
+    """Personal todos kept in local SQLite."""
 
     conn: sqlite3.Connection
     _lock: threading.Lock
@@ -149,155 +127,5 @@ class PersonalMixin:
             cursor = self.conn.execute(
                 "DELETE FROM personal_todos WHERE id = ? AND session_id = ?",
                 (todo_id, session_id),
-            )
-        return cursor.rowcount > 0
-
-    def create_calendar_event(
-        self,
-        session_id: str,
-        title: str,
-        *,
-        starts_at: str,
-        ends_at: str,
-        location: str = "",
-        notes: str = "",
-    ) -> dict:
-        with self._lock, self._write_transaction():
-            cursor = self.conn.execute(
-                "INSERT INTO personal_calendar_events "
-                "(session_id, title, starts_at, ends_at, location, notes) "
-                "VALUES (?, ?, ?, ?, ?, ?)",
-                (session_id, title, starts_at, ends_at, location, notes),
-            )
-            row = self.conn.execute(
-                f"SELECT {', '.join(_EVENT_COLUMNS)} FROM personal_calendar_events "
-                "WHERE id = ?",
-                (cursor.lastrowid,),
-            ).fetchone()
-        event = _as_dict(_EVENT_COLUMNS, row)
-        if event is None:
-            raise sqlite3.DatabaseError("Saved calendar event could not be read back.")
-        return event
-
-    def list_calendar_events(
-        self,
-        session_id: str,
-        *,
-        start_date: str | None = None,
-        end_date: str | None = None,
-        limit: int = 50,
-    ) -> list[dict]:
-        """List this session's events that overlap the given bounds."""
-        conditions = ["session_id = ?"]
-        params: list[Any] = [session_id]
-        if start_date is not None:
-            conditions.append("ends_at >= ?")
-            params.append(start_date)
-        if end_date is not None:
-            conditions.append("starts_at <= ?")
-            params.append(end_date)
-        with self._lock:
-            rows = self.conn.execute(
-                f"SELECT {', '.join(_EVENT_COLUMNS)} FROM personal_calendar_events "
-                f"WHERE {' AND '.join(conditions)} ORDER BY starts_at, id LIMIT ?",
-                (*params, limit),
-            ).fetchall()
-        return _rows(_EVENT_COLUMNS, rows)
-
-    def update_calendar_event(
-        self,
-        session_id: str,
-        event_id: int,
-        *,
-        title: str | None = None,
-        starts_at: str | None = None,
-        ends_at: str | None = None,
-        location: str | None = None,
-        notes: str | None = None,
-    ) -> dict | None:
-        assignments = []
-        values: list[Any] = []
-        for column, value in (
-            ("title", title),
-            ("starts_at", starts_at),
-            ("ends_at", ends_at),
-            ("location", location),
-            ("notes", notes),
-        ):
-            if value is not None:
-                assignments.append(f"{column} = ?")
-                values.append(value)
-        if not assignments:
-            raise ValueError("No event field was given to update.")
-        with self._lock, self._write_transaction():
-            self.conn.execute(
-                "UPDATE personal_calendar_events SET "
-                + ", ".join(assignments)
-                + ", updated_at = CURRENT_TIMESTAMP WHERE id = ? AND session_id = ?",
-                (*values, event_id, session_id),
-            )
-            row = self.conn.execute(
-                f"SELECT {', '.join(_EVENT_COLUMNS)} FROM personal_calendar_events "
-                "WHERE id = ? AND session_id = ?",
-                (event_id, session_id),
-            ).fetchone()
-        return _as_dict(_EVENT_COLUMNS, row)
-
-    def delete_calendar_event(self, session_id: str, event_id: int) -> bool:
-        with self._lock, self._write_transaction():
-            cursor = self.conn.execute(
-                "DELETE FROM personal_calendar_events WHERE id = ? AND session_id = ?",
-                (event_id, session_id),
-            )
-        return cursor.rowcount > 0
-
-    def create_email_draft(
-        self,
-        session_id: str,
-        to_addr: str,
-        subject: str,
-        body: str,
-    ) -> dict:
-        with self._lock, self._write_transaction():
-            cursor = self.conn.execute(
-                "INSERT INTO personal_email_drafts "
-                "(session_id, to_addr, subject, body) VALUES (?, ?, ?, ?)",
-                (session_id, to_addr, subject, body),
-            )
-            row = self.conn.execute(
-                f"SELECT {', '.join(_DRAFT_COLUMNS)} FROM personal_email_drafts "
-                "WHERE id = ?",
-                (cursor.lastrowid,),
-            ).fetchone()
-        draft = _as_dict(_DRAFT_COLUMNS, row)
-        if draft is None:
-            raise sqlite3.DatabaseError("Saved email draft could not be read back.")
-        return draft
-
-    def list_email_drafts(self, session_id: str, *, limit: int = 20) -> list[dict]:
-        with self._lock:
-            rows = self.conn.execute(
-                f"SELECT {', '.join(_DRAFT_COLUMNS)} FROM personal_email_drafts "
-                "WHERE session_id = ? ORDER BY id DESC LIMIT ?",
-                (session_id, limit),
-            ).fetchall()
-        return _rows(_DRAFT_COLUMNS, rows)
-
-    def get_email_draft(self, session_id: str, draft_id: int) -> dict | None:
-        with self._lock:
-            row = self.conn.execute(
-                f"SELECT {', '.join(_DRAFT_COLUMNS)} FROM personal_email_drafts "
-                "WHERE id = ? AND session_id = ?",
-                (draft_id, session_id),
-            ).fetchone()
-        return _as_dict(_DRAFT_COLUMNS, row)
-
-    def mark_email_draft_sent(self, session_id: str, draft_id: int) -> bool:
-        with self._lock, self._write_transaction():
-            cursor = self.conn.execute(
-                "UPDATE personal_email_drafts SET status = 'sent', "
-                "updated_at = CURRENT_TIMESTAMP "
-                "WHERE id = ? AND session_id = ? AND status = 'draft'",
-                (draft_id, session_id),
             )
         return cursor.rowcount > 0
