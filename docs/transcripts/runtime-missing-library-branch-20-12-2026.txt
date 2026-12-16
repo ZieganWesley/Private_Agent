@@ -1,0 +1,25 @@
+Runtime missing-library transcript (standalone binary)
+============================================================
+
+DECLINE BRANCH
+------------------------------------------------------------
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯Library 'faster_whisper' is not installed. Install 'faster-whisper' now?  SENT n (install)
+│ Library 'faster_whisper' is not installed. Install 'faster-whisper' now?                         │
+│ │ Offline audio-file transcription unavailable: Offline transcription support is             │   │
+│ │ unavailable. Install media dependencies with `python -m pip install '.[media]'`.           │   │
+│ Library 'faster_whisper' is not installed. Install 'faster-whisper' now?                         │
+│ │ Offline audio-file transcription unavailable: Offline transcription support is             │   │
+│ │ unavailable. Install media dependencies with `python -m pip install '.[media]'`.           │   │
+│ Library 'faster_whisper' is not installed. Install 'faster-whisper' now?                         │
+│ │ Offline audio-file transcription unavailable: Offline transcription support is             │   │
+│ │ unavailable. Install media dependencies with `python -m pip install '.[media]'`.           │   │
+
+ACCEPT BRANCH
+------------------------------------------------------------
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯Library 'faster_whisper' is not installed. Install 'faster-whisper' now?  SENT y (install)
+│ Library 'faster_whisper' is not installed. Install 'faster-whisper' now?                         │
+│ │ Offline audio-file transcription unavailable: Offline transcription support is             │   │
+│ │ unavailable. Install media dependencies with `python -m pip install '.[media]'`.           │   │
+│ Library 'faster_whisper' is not installed. Install 'faster-whisper' now?                         │
+│ │ Offline audio-file transcription unavailable: Offline transcription support is             │   │
+│ │ unavailable. Install media dependencies with `python -m pip install '.[media]'`.           │   │
