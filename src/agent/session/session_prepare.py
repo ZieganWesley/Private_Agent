@@ -8,6 +8,7 @@ the tool context and loads custom slash commands.
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 
@@ -49,8 +50,8 @@ async def prepare_session(
     _tc = _rt.get_tool_context()
     _tc.interactive = interactive
     _rt.set_tool_context(_tc)
-    custom_slash_commands = _rt.load_custom_slash_commands(
-        _rt.SandboxManager.get_root()
+    custom_slash_commands = await asyncio.to_thread(
+        _rt.load_custom_slash_commands, _rt.SandboxManager.get_root()
     )
     return (
         setup,

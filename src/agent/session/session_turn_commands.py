@@ -305,7 +305,7 @@ async def handle_turn_commands(
                 pending_folder_context,
                 pending_folder_context_files,
                 folder_context_bytes,
-            ) = _rt.include_folder_context(folder_argument)
+            ) = await _rt.asyncio.to_thread(_rt.include_folder_context, folder_argument)
             pending_folder_context_bytes = folder_context_bytes
         except (OSError, ValueError) as exc:
             session_ui.print(f"[error][Folder context error] {exc}[/error]")

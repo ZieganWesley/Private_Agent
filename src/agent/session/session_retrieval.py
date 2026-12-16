@@ -30,7 +30,9 @@ async def refresh_knowledge_base_if_stale(
         return vectorstore, rag_signature, rag_last_check
     rag_last_check = _rt.time.monotonic()
     try:
-        current_signature = _rt.knowledge_base_signature(docs_input)
+        current_signature = await _rt.asyncio.to_thread(
+            _rt.knowledge_base_signature, docs_input
+        )
         if current_signature != rag_signature:
             session_ui.print(
                 "[info][RAG][/info] Knowledge-base changes detected; "

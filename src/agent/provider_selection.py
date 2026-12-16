@@ -373,9 +373,12 @@ async def _choose_provider(
         requested_provider,
     )
 
-    last_used = load_last_provider() or {}
+    last_used = (await asyncio.to_thread(load_last_provider)) or {}
     resumed_runtime = None
-    if resumed_record := provider_record_for_resume(memory, session_id):
+    resumed_record = await asyncio.to_thread(
+        provider_record_for_resume, memory, session_id
+    )
+    if resumed_record:
         resumed_runtime = match_runtime(
             resumed_record.display_name, local_runtimes
         ) or match_runtime_by_address(resumed_record.base_url, local_runtimes)
@@ -650,22 +653,24 @@ async def _choose_provider(
                 selected_model = available_models[int(_model_choice or "") - 1]
             except TypeError, ValueError, IndexError:
                 selected_model = available_models[0]
-        capabilities = _rt.inspect_openai_compatible_model_capabilities(
-            local_runtime, selected_model
+        capabilities = await asyncio.to_thread(
+            _rt.inspect_openai_compatible_model_capabilities,
+            local_runtime,
+            selected_model,
         )
         if capabilities["tools"] is False:
-            tool_capable_model = next(
-                (
-                    candidate
-                    for candidate in available_models
-                    if candidate != selected_model
-                    and _rt.inspect_openai_compatible_model_capabilities(
-                        local_runtime, candidate
-                    )["tools"]
-                    is True
-                ),
-                None,
-            )
+            tool_capable_model = None
+            for candidate in available_models:
+                if candidate == selected_model:
+                    continue
+                candidate_capabilities = await asyncio.to_thread(
+                    _rt.inspect_openai_compatible_model_capabilities,
+                    local_runtime,
+                    candidate,
+                )
+                if candidate_capabilities["tools"] is True:
+                    tool_capable_model = candidate
+                    break
             if tool_capable_model:
                 console.print(
                     f"[warning][Capability routing] {selected_model} does not support tools; "
@@ -678,8 +683,10 @@ async def _choose_provider(
                     routed_model=tool_capable_model,
                 )
                 selected_model = tool_capable_model
-                capabilities = _rt.inspect_openai_compatible_model_capabilities(
-                    local_runtime, selected_model
+                capabilities = await asyncio.to_thread(
+                    _rt.inspect_openai_compatible_model_capabilities,
+                    local_runtime,
+                    selected_model,
                 )
 
         # Keep the summary usable before confirmation: remember the
@@ -717,20 +724,18 @@ async def _choose_provider(
             try:
                 llm_with_tools = _deferred_bind_tools(llm, tools_list)
             except Exception as exc:  # noqa: BLE001 - bind_tools errors depend on the runtime; continue without tools
-                fallback_model = next(
-                    (
-                        candidate
-                        for candidate in available_models
-                        if candidate != selected_model
-                        and (
-                            _rt.inspect_openai_compatible_model_capabilities(
-                                local_runtime, candidate
-                            )
-                        )["tools"]
-                        is True
-                    ),
-                    None,
-                )
+                fallback_model = None
+                for candidate in available_models:
+                    if candidate == selected_model:
+                        continue
+                    candidate_capabilities = await asyncio.to_thread(
+                        _rt.inspect_openai_compatible_model_capabilities,
+                        local_runtime,
+                        candidate,
+                    )
+                    if candidate_capabilities["tools"] is True:
+                        fallback_model = candidate
+                        break
                 if fallback_model is None:
                     console.print(
                         f"[warning][Model limitation] Tool binding failed for {selected_model} "
@@ -742,8 +747,10 @@ async def _choose_provider(
                         f"[warning][Model fallback] Switching to tool-capable model {fallback_model}.[/warning]"
                     )
                     selected_model = fallback_model
-                    capabilities = _rt.inspect_openai_compatible_model_capabilities(
-                        local_runtime, selected_model
+                    capabilities = await asyncio.to_thread(
+                        _rt.inspect_openai_compatible_model_capabilities,
+                        local_runtime,
+                        selected_model,
                     )
 
                     def _build_fallback_model(
@@ -771,7 +778,8 @@ async def _choose_provider(
             runtime_kind=local_runtime.kind,
             model=selected_model,
         )
-        persist_provider_choice(
+        await asyncio.to_thread(
+            persist_provider_choice,
             console=console,
             memory=memory,
             session_id=session_id,

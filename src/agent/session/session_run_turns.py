@@ -352,7 +352,9 @@ async def run_turns(
                     )
                     llm_with_tools = llm
             try:
-                user_input, attached_file_context = _rt.include_file_context(user_input)
+                user_input, attached_file_context = await _rt.asyncio.to_thread(
+                    _rt.include_file_context, user_input
+                )
             except (OSError, ValueError) as exc:
                 session_ui.print(f"[error][File context error] {exc}[/error]")
                 continue
@@ -953,7 +955,7 @@ async def run_turns(
                 chat_screen=chat_screen,
             )
             if non_interactive:
-                _LAST_HEADLESS_RESPONSE = full_output_content
+                _rt._LAST_HEADLESS_RESPONSE = full_output_content
             session_summary_saved = False
             _metrics.record(
                 "turn",

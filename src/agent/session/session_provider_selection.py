@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass
 from typing import Any
 
@@ -110,7 +111,8 @@ async def select_provider(
             from rag.rag_routes import preselect_multiple_rag_routes
             from ui.console import console as _ui_console
 
-            preselected_routes = preselect_multiple_rag_routes(
+            preselected_routes = await asyncio.to_thread(
+                preselect_multiple_rag_routes,
                 runtimes=local_runtimes,
                 registry=EndpointRegistry.from_config(_rt.APP_CONFIG),
                 console=_ui_console,

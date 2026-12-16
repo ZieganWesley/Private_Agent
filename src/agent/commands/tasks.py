@@ -30,7 +30,9 @@ async def handle_tasks_command(
             skills_folder_input or None,
         )
     loaded_skills = (
-        load_skills_from_folder(skills_folder_input) if skills_folder_input else {}
+        await asyncio.to_thread(load_skills_from_folder, skills_folder_input)
+        if skills_folder_input
+        else {}
     )
     _tool_context = get_tool_context()
     _tool_context.skill_directory = (
@@ -42,7 +44,7 @@ async def handle_tasks_command(
     set_tool_context(_tool_context)
 
     if approved_task_id:
-        approved_task = memory.get_task(approved_task_id)
+        approved_task = await asyncio.to_thread(memory.get_task, approved_task_id)
         if not (
             approved_task
             and approved_task["status"] == "active"

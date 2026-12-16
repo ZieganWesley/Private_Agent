@@ -164,22 +164,22 @@ class DebugChatModel:
         self.calls += 1
         _dump_prompt(messages, self.calls)
         prompt = (
-            "[debug model] Type the assistant reply "
+            "\\[debug model] Type the assistant reply "
             '(TOOL: name {json} for a tool call, "?" for tool names): '
         )
         while True:
             raw = await asyncio.to_thread(self._ask, prompt)
             if str(raw).strip() == "?":
-                prompt = f"[debug model] Tools: {self._tool_names()}\nReply: "
+                prompt = f"\\[debug model] Tools: {self._tool_names()}\nReply: "
                 continue
             try:
                 text, tool_calls = parse_reply(raw)
             except ValueError as exc:
-                prompt = f"[debug model] {exc} Try again: "
+                prompt = f"\\[debug model] {exc} Try again: "
                 continue
             if text or tool_calls:
                 return AIMessage(content=text, tool_calls=tool_calls)
-            prompt = "[debug model] Empty reply ignored; type text or a TOOL line: "
+            prompt = "\\[debug model] Empty reply ignored; type text or a TOOL line: "
 
 
 __all__ = [

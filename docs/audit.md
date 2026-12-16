@@ -33,6 +33,11 @@ code quality, with the fixes applied and the remaining follow-ups.
   responsive-ribbon reference measurements) run in CI and compare against
   `scripts/perf_baseline.json` (`scripts/perf_check.py --check`, weekly
   `.github/workflows/perf.yml`).
+- **Medium** The debug route (`--debug-model`) now has an end-to-end memory
+  baseline in `scripts/memory_baseline.json`, measured from real headless CLI
+  runs with peak RSS, `tracemalloc` heap and interpreter counts. Startup
+  SQLite/state reads, file-context loading, capability probes and RAG
+  signature checks run off the event loop.
 - **Low** Startup is still dominated by `langchain_core` and `ollama`; further
   gains require dependency-level work.
 
@@ -168,6 +173,10 @@ Guard tests: `tests/unit/test_ui_boundaries.py`, `tests/unit/test_status.py`,
 - Reranker-only and embedding models are filtered from local chat model lists
   while remaining available for reranking and retrieval.
 - Completion list navigation order, `Enter` autofill of the highlighted command.
+- Headless JSON output (`--output json`) now reports the assistant response
+  instead of an empty string.
+- Debug model prompts keep their `[debug model]` label instead of letting Rich
+  consume it as markup.
 
 ## Follow-ups
 

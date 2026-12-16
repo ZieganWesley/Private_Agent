@@ -60,8 +60,9 @@ pytest tests/integration/test_prod_ui_pty_smoke.py -q
 - `tests/agent_eval/` — scripted mission guards, evidence checks, tool limits
   and metrics recording; run with `scripts/agent_eval.py`.
 
-Current baseline on this machine: 2059 passed, 17 skipped, 0 failed
-(239.22 s), run with `ulimit -v 2400000`.
+Current baseline on this machine: 2159 passed, 17 skipped, 0 failed
+(unit: 2003 passed, 12 skipped in 104.87 s; integration: 156 passed,
+5 skipped in 185.50 s), run with `ulimit -v 2400000`.
 
 ## PTY smoke coverage
 
@@ -125,6 +126,15 @@ schedule and on demand.
   ```sh
   python scripts/regenerate_deep_profiling_baseline.py
   python scripts/regenerate_deep_profiling_baseline.py --check
+  ```
+
+- `scripts/memory_baseline.json` — recorded debug-route memory measurements
+  (peak RSS, `tracemalloc` heap and interpreter counts) from the real CLI with
+  `--debug-model`. Compare or regenerate with:
+
+  ```sh
+  python scripts/bench_debug_route.py --check
+  python scripts/bench_debug_route.py --update-baseline
   ```
 
 - `scripts/check_import_budget.py` prints the measured import time; CI records

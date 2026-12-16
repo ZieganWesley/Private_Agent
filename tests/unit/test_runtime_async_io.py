@@ -97,3 +97,36 @@ def test_load_task_reads_off_the_event_loop() -> None:
 
     assert asyncio.run(runtime._load_task(memory, None)) is None
     assert asyncio.run(runtime._load_task(memory, "")) is None
+
+
+def test_rag_signature_check_runs_off_the_event_loop(monkeypatch) -> None:
+    from agent.session import session_retrieval
+
+    worker_threads: list[bool] = []
+
+    def signature(_path: str) -> str:
+        worker_threads.append(threading.current_thread() is not threading.main_thread())
+        return "same-signature"
+
+    monkeypatch.setattr(runtime, "knowledge_base_signature", signature)
+    monkeypatch.setattr(runtime, "RAG_AUTO_REFRESH_SECONDS", 1)
+
+    class _UI:
+        def print(self, *_args, **_kwargs) -> None:
+            return None
+
+    vectorstore = object()
+    refreshed, signature_value, checked = asyncio.run(
+        session_retrieval.refresh_knowledge_base_if_stale(
+            vectorstore=vectorstore,
+            docs_input="/tmp/docs",
+            rag_signature="same-signature",
+            rag_last_check=0.0,
+            session_ui=_UI(),
+        )
+    )
+
+    assert worker_threads == [True]
+    assert refreshed is vectorstore
+    assert signature_value == "same-signature"
+    assert checked > 0

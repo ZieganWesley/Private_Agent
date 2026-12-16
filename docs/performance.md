@@ -60,9 +60,47 @@ Related gates:
 | Gate | Result | Command |
 |---|---|---|
 | Core import budget (`cli`, `agent.runtime`, `config`) | 0.870 s of 1.50 s | `python scripts/check_import_budget.py` |
-| Full suite | 2059 passed, 17 skipped (239.22 s) | `pytest -q` |
+| Full suite | 2159 passed, 17 skipped (unit 104.87 s + integration 185.50 s) | `pytest -q` |
 | Deep profiling workloads | 13 compared | `python scripts/regenerate_deep_profiling_baseline.py --check` |
 | Repository index (185 files, 2600 symbols) | 1.145 s, was 1.847 s | `python scripts/benchmark_rag.py` |
+
+## Debug-route memory baseline
+
+`scripts/bench_debug_route.py` measures the real shipped CLI through the
+`--debug-model` route in headless mode. The model reply is typed on standard
+input; the turn loop, tool execution, permissions, SQLite memory and JSON
+output stay active. Each scenario runs in a fresh child process with an
+isolated `HOME`, workspace and database. Memory is recorded in independent
+ways:
+
+- process peaks: `ru_maxrss` and `/proc/self/status` `VmHWM` (kB);
+- Python heap: `tracemalloc` peak and current bytes from a separate traced
+  run;
+- interpreter state: `allocated_blocks` and `modules_loaded` at exit.
+
+Measured on Linux 4.19.0-gvisor x86_64 (2 CPUs, Python 3.14.10) on
+2026-12-16:
+
+| Scenario | ru_maxrss / VmHWM | tracemalloc peak | tracemalloc current | allocated blocks | modules | JSON events |
+|---|---:|---:|---:|---:|---:|---:|
+| `headless_chat` | 222,564 kB | 89,167,324 B | 80,897,758 B | 789,397 | 1504 | 0 |
+| `headless_tool` | 223,302 kB | 89,166,992 B | 81,971,425 B | 797,872 | 1524 | 0 |
+| `headless_tool_json` | 223,016 kB | 89,168,028 B | 81,972,773 B | 797,891 | 1524 | 4 |
+
+The values are medians of repeated fresh-process runs. `--check` fails when
+a functional result changes (exit code, response length, JSON event count)
+or a memory metric grows by more than 35%. `--update-baseline` takes the
+median of three runs. A full check takes about two minutes because the
+tracemalloc pass slows the traced child runs.
+
+## Baseline inventory
+
+| Baseline | File | What it records | Verify |
+|---|---|---|---|
+| Performance ratios | `scripts/perf_baseline.json` | Startup, RAG refresh, UI and tool ratios relative to a calibration workload | `python scripts/perf_check.py --check` |
+| Deep profiling | `tests/unit/deep_profiling_baseline.json` | Deterministic work counts for RAG, tools and sandbox paths | `python scripts/regenerate_deep_profiling_baseline.py --check` |
+| Debug-route memory | `scripts/memory_baseline.json` | Peak RSS, `tracemalloc` heap and interpreter counts from the real CLI debug route | `python scripts/bench_debug_route.py --check` |
+| Import budget | measured per run (1.50 s Linux, 2.50 s macOS) | Median seconds to import `cli`, `agent.runtime` and `config` | `python scripts/check_import_budget.py` |
 
 ## Measuring
 

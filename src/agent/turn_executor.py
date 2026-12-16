@@ -284,8 +284,11 @@ async def _run_agent_cli_session(
     from .session.session_run_turns import run_turns as _run_turns_phase
 
     if output == "json":
+        _rt._LAST_HEADLESS_RESPONSE = ""
         try:
-            _prior_messages = memory.get_history(session_id)
+            _prior_messages = await _rt.asyncio.to_thread(
+                memory.get_history, session_id
+            )
         except Exception:  # noqa: BLE001 - history lookup must not break startup
             _prior_messages = []
         _lifecycle_event = "session_resume" if _prior_messages else "session_start"

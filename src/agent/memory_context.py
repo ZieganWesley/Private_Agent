@@ -1256,7 +1256,9 @@ async def _initialize_rag_for_docs(
             )
         is_rag_active = vectorstore is not None
         rag_signature = (
-            knowledge_base_signature_fn(docs_input) if is_rag_active else None
+            await asyncio.to_thread(knowledge_base_signature_fn, docs_input)
+            if is_rag_active
+            else None
         )
         rag_last_check = time.monotonic()
         log_event(

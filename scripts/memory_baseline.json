@@ -1,0 +1,46 @@
+{
+  "description": "Median memory measurements of the real CLI debug route (--debug-model, headless). Each scenario runs in a fresh child process; tracemalloc is enabled in a separate run. ru_maxrss/vmhwm/vmpeak are process peaks in kB; tracemalloc values are Python heap bytes; allocated_blocks and modules_loaded are interpreter counts at exit.",
+  "format": 1,
+  "growth_limit": 0.35,
+  "hardware": {
+    "cpu_count": 2,
+    "platform": "Linux-4.19.0-gvisor-x86_64-with-glibc2.39",
+    "python": "3.14.10"
+  },
+  "measured_at": "2026-12-16",
+  "scenarios": {
+    "headless_chat": {
+      "allocated_blocks": 789397,
+      "exit_code": 0,
+      "json_events": 0,
+      "modules_loaded": 1504,
+      "response_chars": 27,
+      "ru_maxrss_kb": 222564,
+      "tracemalloc_current_bytes": 80897758,
+      "tracemalloc_peak_bytes": 89167324,
+      "vmhwm_kb": 222564
+    },
+    "headless_tool": {
+      "allocated_blocks": 797872,
+      "exit_code": 0,
+      "json_events": 0,
+      "modules_loaded": 1524,
+      "response_chars": 16,
+      "ru_maxrss_kb": 223302,
+      "tracemalloc_current_bytes": 81971425,
+      "tracemalloc_peak_bytes": 89166992,
+      "vmhwm_kb": 223302
+    },
+    "headless_tool_json": {
+      "allocated_blocks": 797891,
+      "exit_code": 0,
+      "json_events": 4,
+      "modules_loaded": 1524,
+      "response_chars": 16,
+      "ru_maxrss_kb": 223016,
+      "tracemalloc_current_bytes": 81972773,
+      "tracemalloc_peak_bytes": 89168028,
+      "vmhwm_kb": 223016
+    }
+  }
+}

@@ -1334,7 +1334,7 @@ async def _build_session_setup(
             "[success][Project folders][/success] Auto-detected "
             + " | ".join(discovered)
         )
-    local_runtimes = _discover_available_local_runtimes()
+    local_runtimes = await asyncio.to_thread(_discover_available_local_runtimes)
     from .providers.debug_model import debug_local_runtime, debug_model_enabled
 
     if debug_model_enabled():
@@ -1402,7 +1402,7 @@ async def _build_session_setup(
             f"[bold success][Online Research][/bold success] "
             f"{'enabled; consent policy: ' + WEB_RESEARCH_CONSENT if ENABLE_WEB_RESEARCH else 'disabled'}"
         )
-    memory = PersistentMemory(db_path=DEFAULT_DB_PATH)
+    memory = await asyncio.to_thread(PersistentMemory, db_path=DEFAULT_DB_PATH)
     _ACTIVE_MEMORY = memory
     from tools.shell import cleanup_stale_background_outputs
 
@@ -1615,7 +1615,9 @@ async def _build_session_setup(
             skills_directory=skills_folder_input or None,
         )
     loaded_skills = (
-        load_skills_from_folder(skills_folder_input) if skills_folder_input else {}
+        await asyncio.to_thread(load_skills_from_folder, skills_folder_input)
+        if skills_folder_input
+        else {}
     )
     _tool_context = get_tool_context()
     _tool_context.skill_directory = (
@@ -1700,7 +1702,12 @@ async def _build_session_setup(
     _tool_context.task_id = None
     set_tool_context(_tool_context)
     if (
-        take_over_session_task_lease(memory, session_id, _tool_context.runtime_owner_id)
+        await asyncio.to_thread(
+            take_over_session_task_lease,
+            memory,
+            session_id,
+            _tool_context.runtime_owner_id,
+        )
         == "held"
     ):
         console.print(
