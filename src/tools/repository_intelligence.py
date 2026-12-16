@@ -81,7 +81,26 @@ def _missing(what: str, root_path: str) -> str:
 @tool
 def index_repository(root_path: str = ".") -> str:
     """Index a repository into the symbol and dependency store (defaults to the workspace)."""
-    from repository_intelligence.indexer import RepositoryIndex
+    from repository_intelligence.indexer import Language, Parser, RepositoryIndex
+
+    if Language is None or Parser is None:
+        from ui.console import console
+        from utils.optional_dependencies import handle_missing_library
+
+        if not handle_missing_library(
+            "tree_sitter", console=console, command="index_repository"
+        ):
+            return (
+                "Repository indexing is optional. Install repository support with "
+                "`python -m pip install -e '.[dev]'`."
+            )
+        from repository_intelligence.indexer import Language, Parser, RepositoryIndex
+
+        if Language is None or Parser is None:
+            return (
+                "Repository indexing is optional. Install repository support with "
+                "`python -m pip install -e '.[dev]'`."
+            )
 
     root_path = _resolve_root(root_path)
     index = RepositoryIndex(root_path=root_path)

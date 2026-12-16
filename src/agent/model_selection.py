@@ -104,15 +104,35 @@ def model_construction_count() -> int:
 
 def _ollama_client(*args, **kwargs):
     """Lazily import and build an Ollama client (keeps ollama optional)."""
-    import ollama as _ollama
+    try:
+        import ollama as _ollama
+    except ImportError:
+        from ui.console import console
+        from utils.optional_dependencies import handle_missing_library
 
+        if not handle_missing_library(
+            "ollama", console=console, command="Ollama provider"
+        ):
+            raise
+        import ollama as _ollama
     return _ollama.Client(*args, **kwargs)
 
 
 def ChatOllama(*args, **kwargs):
     """Lazily import ChatOllama (keeps langchain_ollama optional)."""
-    from langchain_ollama import ChatOllama as _ChatOllama
+    try:
+        from langchain_ollama import ChatOllama as _ChatOllama
+    except ImportError as exc:
+        from ui.console import console
+        from utils.optional_dependencies import handle_missing_library
 
+        if not handle_missing_library(
+            "langchain_ollama", console=console, command="Ollama provider"
+        ):
+            raise ImportError(
+                "Ollama support is an optional extra: `pip install 'private-agent[ollama]'`."
+            ) from exc
+        from langchain_ollama import ChatOllama as _ChatOllama
     return _ChatOllama(*args, **kwargs)
 
 
