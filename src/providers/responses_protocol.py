@@ -6,12 +6,19 @@ without a live endpoint.
 
 from __future__ import annotations
 
+import functools
 import json
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
 DEFAULT_TOOL_PARAMETERS: dict[str, Any] = {"type": "object", "properties": {}}
+
+
+@functools.lru_cache(maxsize=256)
+def _cached_model_json_schema(schema: Any) -> Any:
+    """Cache pydantic schema generation; tool schemas do not change per call."""
+    return schema.model_json_schema()
 
 
 def tool_definitions(tools: Iterable[Any] | None) -> list[dict[str, Any]]:
@@ -37,7 +44,10 @@ def tool_definitions(tools: Iterable[Any] | None) -> list[dict[str, Any]]:
             if schema is not None:
                 dump = getattr(schema, "model_json_schema", None)
                 if callable(dump):
-                    parameters = dump()
+                    try:
+                        parameters = _cached_model_json_schema(schema)
+                    except TypeError:
+                        parameters = dump()
                 elif isinstance(schema, dict):
                     parameters = schema
         if not isinstance(name, str) or not name.strip():

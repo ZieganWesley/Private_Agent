@@ -16,10 +16,15 @@ CREATE TABLE IF NOT EXISTS agent_step_timings (
     confidence REAL NOT NULL DEFAULT 0.5
 );
 """
+INDEX_SCHEMA = """
+CREATE INDEX IF NOT EXISTS idx_agent_step_timings_pack
+ON agent_step_timings(pack, actual_seconds);
+"""
 
 
 def ensure_schema(conn: sqlite3.Connection) -> None:
     conn.execute(SCHEMA)
+    conn.execute(INDEX_SCHEMA)
     conn.commit()
 
 

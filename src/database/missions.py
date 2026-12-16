@@ -31,6 +31,12 @@ MISSION_STATUSES = {
 DEFAULT_MAX_ITERATIONS = 20
 DEFAULT_TOOL_CALL_BUDGET = 60
 DEFAULT_LEASE_SECONDS = 300.0
+_MISSION_COLUMNS = (
+    "mission_id, session_id, goal, status, iteration, max_iterations, "
+    "deadline, tool_call_budget, tool_calls_used, plan_json, progress_json, "
+    "last_error, completion_evidence, revision, lease_owner, lease_expires_at, "
+    "created_at, updated_at"
+)
 
 
 class MissionMixin:
@@ -49,7 +55,11 @@ class MissionMixin:
     _write_transaction: Callable[[], AbstractContextManager[None]]
 
     def _ensure_mission_tables(self) -> None:
+        if getattr(self, "_missions_tables_ready", False):
+            return
         with self._lock, self.conn:
+            if getattr(self, "_missions_tables_ready", False):
+                return
             self.conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS missions (
@@ -93,6 +103,11 @@ class MissionMixin:
                 "CREATE INDEX IF NOT EXISTS idx_missions_session "
                 "ON missions(session_id, updated_at)"
             )
+            self.conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_missions_status "
+                "ON missions(status, updated_at DESC)"
+            )
+        self._missions_tables_ready = True
 
     @staticmethod
     def _json(value: Any, *, limit: int = 200_000) -> str:
@@ -184,11 +199,7 @@ class MissionMixin:
         self._ensure_mission_tables()
         with self._lock:
             row = self.conn.execute(
-                "SELECT mission_id, session_id, goal, status, iteration, "
-                "max_iterations, deadline, tool_call_budget, tool_calls_used, "
-                "plan_json, progress_json, last_error, completion_evidence, "
-                "revision, lease_owner, lease_expires_at, created_at, updated_at "
-                "FROM missions WHERE mission_id = ?",
+                f"SELECT {_MISSION_COLUMNS} FROM missions WHERE mission_id = ?",
                 (str(mission_id),),
             ).fetchone()
         return self._mission_from_row(row) if row is not None else None
@@ -214,16 +225,11 @@ class MissionMixin:
         params.append(limit)
         with self._lock:
             rows = self.conn.execute(
-                "SELECT mission_id FROM missions "  # nosec B608 - where is built from fixed clauses
+                f"SELECT {_MISSION_COLUMNS} FROM missions "  # nosec B608 - where is built from fixed clauses
                 f"{where} ORDER BY updated_at DESC LIMIT ?",
                 params,
             ).fetchall()
-        missions = []
-        for (mission_id,) in rows:
-            mission = self.get_mission(mission_id)
-            if mission is not None:
-                missions.append(mission)
-        return missions
+        return [self._mission_from_row(row) for row in rows]
 
     def update_mission(
         self,

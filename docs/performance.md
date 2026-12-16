@@ -39,6 +39,13 @@ on 2026-12-06:
 Calibration on that run: 0.6012 s in process, 0.6460 s in a child process;
 601 offline tokens counted.
 
+Host note: on container filesystems with slow per-file reads (for example,
+some overlayfs setups), `rag_refresh` can exceed the 20% gate without an app
+change. Profiling shows most of that time in the benchmark's own `read_text`
+calls over the 300-file corpus, not in RAG code. Re-run on the CI runner before
+treating that ratio as a code regression, and do not raise the baseline for a
+host filesystem effect.
+
 The baseline uses the slower of two consecutive CI runs. The first run
 measured UI ratios of `0.0029` and scroll `0.0048`; the second run's
 calibration workload was 24% slower and every ratio rose 10-17%. Recording the

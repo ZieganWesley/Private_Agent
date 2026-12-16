@@ -23,6 +23,11 @@ from config import (
 
 from .records import require_record
 
+_LEARNED_ITEM_COLUMNS = (
+    "item_id, statement, scope, provenance, source_task_id, status, "
+    "created_at, updated_at, expires_at, review_at"
+)
+
 
 class LearningMixin:
     """Learned-item storage, review and retrieval."""
@@ -139,28 +144,8 @@ class LearningMixin:
             self.get_learned_item(item_id), kind="Learned item", key=item_id
         )
 
-    def list_learned_items(self, *, include_disabled: bool = True) -> list[dict]:
-        query = "SELECT item_id FROM agent_learned_items"
-        if not include_disabled:
-            query += " WHERE status = 'active'"
-        query += " ORDER BY updated_at DESC LIMIT 200"
-        with self._lock:
-            rows = self.conn.execute(query).fetchall()
-        return [
-            item for row in rows if (item := self.get_learned_item(row[0])) is not None
-        ]
-
-    def get_learned_item(self, item_id: str) -> dict | None:
-        with self._lock:
-            row = self.conn.execute(
-                "SELECT item_id, statement, scope, provenance, source_task_id, "
-                "status, created_at, updated_at, expires_at, review_at "
-                "FROM agent_learned_items "
-                "WHERE item_id = ?",
-                (item_id,),
-            ).fetchone()
-        if row is None:
-            return None
+    @staticmethod
+    def _learned_item_from_row(row: tuple, now: str) -> dict:
         return {
             "item_id": row[0],
             "statement": row[1],
@@ -172,13 +157,32 @@ class LearningMixin:
             "updated_at": row[7],
             "expires_at": row[8],
             "review_at": row[9],
-            "expired": bool(
-                row[8] and row[8] <= datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            ),
-            "review_due": bool(
-                row[9] and row[9] <= datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            ),
+            "expired": bool(row[8] and row[8] <= now),
+            "review_due": bool(row[9] and row[9] <= now),
         }
+
+    def list_learned_items(self, *, include_disabled: bool = True) -> list[dict]:
+        query = f"SELECT {_LEARNED_ITEM_COLUMNS} FROM agent_learned_items"
+        if not include_disabled:
+            query += " WHERE status = 'active'"
+        query += " ORDER BY updated_at DESC LIMIT 200"
+        with self._lock:
+            rows = self.conn.execute(query).fetchall()
+        now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        return [self._learned_item_from_row(row, now) for row in rows]
+
+    def get_learned_item(self, item_id: str) -> dict | None:
+        with self._lock:
+            row = self.conn.execute(
+                f"SELECT {_LEARNED_ITEM_COLUMNS} FROM agent_learned_items "
+                "WHERE item_id = ?",
+                (item_id,),
+            ).fetchone()
+        if row is None:
+            return None
+        return self._learned_item_from_row(
+            row, datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        )
 
     def update_learned_item(
         self,
@@ -272,7 +276,7 @@ class LearningMixin:
             if enabled is None or enabled[0] != "1":
                 return []
             rows = self.conn.execute(
-                "SELECT item_id FROM agent_learned_items "
+                f"SELECT {_LEARNED_ITEM_COLUMNS} FROM agent_learned_items "
                 "WHERE status = 'active' "
                 "AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP) "
                 "AND (review_at IS NULL OR review_at > CURRENT_TIMESTAMP) "
@@ -280,6 +284,5 @@ class LearningMixin:
                 "ORDER BY updated_at DESC LIMIT ?",
                 (task_type, limit),
             ).fetchall()
-        return [
-            item for row in rows if (item := self.get_learned_item(row[0])) is not None
-        ]
+        now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        return [self._learned_item_from_row(row, now) for row in rows]

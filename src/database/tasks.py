@@ -34,7 +34,7 @@ from plan_limits import (
     PLAN_MAX_TEXT_ITEMS,
 )
 
-from .records import require_record
+from .records import assemble_task_record, require_record
 
 _LOGGER = logging.getLogger("private_agent.database.memory")
 
@@ -426,22 +426,52 @@ class TaskMixin:
         limit = max(1, min(int(limit), 100))
         with self._lock:
             rows = self.conn.execute(
-                "SELECT task_id FROM agent_tasks ORDER BY updated_at DESC LIMIT ?",
+                "SELECT task.task_id, task.originating_session_id, task.goal, "
+                "task.task_type, task.status, task.current_revision, "
+                "task.approved_revision, task.approved_digest, task.approved_scope, "
+                "task.created_at, task.updated_at, task.checkpoint_at, "
+                "task.user_rating, task.resume_state_json, "
+                "task.validation_revision, task.validation_evidence, "
+                "revision.digest, revision.plan_json, revision.created_at "
+                "FROM agent_tasks AS task "
+                "LEFT JOIN agent_plan_revisions AS revision "
+                "ON revision.task_id = task.task_id "
+                "AND revision.revision = task.current_revision "
+                "ORDER BY task.updated_at DESC LIMIT ?",
                 (limit,),
             ).fetchall()
+            task_ids = [row[0] for row in rows]
+            steps_by_task: dict[str, list[tuple]] = {}
+            if task_ids:
+                placeholders = ",".join("?" for _ in task_ids)
+                step_rows = self.conn.execute(
+                    "SELECT step.task_id, step.step_id, step.position, "
+                    "step.description, step.status, step.evidence, step.updated_at "
+                    "FROM agent_todo_steps AS step "
+                    "JOIN agent_tasks AS task ON task.task_id = step.task_id "
+                    "AND task.current_revision = step.revision "
+                    f"WHERE step.task_id IN ({placeholders}) "  # nosec B608 - placeholders only
+                    "ORDER BY step.task_id, step.position",
+                    task_ids,
+                ).fetchall()
+                for step_row in step_rows:
+                    steps_by_task.setdefault(step_row[0], []).append(step_row[1:])
         tasks = []
         for row in rows:
+            task_row = row[:16]
+            plan = None if row[16] is None else (row[16], row[17], row[18])
             try:
-                task = self.get_task(row[0])
+                task = assemble_task_record(
+                    self, task_row, plan, steps_by_task.get(task_row[0], [])
+                )
             except ValueError as exc:
                 _LOGGER.warning(
                     "Skipping malformed task from listing id=%s error=%s",
-                    row[0],
+                    task_row[0],
                     str(exc)[:160],
                 )
                 continue
-            if task is not None:
-                tasks.append(task)
+            tasks.append(task)
         return tasks
 
     def count_task_plans(self) -> tuple[int, int]:
@@ -545,54 +575,7 @@ class TaskMixin:
                 "ORDER BY position",
                 (task_id, revision),
             ).fetchall()
-        if plan is None:
-            _LOGGER.warning(
-                "Missing saved task plan id=%s revision=%s",
-                task_id,
-                revision,
-            )
-            raise ValueError(
-                f"Saved task plan {task_id} revision {revision} is missing."
-            )
-        plan_data = self._decode_task_plan(plan[1], task_id, revision)
-        step_details = {item["step_id"]: item for item in plan_data.get("steps", [])}
-        return {
-            "task_id": task[0],
-            "session_id": task[1],
-            "goal": task[2],
-            "task_type": task[3],
-            "status": task[4],
-            "revision": revision,
-            "approved_revision": task[6],
-            "approved_digest": task[7],
-            "approved_scope": task[8],
-            "created_at": task[9],
-            "updated_at": task[10],
-            "checkpoint_at": task[11],
-            "user_rating": task[12],
-            "resume_capsule": self._decode_resume_capsule(task[13], task_id),
-            "validation_revision": task[14],
-            "validation_evidence": task[15],
-            "digest": plan[0],
-            "plan": plan_data,
-            "plan_created_at": plan[2],
-            "steps": [
-                {
-                    "step_id": step[0],
-                    "position": step[1],
-                    "description": step[2],
-                    "status": step[3],
-                    "evidence": step[4],
-                    "updated_at": step[5],
-                    **{
-                        key: value
-                        for key, value in step_details.get(step[0], {}).items()
-                        if key not in {"step_id", "description"}
-                    },
-                }
-                for step in steps
-            ],
-        }
+        return assemble_task_record(self, task, plan, steps)
 
     def approve_task_plan(
         self,

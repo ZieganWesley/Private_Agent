@@ -131,6 +131,8 @@ def begin_turn(
     conn: sqlite3.Connection | None = None
     try:
         conn = sqlite3.connect(str(DEFAULT_DB_PATH))
+        conn.execute("PRAGMA busy_timeout = 2000")
+        conn.execute("PRAGMA synchronous = NORMAL")
         timeline.ensure_schema(conn)
     except Exception:  # noqa: BLE001 - timeline unavailable, disable persistence
         conn = None
