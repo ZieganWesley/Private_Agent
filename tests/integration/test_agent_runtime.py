@@ -3771,16 +3771,17 @@ async def test_cli_auto_uses_project_workspace_rag_and_skills(
         "prompt_user_input",
         AsyncMock(side_effect=["exit"]),
     )
-    inputs.side_effect = ["", "", "1"]
+    inputs.side_effect = ["", "", "n"]
 
     await run_agent_cli_async()
 
     assert agent._SESSION_INFO["Workspace"] == str(workspace.resolve())
     assert initialize_rag.call_args.args[0] == str(rag.resolve())
     assert load_skills.call_args.args[0] == str(skills.resolve())
-    # The recorded provider resumes automatically, so only the provider and
-    # model pickers ask on the console.
-    assert len(inputs.call_args_list) == 2
+    # The recorded provider resumes automatically, so the provider and model
+    # pickers and the reranker fallback prompt ask on the console.
+    assert len(inputs.call_args_list) == 3
+    assert "No reranking model" in inputs.call_args_list[2].args[0]
 
 
 @pytest.mark.asyncio

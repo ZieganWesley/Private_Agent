@@ -158,11 +158,10 @@ async def initialize_confirmed_rag(
         local_runtimes=local_runtimes,
         console=console,
         interactive=interactive,
-        # A non-interactive caller may not pass an input provider; the
-        # deferred rebuild confirmation still has to be answerable.
-        input_fn=(
-            input_fn if input_fn is not None else runtime_module.prompt_user_input
-        ),
+        # Route prompts and the rebuild confirmation both call input_fn
+        # synchronously, so fall back to the console input when no provider
+        # was passed.
+        input_fn=input_fn if input_fn is not None else console.input,
         rag_index_path=rag_index_path,
         app_config=app_config,
         # Resolve through the runtime module so callers that replace these
