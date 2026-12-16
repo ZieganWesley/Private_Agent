@@ -37,6 +37,21 @@ def _report_tokenizer_fallback(stage: str, exc: Exception) -> None:
     )
 
 
+def message_text(message: object) -> str:
+    """Extract plain text from a message-like object without heavy imports."""
+    content = getattr(message, "content", "")
+    if isinstance(content, list):
+        return "".join(
+            item
+            if isinstance(item, str)
+            else str(item.get("text", ""))
+            if isinstance(item, dict)
+            else str(item)
+            for item in content
+        )
+    return str(content or "")
+
+
 def current_datetime_context() -> str:
     now = datetime.now().astimezone()
     return (

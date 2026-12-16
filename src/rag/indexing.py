@@ -1,3 +1,4 @@
+import functools
 import hashlib
 import importlib
 import json
@@ -74,7 +75,7 @@ def _iter_source_files(root: pathlib.Path):
         for name in sorted(filenames):
             if name.startswith("."):
                 continue
-            if pathlib.Path(name).suffix.lower() not in SUPPORTED_EXTENSIONS:
+            if os.path.splitext(name)[1].lower() not in SUPPORTED_EXTENSIONS:
                 continue
             file_path = pathlib.Path(directory) / name
             try:
@@ -224,21 +225,49 @@ def reset_knowledge_base(index_path: str | None = None) -> str:
     return str(target)
 
 
+@functools.lru_cache(maxsize=8)
+def _cached_chunking_settings(
+    strategy: str,
+    chunk_size: int,
+    chunk_overlap: int,
+    unit: str,
+    min_chunk_chars: int,
+    separators: tuple[str, ...],
+    semantic_breakpoint_percentile: float,
+    semantic_buffer_sentences: int,
+    semantic_max_sentences: int,
+) -> ChunkingSettings:
+    return ChunkingSettings(
+        strategy=strategy,
+        chunk_size=chunk_size,
+        chunk_overlap=chunk_overlap,
+        unit=unit,
+        min_chunk_chars=min_chunk_chars,
+        separators=separators,
+        semantic_breakpoint_percentile=semantic_breakpoint_percentile,
+        semantic_buffer_sentences=semantic_buffer_sentences,
+        semantic_max_sentences=semantic_max_sentences,
+    )
+
+
 def load_chunking_settings() -> ChunkingSettings:
     """Build chunking settings from config, falling back to defaults when invalid."""
+    separators = (
+        CHUNKING_SEPARATORS
+        if isinstance(CHUNKING_SEPARATORS, str)
+        else tuple(CHUNKING_SEPARATORS)
+    )
     try:
-        return ChunkingSettings(
-            strategy=CHUNKING_STRATEGY,
-            chunk_size=CHUNKING_SIZE,
-            chunk_overlap=CHUNKING_OVERLAP,
-            unit=CHUNKING_UNIT
-            if CHUNKING_UNIT in ("chars", "words", "tokens")
-            else "chars",
-            min_chunk_chars=CHUNKING_MIN_CHUNK_CHARS,
-            separators=CHUNKING_SEPARATORS,
-            semantic_breakpoint_percentile=CHUNKING_SEMANTIC_PERCENTILE,
-            semantic_buffer_sentences=CHUNKING_SEMANTIC_BUFFER,
-            semantic_max_sentences=CHUNKING_SEMANTIC_MAX_SENTENCES,
+        return _cached_chunking_settings(
+            CHUNKING_STRATEGY,
+            CHUNKING_SIZE,
+            CHUNKING_OVERLAP,
+            CHUNKING_UNIT if CHUNKING_UNIT in ("chars", "words", "tokens") else "chars",
+            CHUNKING_MIN_CHUNK_CHARS,
+            separators,
+            CHUNKING_SEMANTIC_PERCENTILE,
+            CHUNKING_SEMANTIC_BUFFER,
+            CHUNKING_SEMANTIC_MAX_SENTENCES,
         )
     except ValueError as exc:
         console.print(

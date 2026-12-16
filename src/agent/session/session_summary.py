@@ -9,8 +9,6 @@ import json
 import logging
 import time
 
-from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
-
 from config import MAX_SUMMARY_CHARS, SUMMARY_PROMPT_SENTENCES
 from database import PersistentMemory
 from ui.status_bar import get_active_footer
@@ -84,6 +82,8 @@ def _print_context_state(
 def _history_with_summary(summary: str, history: list) -> list:
     if not summary:
         return history
+    from langchain_core.messages import AIMessage
+
     return [AIMessage(content=f"[Earlier in this session] {summary}")] + history
 
 
@@ -115,6 +115,8 @@ async def _summarize_and_save_session(
     )
     summary_started = time.monotonic()
     try:
+        from langchain_core.messages import HumanMessage, SystemMessage
+
         console_obj.print("[info][Summary 1/3][/info] Preparing session context...")
         summary_schema = memory.get_table_schema("chat_history")
         summary_limit = MAX_SUMMARY_CHARS

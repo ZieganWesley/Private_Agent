@@ -11,15 +11,9 @@ if TYPE_CHECKING:
     from contextlib import AbstractContextManager
     from typing import Any
 
-from datetime import UTC, datetime, timedelta
+    from langchain_core.messages import BaseMessage
 
-from langchain_core.messages import (
-    AIMessage,
-    BaseMessage,
-    HumanMessage,
-    SystemMessage,
-    ToolMessage,
-)
+from datetime import UTC, datetime, timedelta
 
 from config import (
     DEFAULT_HISTORY_MESSAGES,
@@ -80,6 +74,13 @@ class ConversationMixin:
         session_id: str | None = None,
         limit: int = DEFAULT_HISTORY_MESSAGES,
     ) -> list[BaseMessage]:
+        from langchain_core.messages import (
+            AIMessage,
+            HumanMessage,
+            SystemMessage,
+            ToolMessage,
+        )
+
         with self._lock:
             cursor = self.conn.cursor()
             if session_id:

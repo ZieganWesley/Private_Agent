@@ -25,7 +25,7 @@ def _tokenize(text: str) -> list[str]:
     """Lowercase text and split it into word-like tokens without punctuation."""
     if not isinstance(text, str):
         text = "" if text is None else str(text)
-    return [match.group(0).casefold() for match in _TOKEN_PATTERN.finditer(text)]
+    return [token.casefold() for token in _TOKEN_PATTERN.findall(text)]
 
 
 def _document_key(document: Document) -> tuple[str, str]:

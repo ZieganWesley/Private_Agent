@@ -1423,10 +1423,21 @@ async def _build_session_setup(
             "Review and verify them before retrying."
         )
     if verbose_startup:
-        saved_messages = await asyncio.to_thread(memory.count_conversation_messages)
-        saved_sessions = await asyncio.to_thread(memory.count_conversation_sessions)
-        saved_episodes = await asyncio.to_thread(memory.count_episodic_memories)
-        saved_skill_files = await asyncio.to_thread(memory.count_registered_skill_files)
+
+        def _saved_counts() -> tuple[int, int, int, int]:
+            return (
+                memory.count_conversation_messages(),
+                memory.count_conversation_sessions(),
+                memory.count_episodic_memories(),
+                memory.count_registered_skill_files(),
+            )
+
+        (
+            saved_messages,
+            saved_sessions,
+            saved_episodes,
+            saved_skill_files,
+        ) = await asyncio.to_thread(_saved_counts)
         if any((saved_messages, saved_sessions, saved_episodes, saved_skill_files)):
             console.print(
                 f"[info][SQLite memory][/info] File: {memory.db_path}; "

@@ -10,30 +10,12 @@ from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 
 from config import CONTEXT_COMPACTION_SOURCE_TOKENS
 
-from .prompts import _truncate_to_tokens, token_count
+from .prompts import _truncate_to_tokens, message_text, token_count
 from .status import SUMMARIZING, StatusIndicator, summarizing_message
 
 logger = logging.getLogger(__name__)
 
 SUMMARY_HEADER = "Condensed summary of the earlier part of this session"
-
-
-def message_text(message: Any) -> str:
-    if logger.isEnabledFor(logging.DEBUG):
-        logger.debug(
-            "message_text called with message type: %s", type(message).__name__
-        )
-    content = getattr(message, "content", "")
-    if isinstance(content, list):
-        return "".join(
-            item
-            if isinstance(item, str)
-            else str(item.get("text", ""))
-            if isinstance(item, dict)
-            else str(item)
-            for item in content
-        )
-    return str(content or "")
 
 
 def messages_tokens(messages: list[Any]) -> int:

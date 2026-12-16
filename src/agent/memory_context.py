@@ -162,19 +162,12 @@ def _build_startup_memory_context(
                 ),
                 "created_at": ep.get("timestamp"),
                 "importance": ep.get("importance", 0.5),
+                "_episode_index": index,
             }
-            for ep in episodes
+            for index, ep in enumerate(episodes)
         ]
-        per_item_scores = []
-        for item in ranked_items:
-            per_item_scores.append(rank_memories([item])[0].get("_score", 0.0))
         episodes = [
-            ep
-            for _, ep in sorted(
-                zip(per_item_scores, episodes, strict=False),
-                key=lambda item: item[0],
-                reverse=True,
-            )
+            episodes[item["_episode_index"]] for item in rank_memories(ranked_items)
         ]
     episode_sections = []
     for episode in episodes:

@@ -15,8 +15,7 @@ from rich.text import Text
 
 from ui.console import resolve_style
 
-from ..compaction import message_text
-from ..prompts import token_count
+from ..prompts import message_text, token_count
 
 
 def _int_or_none(value: Any) -> int | None:
