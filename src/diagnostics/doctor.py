@@ -64,6 +64,55 @@ def check_dependencies() -> dict[str, list[str]]:
     return {"required": missing_required, "optional": missing_optional}
 
 
+LIBRARY_GROUPS: dict[str, dict[str, str]] = {
+    "essential": REQUIRED_DEPENDENCIES,
+    "rag": {
+        "langchain_chroma": "Local RAG vector store",
+        "pypdf": "PDF document loading",
+        "rank_bm25": "BM25 retrieval",
+    },
+    "media": {
+        "cv2": "Webcam/image capture (media extra)",
+        "PIL": "Image processing (media extra)",
+        "sounddevice": "Microphone capture (media extra)",
+        "faster_whisper": "Local speech transcription (media extra)",
+    },
+    "ollama": {
+        "langchain_ollama": "Ollama provider support",
+        "ollama": "Ollama client",
+    },
+    "debug": {
+        "pytest": "Test runner",
+        "ruff": "Linter/formatter",
+        "mypy": "Type checker",
+    },
+}
+
+
+def resolve_libraries() -> dict[str, dict[str, list[str]]]:
+    """Resolve which libraries are present, grouped by their purpose."""
+    result: dict[str, dict[str, list[str]]] = {}
+    for purpose, modules in LIBRARY_GROUPS.items():
+        available: list[str] = []
+        missing: list[str] = []
+        for module, description in modules.items():
+            try:
+                __import__(module)
+            except Exception:  # noqa: BLE001 - import probe
+                missing.append(f"{module} ({description})")
+            else:
+                available.append(f"{module} ({description})")
+        result[purpose] = {"available": available, "missing": missing}
+    return result
+
+
+# Backwards/alternative names.
+resolve_library_status = resolve_libraries
+check_libraries_by_purpose = resolve_libraries
+libraries_by_purpose = resolve_libraries
+dependency_groups = LIBRARY_GROUPS
+
+
 @dataclass(frozen=True)
 class ConfigProblem:
     """One problem found while validating the configuration file."""

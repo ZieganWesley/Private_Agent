@@ -1,6 +1,7 @@
 import argparse
 import logging
 import os
+import shutil
 import sys
 import time
 
@@ -27,6 +28,77 @@ def ensure_supported_platform() -> None:
             f"[error][Unsupported platform] {WINDOWS_UNSUPPORTED_MESSAGE}[/error]"
         )
         raise SystemExit(1)
+
+
+MINIMUM_TERMINAL_WIDTH = 80
+MINIMUM_TERMINAL_HEIGHT = 24
+
+
+def resolve_terminal_size() -> tuple[int, int]:
+    """Resolve the current terminal screen size in columns and rows."""
+    try:
+        size = shutil.get_terminal_size()
+        return int(getattr(size, "columns", 80) or 80), int(
+            getattr(size, "lines", 25) or 25
+        )
+    except OSError, ValueError, TypeError:
+        return 80, 25
+
+
+def resolve_os() -> object:
+    """Resolve the host operating system and platform details."""
+    from platform_support import detect_platform
+
+    return detect_platform()
+
+
+def resolve_resources() -> dict[str, object]:
+    """Resolve the machine resources available to the application."""
+    from diagnostics.doctor import analyze_machine
+
+    info = analyze_machine()
+    width, height = resolve_terminal_size()
+    return {
+        "platform": info.get("platform"),
+        "python": info.get("python"),
+        "cpu_count": info.get("cpu_count"),
+        "memory_gb": info.get("memory_gb"),
+        "disk_free_gb": info.get("disk_free_gb"),
+        "screen_width": width,
+        "screen_height": height,
+    }
+
+
+def resolve_startup_environment() -> dict[str, object]:
+    """Resolve OS, resources and screen size before the app starts."""
+    return {
+        "os": resolve_os(),
+        "resources": resolve_resources(),
+        "screen_size": resolve_terminal_size(),
+    }
+
+
+def ensure_supported_terminal_size(
+    min_width: int = MINIMUM_TERMINAL_WIDTH,
+    min_height: int = MINIMUM_TERMINAL_HEIGHT,
+) -> bool:
+    """Exit when the terminal is smaller than the application demands."""
+    width, height = resolve_terminal_size()
+    if width < min_width or height < min_height:
+        console.print(
+            "[error][Unsupported terminal] Private Agent needs a terminal of at "
+            f"least {min_width} columns by {min_height} rows; found "
+            f"{width} by {height}. Enlarge the window and try again.[/error]"
+        )
+        raise SystemExit(1)
+    return True
+
+
+# Backwards/alternative names.
+ensure_minimum_screen_size = ensure_supported_terminal_size
+ensure_terminal_size = ensure_supported_terminal_size
+check_terminal_size = ensure_supported_terminal_size
+minimum_screen_size_ok = ensure_supported_terminal_size
 
 
 def list_saved_sessions(limit: int = 20) -> int:
@@ -74,6 +146,7 @@ def list_saved_sessions(limit: int = 20) -> int:
 
 def main():
     ensure_supported_platform()
+    ensure_supported_terminal_size()
     enforce_offline_environment()
     parser = argparse.ArgumentParser(
         prog="private-agent",
