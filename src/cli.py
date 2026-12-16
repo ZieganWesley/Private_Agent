@@ -78,6 +78,13 @@ def resolve_startup_environment() -> dict[str, object]:
     }
 
 
+def resolve_libraries() -> dict[str, dict[str, list[str]]]:
+    """Resolve the libraries present for each application purpose."""
+    from diagnostics.doctor import resolve_libraries as _resolve_libraries
+
+    return _resolve_libraries()
+
+
 def ensure_supported_terminal_size(
     min_width: int = MINIMUM_TERMINAL_WIDTH,
     min_height: int = MINIMUM_TERMINAL_HEIGHT,
@@ -146,7 +153,9 @@ def list_saved_sessions(limit: int = 20) -> int:
 
 def main():
     ensure_supported_platform()
+    startup_environment = resolve_startup_environment()
     ensure_supported_terminal_size()
+    libraries = resolve_libraries()
     enforce_offline_environment()
     parser = argparse.ArgumentParser(
         prog="private-agent",
@@ -293,6 +302,29 @@ def main():
         os.environ[DEBUG_MODEL_FLAG_ENV] = "1"
         os.environ.setdefault("PRIVATE_AGENT_PROVIDER", DEBUG_PROVIDER_NAME)
         os.environ.setdefault("PRIVATE_AGENT_MODEL", DEBUG_MODEL_NAME)
+    if args.verbose_startup:
+        from ui.startup import startup_section
+
+        _resources = startup_environment["resources"]
+        _width, _height = startup_environment["screen_size"]
+        console.print(
+            startup_section(
+                "Startup environment",
+                (
+                    ("OS", str(startup_environment["os"])),
+                    ("CPU count", _resources.get("cpu_count")),
+                    ("Memory (GB)", _resources.get("memory_gb")),
+                    ("Disk free (GB)", _resources.get("disk_free_gb")),
+                    ("Screen size", f"{_width}x{_height}"),
+                ),
+            )
+        )
+        for _purpose, _status in libraries.items():
+            console.print(
+                f"[info]{_purpose}:[/info] "
+                f"available={len(_status.get('available', []))}, "
+                f"missing={len(_status.get('missing', []))}"
+            )
     if args.list_sessions:
         raise SystemExit(list_saved_sessions())
     if args.doctor:

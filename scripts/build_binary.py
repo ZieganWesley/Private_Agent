@@ -78,6 +78,12 @@ def build_command(name: str, outdir: pathlib.Path, workdir: pathlib.Path) -> lis
     for package in COLLECT_PACKAGES:
         if (SRC / package).is_dir():
             command += ["--collect-submodules", package]
+    # tiktoken ships encoding data files and plugin modules that must travel
+    # with the binary.
+    if importlib.util.find_spec("tiktoken") is not None:
+        command += ["--collect-all", "tiktoken"]
+    if importlib.util.find_spec("tiktoken_ext") is not None:
+        command += ["--collect-all", "tiktoken_ext"]
     for module in HIDDEN_MODULES:
         if (SRC / f"{module}.py").is_file():
             command += ["--hidden-import", module]
