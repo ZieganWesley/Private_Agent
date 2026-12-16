@@ -6,6 +6,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from agent import memory_context
+from sandbox import SandboxManager
 
 
 @pytest.mark.parametrize(
@@ -147,3 +148,96 @@ def test_rag_followup_rewrite_combines_previous_query():
         )
     )
     assert vectorstore.queries[0][0] == "implement a parser second one"
+
+
+def _prepare_repo_index(workspace):
+    import sqlite3
+
+    repo_dir = workspace / ".private_agent"
+    repo_dir.mkdir(parents=True)
+    connection = sqlite3.connect(str(repo_dir / "repo_index.db"))
+    try:
+        connection.execute("CREATE TABLE symbols (name TEXT)")
+        connection.executemany(
+            "INSERT INTO symbols VALUES (?)", [("alpha",), ("beta",), ("gamma",)]
+        )
+        connection.commit()
+    finally:
+        connection.close()
+    return repo_dir / "repo_index.db"
+
+
+def test_workspace_index_status_empty_when_no_indexes(tmp_path, monkeypatch):
+    monkeypatch.setattr(memory_context, "RAG_INDEX_PATH", str(tmp_path / "absent"))
+    monkeypatch.setattr(SandboxManager, "root_dir", None)
+
+    assert memory_context._workspace_index_status() == ""
+
+
+def test_workspace_index_status_reports_valid_indexes(tmp_path, monkeypatch):
+    import json
+
+    rag_index = tmp_path / "rag-index"
+    rag_index.mkdir()
+    (rag_index / ".index_state.json").write_text(
+        json.dumps({"docs/a.md": "h1", "docs/b.md": "h2"}),
+        encoding="utf-8",
+    )
+    workspace = tmp_path / "workspace"
+    _prepare_repo_index(workspace)
+    monkeypatch.setattr(memory_context, "RAG_INDEX_PATH", str(rag_index))
+    monkeypatch.setattr(SandboxManager, "root_dir", workspace)
+
+    status = memory_context._workspace_index_status()
+
+    assert status.startswith("Workspace indexes: ")
+    assert f"Document index: 2 tracked source(s) at {rag_index}." in status
+    assert f"Repository index: 3 symbol(s) for {workspace}." in status
+
+
+def test_workspace_index_status_reports_unreadable_indexes(tmp_path, monkeypatch):
+    rag_index = tmp_path / "rag-index"
+    rag_index.mkdir()
+    (rag_index / ".index_state.json").write_text("{not json", encoding="utf-8")
+    workspace = tmp_path / "workspace"
+    repo_index = _prepare_repo_index(workspace)
+    repo_index.write_bytes(b"not a sqlite database")
+    monkeypatch.setattr(memory_context, "RAG_INDEX_PATH", str(rag_index))
+    monkeypatch.setattr(SandboxManager, "root_dir", workspace)
+
+    status = memory_context._workspace_index_status()
+
+    assert f"Document index state at {rag_index} is unreadable; rebuild it." in status
+    assert (
+        "Repository index is unreadable; run index_repository to rebuild it." in status
+    )
+    assert "tracked source" not in status
+    assert "symbol(s)" not in status
+
+
+def test_workspace_index_status_does_not_leak_stale_path(tmp_path, monkeypatch):
+    import json
+
+    old_index = tmp_path / "old-index"
+    old_index.mkdir()
+    (old_index / ".index_state.json").write_text(
+        json.dumps({"docs/old.md": "h1"}), encoding="utf-8"
+    )
+    new_index = tmp_path / "new-index"
+    new_index.mkdir()
+    (new_index / ".index_state.json").write_text(
+        json.dumps({"docs/new.md": "h2"}), encoding="utf-8"
+    )
+    workspace = tmp_path / "workspace"
+    _prepare_repo_index(workspace)
+    monkeypatch.setattr(SandboxManager, "root_dir", workspace)
+
+    monkeypatch.setattr(memory_context, "RAG_INDEX_PATH", str(old_index))
+    assert str(old_index) in memory_context._workspace_index_status()
+
+    monkeypatch.setattr(memory_context, "RAG_INDEX_PATH", str(new_index))
+    status = memory_context._workspace_index_status()
+    assert str(new_index) in status
+    assert "1 tracked source(s)" in status
+    assert str(old_index) not in status
+    assert "docs/old.md" not in status
