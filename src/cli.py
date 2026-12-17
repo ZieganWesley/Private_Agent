@@ -1,11 +1,17 @@
+from __future__ import annotations
+
 import argparse
 import logging
 import os
 import shutil
 import sys
 import time
+from typing import TYPE_CHECKING, TypedDict
 
 from ui.console import apply_theme, console
+
+if TYPE_CHECKING:
+    from platform_support import PlatformInfo
 
 
 def enforce_offline_environment() -> None:
@@ -36,76 +42,48 @@ MINIMUM_TERMINAL_HEIGHT = 24
 
 def resolve_terminal_size() -> tuple[int, int]:
     """Resolve the current terminal screen size in columns and rows."""
-    try:
-        size = shutil.get_terminal_size()
-        return int(getattr(size, "columns", 80) or 80), int(
-            getattr(size, "lines", 25) or 25
-        )
-    except OSError, ValueError, TypeError:
-        return 80, 25
+    size = shutil.get_terminal_size((MINIMUM_TERMINAL_WIDTH, MINIMUM_TERMINAL_HEIGHT))
+    return size.columns, size.lines
 
 
-def resolve_os() -> object:
-    """Resolve the host operating system and platform details."""
+class StartupEnvironment(TypedDict):
+    os: PlatformInfo
+    cpu_count: object
+    memory_gb: object
+    disk_free_gb: object
+    screen_size: tuple[int, int]
+
+
+def resolve_startup_environment(
+    screen_size: tuple[int, int] | None = None,
+) -> StartupEnvironment:
+    """Resolve OS, machine resources and screen size before the app starts."""
+    from diagnostics.doctor import analyze_machine
     from platform_support import detect_platform
 
-    return detect_platform()
-
-
-def resolve_resources() -> dict[str, object]:
-    """Resolve the machine resources available to the application."""
-    from diagnostics.doctor import analyze_machine
-
     info = analyze_machine()
-    width, height = resolve_terminal_size()
+    width, height = screen_size or resolve_terminal_size()
     return {
-        "platform": info.get("platform"),
-        "python": info.get("python"),
+        "os": detect_platform(),
         "cpu_count": info.get("cpu_count"),
         "memory_gb": info.get("memory_gb"),
         "disk_free_gb": info.get("disk_free_gb"),
-        "screen_width": width,
-        "screen_height": height,
+        "screen_size": (width, height),
     }
-
-
-def resolve_startup_environment() -> dict[str, object]:
-    """Resolve OS, resources and screen size before the app starts."""
-    return {
-        "os": resolve_os(),
-        "resources": resolve_resources(),
-        "screen_size": resolve_terminal_size(),
-    }
-
-
-def resolve_libraries() -> dict[str, dict[str, list[str]]]:
-    """Resolve the libraries present for each application purpose."""
-    from diagnostics.doctor import resolve_libraries as _resolve_libraries
-
-    return _resolve_libraries()
 
 
 def ensure_supported_terminal_size(
-    min_width: int = MINIMUM_TERMINAL_WIDTH,
-    min_height: int = MINIMUM_TERMINAL_HEIGHT,
-) -> bool:
+    screen_size: tuple[int, int] | None = None,
+) -> None:
     """Exit when the terminal is smaller than the application demands."""
-    width, height = resolve_terminal_size()
-    if width < min_width or height < min_height:
+    width, height = screen_size or resolve_terminal_size()
+    if width < MINIMUM_TERMINAL_WIDTH or height < MINIMUM_TERMINAL_HEIGHT:
         console.print(
             "[error][Unsupported terminal] Private Agent needs a terminal of at "
-            f"least {min_width} columns by {min_height} rows; found "
-            f"{width} by {height}. Enlarge the window and try again.[/error]"
+            f"least {MINIMUM_TERMINAL_WIDTH} columns by {MINIMUM_TERMINAL_HEIGHT} "
+            f"rows; found {width} by {height}. Enlarge the window and try again.[/error]"
         )
         raise SystemExit(1)
-    return True
-
-
-# Backwards/alternative names.
-ensure_minimum_screen_size = ensure_supported_terminal_size
-ensure_terminal_size = ensure_supported_terminal_size
-check_terminal_size = ensure_supported_terminal_size
-minimum_screen_size_ok = ensure_supported_terminal_size
 
 
 def list_saved_sessions(limit: int = 20) -> int:
@@ -153,8 +131,11 @@ def list_saved_sessions(limit: int = 20) -> int:
 
 def main():
     ensure_supported_platform()
-    startup_environment = resolve_startup_environment()
-    ensure_supported_terminal_size()
+    screen_size = resolve_terminal_size()
+    ensure_supported_terminal_size(screen_size)
+    startup_environment = resolve_startup_environment(screen_size)
+    from diagnostics.doctor import resolve_libraries
+
     libraries = resolve_libraries()
     enforce_offline_environment()
     parser = argparse.ArgumentParser(
@@ -305,25 +286,25 @@ def main():
     if args.verbose_startup:
         from ui.startup import startup_section
 
-        _resources = startup_environment["resources"]
-        _width, _height = startup_environment["screen_size"]
+        platform_info = startup_environment["os"]
+        width, height = startup_environment["screen_size"]
         console.print(
             startup_section(
                 "Startup environment",
                 (
-                    ("OS", str(startup_environment["os"])),
-                    ("CPU count", _resources.get("cpu_count")),
-                    ("Memory (GB)", _resources.get("memory_gb")),
-                    ("Disk free (GB)", _resources.get("disk_free_gb")),
-                    ("Screen size", f"{_width}x{_height}"),
+                    ("OS", f"{platform_info.name} ({platform_info.machine})"),
+                    ("CPU count", startup_environment["cpu_count"]),
+                    ("Memory (GB)", startup_environment["memory_gb"]),
+                    ("Disk free (GB)", startup_environment["disk_free_gb"]),
+                    ("Screen size", f"{width}x{height}"),
                 ),
             )
         )
-        for _purpose, _status in libraries.items():
+        for purpose, status in libraries.items():
             console.print(
-                f"[info]{_purpose}:[/info] "
-                f"available={len(_status.get('available', []))}, "
-                f"missing={len(_status.get('missing', []))}"
+                f"[info]{purpose}:[/info] "
+                f"available={len(status['available'])}, "
+                f"missing={len(status['missing'])}"
             )
     if args.list_sessions:
         raise SystemExit(list_saved_sessions())

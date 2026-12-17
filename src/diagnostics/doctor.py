@@ -6,6 +6,7 @@ import configparser
 import contextlib
 import copy
 import difflib
+import importlib.util
 import json
 import os
 import platform
@@ -29,43 +30,15 @@ from ui.status_view import StatusSection, status_panel
 
 ENDPOINT_PROBE_TIMEOUT_SECONDS = 0.75
 
-OPTIONAL_DEPENDENCIES = {
-    "tree_sitter": "Repository intelligence parsing",
-    "langchain_chroma": "Local RAG vector store",
-    "faster_whisper": "Local speech transcription (media extra)",
-    "cv2": "Webcam/image capture (media extra)",
-    "sounddevice": "Microphone capture (media extra)",
-    "PIL": "Image processing (media extra)",
-}
-
-REQUIRED_DEPENDENCIES = {
-    "httpx": "HTTP client",
-    "rich": "Terminal UI",
-    "prompt_toolkit": "Interactive prompts",
-    "pydantic": "Settings validation",
-    "yaml": "Configuration parsing",
-    "sqlite3": "Local database (stdlib)",
-}
-
-
-def check_dependencies() -> dict[str, list[str]]:
-    missing_required: list[str] = []
-    missing_optional: list[str] = []
-    for module, description in REQUIRED_DEPENDENCIES.items():
-        try:
-            __import__(module)
-        except Exception:  # noqa: BLE001 - import probe
-            missing_required.append(f"{module} ({description})")
-    for module, description in OPTIONAL_DEPENDENCIES.items():
-        try:
-            __import__(module)
-        except Exception:  # noqa: BLE001 - import probe
-            missing_optional.append(f"{module} ({description})")
-    return {"required": missing_required, "optional": missing_optional}
-
-
 LIBRARY_GROUPS: dict[str, dict[str, str]] = {
-    "essential": REQUIRED_DEPENDENCIES,
+    "essential": {
+        "httpx": "HTTP client",
+        "rich": "Terminal UI",
+        "prompt_toolkit": "Interactive prompts",
+        "pydantic": "Settings validation",
+        "yaml": "Configuration parsing",
+        "sqlite3": "Local database (stdlib)",
+    },
     "rag": {
         "langchain_chroma": "Local RAG vector store",
         "pypdf": "PDF document loading",
@@ -88,29 +61,51 @@ LIBRARY_GROUPS: dict[str, dict[str, str]] = {
     },
 }
 
+REQUIRED_DEPENDENCIES = LIBRARY_GROUPS["essential"]
+OPTIONAL_DEPENDENCIES = {
+    "tree_sitter": "Repository intelligence parsing",
+    "langchain_chroma": LIBRARY_GROUPS["rag"]["langchain_chroma"],
+    "faster_whisper": LIBRARY_GROUPS["media"]["faster_whisper"],
+    "cv2": LIBRARY_GROUPS["media"]["cv2"],
+    "sounddevice": LIBRARY_GROUPS["media"]["sounddevice"],
+    "PIL": LIBRARY_GROUPS["media"]["PIL"],
+}
+
+
+def check_dependencies() -> dict[str, list[str]]:
+    missing_required: list[str] = []
+    missing_optional: list[str] = []
+    for module, description in REQUIRED_DEPENDENCIES.items():
+        try:
+            __import__(module)
+        except Exception:  # noqa: BLE001 - import probe
+            missing_required.append(f"{module} ({description})")
+    for module, description in OPTIONAL_DEPENDENCIES.items():
+        try:
+            __import__(module)
+        except Exception:  # noqa: BLE001 - import probe
+            missing_optional.append(f"{module} ({description})")
+    return {"required": missing_required, "optional": missing_optional}
+
+
+def _module_present(module: str) -> bool:
+    """Return whether a module is installed without importing it."""
+    try:
+        return importlib.util.find_spec(module) is not None
+    except ImportError, ValueError:
+        return False
+
 
 def resolve_libraries() -> dict[str, dict[str, list[str]]]:
     """Resolve which libraries are present, grouped by their purpose."""
     result: dict[str, dict[str, list[str]]] = {}
     for purpose, modules in LIBRARY_GROUPS.items():
-        available: list[str] = []
-        missing: list[str] = []
+        status: dict[str, list[str]] = {"available": [], "missing": []}
         for module, description in modules.items():
-            try:
-                __import__(module)
-            except Exception:  # noqa: BLE001 - import probe
-                missing.append(f"{module} ({description})")
-            else:
-                available.append(f"{module} ({description})")
-        result[purpose] = {"available": available, "missing": missing}
+            key = "available" if _module_present(module) else "missing"
+            status[key].append(f"{module} ({description})")
+        result[purpose] = status
     return result
-
-
-# Backwards/alternative names.
-resolve_library_status = resolve_libraries
-check_libraries_by_purpose = resolve_libraries
-libraries_by_purpose = resolve_libraries
-dependency_groups = LIBRARY_GROUPS
 
 
 @dataclass(frozen=True)

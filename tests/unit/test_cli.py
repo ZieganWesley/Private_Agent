@@ -258,3 +258,56 @@ def test_ui_check_flag_is_retired(monkeypatch, capsys):
 
     assert exit_info.value.code == 2
     assert "unrecognized arguments: --ui-check" in capsys.readouterr().err
+
+
+def test_small_terminal_exits_before_starting(monkeypatch, capsys):
+    from agent import runtime
+
+    started = []
+    monkeypatch.setattr(cli, "resolve_terminal_size", lambda: (79, 24))
+    monkeypatch.setattr(sys, "argv", ["private-agent"])
+    monkeypatch.setattr(
+        runtime, "run_agent_cli", lambda **_kwargs: started.append(True)
+    )
+
+    with pytest.raises(SystemExit) as exit_info:
+        cli.main()
+
+    assert exit_info.value.code == 1
+    output = " ".join(capsys.readouterr().out.split())
+    assert "at least 80 columns by 24 rows" in output
+    assert "found 79 by 24" in output
+    assert started == []
+
+
+def test_minimum_terminal_size_is_accepted(monkeypatch):
+    monkeypatch.setattr(cli, "resolve_terminal_size", lambda: (80, 24))
+
+    assert cli.ensure_supported_terminal_size() is None
+
+
+def test_resolve_startup_environment_reports_os_resources_and_screen_size(monkeypatch):
+    from types import SimpleNamespace
+
+    import diagnostics.doctor as doctor
+    import platform_support
+
+    monkeypatch.setattr(cli, "resolve_terminal_size", lambda: (120, 40))
+    monkeypatch.setattr(
+        doctor,
+        "analyze_machine",
+        lambda: {"cpu_count": 8, "memory_gb": 16.0, "disk_free_gb": 100.0},
+    )
+    monkeypatch.setattr(
+        platform_support,
+        "detect_platform",
+        lambda: SimpleNamespace(name="Linux", machine="x86_64"),
+    )
+
+    environment = cli.resolve_startup_environment()
+
+    assert environment["os"].name == "Linux"
+    assert environment["cpu_count"] == 8
+    assert environment["memory_gb"] == 16.0
+    assert environment["disk_free_gb"] == 100.0
+    assert environment["screen_size"] == (120, 40)

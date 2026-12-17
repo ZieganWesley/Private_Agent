@@ -102,38 +102,29 @@ def model_construction_count() -> int:
     return _MODEL_CONSTRUCTION_COUNT
 
 
+_OLLAMA_EXTRA_ERROR = (
+    "Ollama support is an optional extra: `pip install 'private-agent[ollama]'`."
+)
+
+
 def _ollama_client(*args, **kwargs):
     """Lazily import and build an Ollama client (keeps ollama optional)."""
-    try:
-        import ollama as _ollama
-    except ImportError:
-        from ui.console import console
-        from utils.optional_dependencies import handle_missing_library
+    from utils.optional_dependencies import import_optional_library
 
-        if not handle_missing_library(
-            "ollama", console=console, command="Ollama provider"
-        ):
-            raise
-        import ollama as _ollama
+    _ollama = import_optional_library("ollama", command="Ollama provider")
+    if _ollama is None:
+        raise ImportError(_OLLAMA_EXTRA_ERROR)
     return _ollama.Client(*args, **kwargs)
 
 
 def ChatOllama(*args, **kwargs):
     """Lazily import ChatOllama (keeps langchain_ollama optional)."""
-    try:
-        from langchain_ollama import ChatOllama as _ChatOllama
-    except ImportError as exc:
-        from ui.console import console
-        from utils.optional_dependencies import handle_missing_library
+    from utils.optional_dependencies import import_optional_library
 
-        if not handle_missing_library(
-            "langchain_ollama", console=console, command="Ollama provider"
-        ):
-            raise ImportError(
-                "Ollama support is an optional extra: `pip install 'private-agent[ollama]'`."
-            ) from exc
-        from langchain_ollama import ChatOllama as _ChatOllama
-    return _ChatOllama(*args, **kwargs)
+    module = import_optional_library("langchain_ollama", command="Ollama provider")
+    if module is None or not hasattr(module, "ChatOllama"):
+        raise ImportError(_OLLAMA_EXTRA_ERROR)
+    return module.ChatOllama(*args, **kwargs)
 
 
 def _local_endpoint_capability_overrides(base_url: str) -> dict | None:

@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+from types import SimpleNamespace
 
 HEAVY_OPTIONAL_MODULES = (
     "cv2",
@@ -64,3 +65,57 @@ def test_rag_package_does_not_pull_optional_rag_extras() -> None:
 def test_media_module_does_not_pull_optional_media_extras() -> None:
     present = _heavy_modules_present("import tools.media")
     assert present == [], f"tools.media pulled optional extras: {present}"
+
+
+class _FakeConsole:
+    def __init__(self, answer: str) -> None:
+        self.answer = answer
+        self.output: list[str] = []
+        self.prompts: list[str] = []
+
+    def print(self, text: str) -> None:
+        self.output.append(text)
+
+    def input(self, prompt: str) -> str:
+        self.prompts.append(prompt)
+        return self.answer
+
+
+def test_missing_library_prompt_can_omit_command(monkeypatch) -> None:
+    import utils.optional_dependencies as deps
+
+    console = _FakeConsole("n")
+    installs: list[str] = []
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    monkeypatch.setattr(deps, "is_library_available", lambda _name: False)
+    monkeypatch.setattr(
+        deps, "install_library", lambda name: installs.append(name) or True
+    )
+
+    result = deps.handle_missing_library(
+        "cv2", console=console, command="capture_webcam_image"
+    )
+
+    assert result is False
+    assert console.output == ["Command 'capture_webcam_image' needs library 'cv2'."]
+    assert "Install 'opencv-python-headless' now? [y/N]" in console.prompts[0]
+    assert installs == []
+
+
+def test_missing_library_prompt_installs_after_confirmation(monkeypatch) -> None:
+    import utils.optional_dependencies as deps
+
+    console = _FakeConsole("y")
+    installs: list[str] = []
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    monkeypatch.setattr(deps, "is_library_available", lambda _name: False)
+    monkeypatch.setattr(
+        deps, "install_library", lambda name: installs.append(name) or True
+    )
+
+    result = deps.handle_missing_library(
+        "cv2", console=console, command="capture_webcam_image"
+    )
+
+    assert result is True
+    assert installs == ["cv2"]

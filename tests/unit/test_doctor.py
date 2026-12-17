@@ -16,6 +16,20 @@ def test_check_dependencies_structure():
     assert isinstance(result["required"], list)
 
 
+def test_resolve_libraries_groups_by_purpose(monkeypatch):
+    from diagnostics import doctor
+
+    monkeypatch.setattr(doctor, "_module_present", lambda module: module == "httpx")
+
+    result = doctor.resolve_libraries()
+
+    assert set(result) == {"essential", "rag", "media", "ollama", "debug"}
+    assert any(item.startswith("httpx ") for item in result["essential"]["available"])
+    for purpose in ("rag", "media", "ollama", "debug"):
+        assert result[purpose]["available"] == []
+        assert result[purpose]["missing"]
+
+
 def test_analyze_machine():
     info = analyze_machine()
     assert "platform" in info

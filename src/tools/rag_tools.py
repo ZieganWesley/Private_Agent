@@ -37,25 +37,15 @@ def search_documents(query: str, k: int = 5, collection: str | None = None) -> s
     return "\n\n".join(lines)
 
 
+_RAG_UNAVAILABLE_MESSAGE = (
+    "Local RAG indexing is optional. Install RAG support with "
+    "`python -m pip install -e '.[rag]'`."
+)
+
+
 @tool
 def index_documents(directory: str = ".") -> str:
     """Index documents from a workspace folder so search_documents can find them."""
-    try:
-        from rag.indexing import initialize_knowledge_base
-    except ImportError:
-        from utils.optional_dependencies import handle_missing_library
-
-        if not handle_missing_library(
-            "langchain_chroma",
-            console=__import__("ui.console", fromlist=["console"]).console,
-            command="index_documents",
-        ):
-            return (
-                "Local RAG indexing is optional. Install RAG support with "
-                "`python -m pip install -e '.[rag]'`."
-            )
-        from rag.indexing import initialize_knowledge_base
-
     try:
         target = SandboxManager.validate_path(directory)
     except (ValueError, OSError) as exc:
@@ -63,22 +53,20 @@ def index_documents(directory: str = ".") -> str:
     if not target.is_dir():
         return f"Error: '{directory}' is not a workspace directory."
     try:
+        from rag.indexing import initialize_knowledge_base
+
         store = initialize_knowledge_base(
             str(target),
             index_path=str(target / ".private_agent" / "document_index"),
         )
     except ImportError:
-        from utils.optional_dependencies import handle_missing_library
+        from utils.optional_dependencies import import_optional_library
 
-        if not handle_missing_library(
-            "langchain_chroma",
-            console=__import__("ui.console", fromlist=["console"]).console,
-            command="index_documents",
+        if (
+            import_optional_library("langchain_chroma", command="index_documents")
+            is None
         ):
-            return (
-                "Local RAG indexing is optional. Install RAG support with "
-                "`python -m pip install -e '.[rag]'`."
-            )
+            return _RAG_UNAVAILABLE_MESSAGE
         from rag.indexing import initialize_knowledge_base
 
         store = initialize_knowledge_base(

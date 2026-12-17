@@ -32,6 +32,7 @@ from config import (
 from platform_support import detect_platform
 from sandbox import SandboxManager
 from ui.console import console
+from utils.optional_dependencies import import_optional_library
 
 _captured_images: dict[str, bytes] = {}
 _image_capture_count = 0
@@ -92,25 +93,14 @@ class MicrophoneInput(BaseModel):
 @tool
 def list_microphone_devices() -> str:
     """List available local microphone input devices and their device indexes."""
-    try:
-        sd = importlib.import_module("sounddevice")
-    except ImportError:
-        from utils.optional_dependencies import handle_missing_library
-
-        if not handle_missing_library(
-            "sounddevice", console=console, command="list_microphone_devices"
-        ):
-            return (
-                "Microphone capture is optional. Install media support with "
-                "`python -m pip install '.[media]'`."
-            )
-        try:
-            sd = importlib.import_module("sounddevice")
-        except ImportError:
-            return (
-                "Microphone capture is optional. Install media support with "
-                "`python -m pip install '.[media]'`."
-            )
+    sd = import_optional_library(
+        "sounddevice", console=console, command="list_microphone_devices"
+    )
+    if sd is None:
+        return (
+            "Microphone capture is optional. Install media support with "
+            "`python -m pip install '.[media]'`."
+        )
     try:
         devices = sd.query_devices()
         available = [
@@ -245,25 +235,14 @@ def _normalize_video_frame(cv2, frame) -> bytes | None:
 @tool(args_schema=WorkspaceVideoInput)
 def load_workspace_video(file_path: str) -> str:
     """Sample a bounded number of frames from an approved local workspace video."""
-    try:
-        cv2 = importlib.import_module("cv2")
-    except ImportError:
-        from utils.optional_dependencies import handle_missing_library
-
-        if not handle_missing_library(
-            "cv2", console=console, command="load_workspace_video"
-        ):
-            return (
-                "Video sampling is optional. Install media support with "
-                "`python -m pip install '.[media]'`."
-            )
-        try:
-            cv2 = importlib.import_module("cv2")
-        except ImportError:
-            return (
-                "Video sampling is optional. Install media support with "
-                "`python -m pip install '.[media]'`."
-            )
+    cv2 = import_optional_library(
+        "cv2", console=console, command="load_workspace_video"
+    )
+    if cv2 is None:
+        return (
+            "Video sampling is optional. Install media support with "
+            "`python -m pip install '.[media]'`."
+        )
     if os.path.splitext(file_path)[1].lower() not in {
         ".mp4",
         ".mov",
@@ -368,25 +347,14 @@ def _load_local_whisper_model():
         raise ValueError(
             "Configured local Whisper model path is not an existing directory."
         )
-    try:
-        faster_whisper = importlib.import_module("faster_whisper")
-    except ImportError as exc:
-        from utils.optional_dependencies import handle_missing_library
-
-        if not handle_missing_library(
-            "faster_whisper", console=console, command="transcribe_workspace_audio"
-        ):
-            raise RuntimeError(
-                "Offline transcription support is unavailable. Install media dependencies "
-                "with `python -m pip install '.[media]'`."
-            ) from exc
-        try:
-            faster_whisper = importlib.import_module("faster_whisper")
-        except ImportError as retry_exc:
-            raise RuntimeError(
-                "Offline transcription support is unavailable. Install media dependencies "
-                "with `python -m pip install '.[media]'`."
-            ) from retry_exc
+    faster_whisper = import_optional_library(
+        "faster_whisper", console=console, command="transcribe_workspace_audio"
+    )
+    if faster_whisper is None:
+        raise RuntimeError(
+            "Offline transcription support is unavailable. Install media dependencies "
+            "with `python -m pip install '.[media]'`."
+        )
     return faster_whisper.WhisperModel(
         model_path,
         device="cpu",
@@ -450,26 +418,15 @@ def transcribe_workspace_audio(file_path: str) -> str:
 @tool(args_schema=WebcamCaptureInput)
 def capture_webcam_image(device_index: int = DEFAULT_CAMERA_DEVICE_INDEX) -> str:
     """Capture one still frame from a local webcam for the vision-capable local model."""
+    cv2 = import_optional_library(
+        "cv2", console=console, command="capture_webcam_image"
+    )
+    if cv2 is None:
+        return (
+            "Camera capture is optional. Install media support with "
+            "`python -m pip install '.[media]'`."
+        )
     capture = None
-    try:
-        cv2 = importlib.import_module("cv2")
-    except ImportError:
-        from utils.optional_dependencies import handle_missing_library
-
-        if not handle_missing_library(
-            "cv2", console=console, command="capture_webcam_image"
-        ):
-            return (
-                "Camera capture is optional. Install media support with "
-                "`python -m pip install '.[media]'`."
-            )
-        try:
-            cv2 = importlib.import_module("cv2")
-        except ImportError:
-            return (
-                "Camera capture is optional. Install media support with "
-                "`python -m pip install '.[media]'`."
-            )
     global _image_capture_count
     with _image_lock:
         if _image_capture_count >= MAX_IMAGES_PER_TURN:
@@ -523,27 +480,15 @@ def capture_webcam_image(device_index: int = DEFAULT_CAMERA_DEVICE_INDEX) -> str
 @tool(args_schema=WorkspaceImageInput)
 def load_workspace_image(file_path: str) -> str:
     """Load a bounded workspace image for one approved local vision-model request."""
-    try:
-        cv2 = importlib.import_module("cv2")
-        np = importlib.import_module("numpy")
-    except ImportError:
-        from utils.optional_dependencies import handle_missing_library
-
-        if not handle_missing_library(
-            "cv2", console=console, command="load_workspace_image"
-        ):
-            return (
-                "Image loading is optional. Install media support with "
-                "`python -m pip install '.[media]'`."
-            )
-        try:
-            cv2 = importlib.import_module("cv2")
-            np = importlib.import_module("numpy")
-        except ImportError:
-            return (
-                "Image loading is optional. Install media support with "
-                "`python -m pip install '.[media]'`."
-            )
+    cv2 = import_optional_library(
+        "cv2", console=console, command="load_workspace_image"
+    )
+    if cv2 is None:
+        return (
+            "Image loading is optional. Install media support with "
+            "`python -m pip install '.[media]'`."
+        )
+    np = importlib.import_module("numpy")
 
     if os.path.splitext(file_path)[1].lower() not in {
         ".jpg",
@@ -569,8 +514,16 @@ def load_workspace_image(file_path: str) -> str:
             )
         if not image_bytes:
             return "Error: Image file is empty."
+        pil = import_optional_library(
+            "PIL", console=console, command="load_workspace_image"
+        )
+        if pil is None:
+            return (
+                "Image loading is optional. Install media support with "
+                "`python -m pip install '.[media]'`."
+            )
         # Tests patch the PIL parent module; real Pillow exposes the submodule.
-        Image = getattr(importlib.import_module("PIL"), "Image", None)
+        Image = getattr(pil, "Image", None)
         if Image is None:
             Image = importlib.import_module("PIL.Image").Image
 
@@ -641,25 +594,14 @@ def record_microphone_audio(
     device_index: int | None = None,
 ) -> str:
     """Record a short local microphone clip and transcribe it with a configured offline Whisper model."""
-    try:
-        sd = importlib.import_module("sounddevice")
-    except ImportError:
-        from utils.optional_dependencies import handle_missing_library
-
-        if not handle_missing_library(
-            "sounddevice", console=console, command="record_microphone_audio"
-        ):
-            return (
-                "Microphone capture is optional. Install media support with "
-                "`python -m pip install '.[media]'`."
-            )
-        try:
-            sd = importlib.import_module("sounddevice")
-        except ImportError:
-            return (
-                "Microphone capture is optional. Install media support with "
-                "`python -m pip install '.[media]'`."
-            )
+    sd = import_optional_library(
+        "sounddevice", console=console, command="record_microphone_audio"
+    )
+    if sd is None:
+        return (
+            "Microphone capture is optional. Install media support with "
+            "`python -m pip install '.[media]'`."
+        )
 
     model_path = os.environ.get("PRIVATE_AGENT_WHISPER_MODEL_PATH") or os.environ.get(
         "PRIVATE_AGENT_AUDIO_MODEL_PATH"

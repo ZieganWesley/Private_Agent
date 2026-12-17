@@ -20,11 +20,23 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-try:  # pragma: no cover - import guard exercised in tests via installed package
-    from tree_sitter import Language, Parser
-except Exception:  # noqa: BLE001 - optional dependency
-    Language = None  # type: ignore[misc, assignment]  # optional dependency not installed
-    Parser = None  # type: ignore[misc, assignment]  # optional dependency not installed
+Language: Any = None
+Parser: Any = None
+
+
+def load_tree_sitter() -> bool:
+    """Import tree_sitter on demand, including after a runtime install."""
+    global Language, Parser
+    if Language is not None and Parser is not None:
+        return True
+    try:
+        from tree_sitter import Language as _Language
+        from tree_sitter import Parser as _Parser
+    except Exception:  # noqa: BLE001 - optional dependency
+        return False
+    Language, Parser = _Language, _Parser
+    return True
+
 
 _LOGGER = logging.getLogger("private_agent.repository_intelligence.indexer")
 
@@ -101,6 +113,8 @@ _CALL_NODE_TYPES = {"call_expression", "call"}
 
 
 def _load_language(suffix: str):
+    if not load_tree_sitter():
+        return None
     module_name, _ = _LANGUAGE_MODULES[suffix]
     try:
         module = __import__(module_name)
@@ -829,8 +843,10 @@ def _import_target(node_type: str, text: str) -> str:
 def _parse_file_impl(
     path: Path, rel: str, suffix: str
 ) -> tuple[list[Symbol], list[tuple[str, str, str]]]:
+    if not load_tree_sitter():
+        return [], []
     language = _load_language(suffix)
-    if language is None or Parser is None:
+    if language is None:
         return [], []
     try:
         source = path.read_bytes()
