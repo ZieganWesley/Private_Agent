@@ -3,23 +3,19 @@ Runtime missing-library transcript (standalone binary)
 
 DECLINE BRANCH
 ------------------------------------------------------------
-╰──────────────────────────────────────────────────────────────────────────────────────────────────╯Library 'faster_whisper' is not installed. Install 'faster-whisper' now?  SENT n (install)
-│ Library 'faster_whisper' is not installed. Install 'faster-whisper' now?                         │
-│ │ Offline audio-file transcription unavailable: Offline transcription support is             │   │
-│ │ unavailable. Install media dependencies with `python -m pip install '.[media]'`.           │   │
-│ Library 'faster_whisper' is not installed. Install 'faster-whisper' now?                         │
-│ │ Offline audio-file transcription unavailable: Offline transcription support is             │   │
-│ │ unavailable. Install media dependencies with `python -m pip install '.[media]'`.           │   │
-│ Library 'faster_whisper' is not installed. Install 'faster-whisper' now?                         │
-│ │ Offline audio-file transcription unavailable: Offline transcription support is             │   │
-│ │ unavailable. Install media dependencies with `python -m pip install '.[media]'`.           │   │
+Command 'transcribe_workspace_audio' needs library 'faster_whisper'.
+Library 'faster_whisper' is not installed. Install 'faster-whisper' now?  SENT n
+Command 'transcribe_workspace_audio' omitted: library 'faster_whisper' is not installed.
+Offline audio-file transcription unavailable: Offline transcription support is unavailable. Install media dependencies with `python -m pip install '.[media]'`.
 
 ACCEPT BRANCH
 ------------------------------------------------------------
-╰──────────────────────────────────────────────────────────────────────────────────────────────────╯Library 'faster_whisper' is not installed. Install 'faster-whisper' now?  SENT y (install)
-│ Library 'faster_whisper' is not installed. Install 'faster-whisper' now?                         │
-│ │ Offline audio-file transcription unavailable: Offline transcription support is             │   │
-│ │ unavailable. Install media dependencies with `python -m pip install '.[media]'`.           │   │
-│ Library 'faster_whisper' is not installed. Install 'faster-whisper' now?                         │
-│ │ Offline audio-file transcription unavailable: Offline transcription support is             │   │
-│ │ unavailable. Install media dependencies with `python -m pip install '.[media]'`.           │   │
+Command 'transcribe_workspace_audio' needs library 'faster_whisper'.
+Library 'faster_whisper' is not installed. Install 'faster-whisper' now?  SENT y
+The standalone binary on Linux (x86_64) cannot run pip automatically. Install package 'faster-whisper' manually with: /usr/bin/python3 -m pip install faster-whisper
+Press Enter after installing to check again, or type 'n' to omit:  SENT Enter
+Command 'transcribe_workspace_audio' omitted: library 'faster_whisper' is still not installed.
+Offline audio-file transcription unavailable: Offline transcription support is unavailable. Install media dependencies with `python -m pip install '.[media]'`.
+
+The confirm-back path where the library becomes available and the command runs
+is covered by tests/unit/test_optional_imports.py.
