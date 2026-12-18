@@ -45,7 +45,7 @@ def is_library_available(library: str) -> bool:
     return True
 
 
-def is_frozen_runtime() -> bool:
+def _is_frozen_runtime() -> bool:
     """Return whether this process runs from a standalone binary."""
     return bool(getattr(sys, "frozen", False))
 
@@ -56,22 +56,18 @@ def _runtime_label() -> str:
 
     info = detect_platform()
     platform_text = f"{info.name} ({info.machine})" if info.machine else info.name
-    kind = "standalone binary" if is_frozen_runtime() else "Python environment"
+    kind = "standalone binary" if _is_frozen_runtime() else "Python environment"
     return f"{kind} on {platform_text}"
 
 
 def _python_command() -> str:
     """Return the Python executable to show in a manual install command."""
-    if not is_frozen_runtime():
+    if not _is_frozen_runtime():
         return sys.executable or "python3"
-    for candidate in ("python3", "python"):
-        path = shutil.which(candidate)
-        if path:
-            return path
-    return "python3"
+    return shutil.which("python3") or "python3"
 
 
-def manual_install_command(library: str) -> str:
+def _manual_install_command(library: str) -> str:
     """Return the exact pip install command for a missing library."""
     package = package_name_for(library)
     return f"{shlex.quote(_python_command())} -m pip install {shlex.quote(package)}"
@@ -93,19 +89,18 @@ def _is_interactive() -> bool:
 
 
 def _ask(console: Any, prompt: str) -> str | None:
-    if not _is_interactive():
-        return None
     try:
         return str(console.input(prompt) or "")
     except EOFError, KeyboardInterrupt:
         return None
 
 
-def _omit_message(library: str, command: str | None, *, still_missing: bool) -> str:
+def _omit_message(
+    library: str, command: str | None, *, still_missing: bool = False
+) -> str:
     state = "is still not installed" if still_missing else "is not installed"
-    if command:
-        return f"Command '{command}' omitted: library '{library}' {state}."
-    return f"Action omitted: library '{library}' {state}."
+    target = f"Command '{command}'" if command else "Action"
+    return f"{target} omitted: library '{library}' {state}."
 
 
 def install_library(library: str) -> bool:
@@ -125,8 +120,8 @@ def install_library(library: str) -> bool:
 
 def _manual_install_message(library: str) -> str:
     package = package_name_for(library)
-    command = manual_install_command(library)
-    if is_frozen_runtime():
+    command = _manual_install_command(library)
+    if _is_frozen_runtime():
         reason = "cannot run pip automatically"
     else:
         reason = "could not complete the automatic install"
@@ -147,7 +142,7 @@ def _confirm_after_manual_install(
         "Press Enter after installing to check again, or type 'n' to omit: ",
     )
     if answer is None or answer.strip().lower() in {"n", "no"}:
-        console.print(_omit_message(library, command, still_missing=False))
+        console.print(_omit_message(library, command))
         return False
     importlib.invalidate_caches()
     if is_library_available(library):
@@ -155,6 +150,32 @@ def _confirm_after_manual_install(
         return True
     console.print(_omit_message(library, command, still_missing=True))
     return False
+
+
+def _prompt_missing_library(
+    library: str,
+    *,
+    console: Any,
+    command: str | None,
+) -> bool:
+    """Prompt for a library that is known to be missing."""
+    console = _resolve_console(console)
+    if command:
+        console.print(f"Command '{command}' needs library '{library}'.")
+    if not _is_interactive():
+        return False
+    answer = _ask(
+        console,
+        f"Library '{library}' is not installed. "
+        f"Install '{package_name_for(library)}' now? [y/N] ",
+    )
+    if answer is None or answer.strip().lower() not in {"y", "yes"}:
+        console.print(_omit_message(library, command))
+        return False
+    if not _is_frozen_runtime() and install_library(library):
+        return True
+    console.print(_manual_install_message(library))
+    return _confirm_after_manual_install(library, console=console, command=command)
 
 
 def handle_missing_library(
@@ -171,23 +192,7 @@ def handle_missing_library(
     """
     if is_library_available(library):
         return True
-    console = _resolve_console(console)
-    if command:
-        console.print(f"Command '{command}' needs library '{library}'.")
-    if not _is_interactive():
-        return False
-    answer = _ask(
-        console,
-        f"Library '{library}' is not installed. "
-        f"Install '{package_name_for(library)}' now? [y/N] ",
-    )
-    if answer is None or answer.strip().lower() not in {"y", "yes"}:
-        console.print(_omit_message(library, command, still_missing=False))
-        return False
-    if not is_frozen_runtime() and install_library(library):
-        return True
-    console.print(_manual_install_message(library))
-    return _confirm_after_manual_install(library, console=console, command=command)
+    return _prompt_missing_library(library, console=console, command=command)
 
 
 def import_optional_library(
@@ -200,7 +205,7 @@ def import_optional_library(
     try:
         return importlib.import_module(library)
     except ImportError:
-        if not handle_missing_library(library, console=console, command=command):
+        if not _prompt_missing_library(library, console=console, command=command):
             return None
         try:
             return importlib.import_module(library)
@@ -212,7 +217,5 @@ __all__ = [
     "handle_missing_library",
     "import_optional_library",
     "install_library",
-    "is_frozen_runtime",
     "is_library_available",
-    "manual_install_command",
 ]

@@ -78,9 +78,17 @@ class _FakeConsole:
 
     def input(self, prompt: str) -> str:
         self.prompts.append(prompt)
-        if len(self.answers) > 1:
-            return self.answers.pop(0)
-        return self.answers[0] if self.answers else ""
+        return self.answers.pop(0) if self.answers else ""
+
+
+def _standalone(monkeypatch, deps, python: str = "/usr/bin/python3") -> None:
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    monkeypatch.setattr(
+        deps.shutil,
+        "which",
+        lambda name: python if name == "python3" else None,
+    )
 
 
 def test_missing_library_prompt_can_omit_command(monkeypatch) -> None:
@@ -128,40 +136,15 @@ def test_missing_library_prompt_installs_after_confirmation(monkeypatch) -> None
     assert console.output == ["Command 'capture_webcam_image' needs library 'cv2'."]
 
 
-def test_manual_install_command_uses_host_python_for_standalone_binary(
-    monkeypatch,
-) -> None:
-    import utils.optional_dependencies as deps
-
-    monkeypatch.setattr(sys, "frozen", True, raising=False)
-    monkeypatch.setattr(
-        deps.shutil,
-        "which",
-        lambda name: "/opt/python/bin/python3" if name == "python3" else None,
-    )
-
-    assert (
-        deps.manual_install_command("faster_whisper")
-        == "/opt/python/bin/python3 -m pip install faster-whisper"
-    )
-
-
 def test_standalone_accept_shows_manual_command_and_rechecks(monkeypatch) -> None:
     import utils.optional_dependencies as deps
 
     console = _FakeConsole(["y", ""])
-    monkeypatch.setattr(sys, "frozen", True, raising=False)
-    monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: True))
-    monkeypatch.setattr(
-        deps.shutil,
-        "which",
-        lambda name: "/usr/bin/python3" if name == "python3" else None,
-    )
+    installs: list[str] = []
+    _standalone(monkeypatch, deps)
     monkeypatch.setattr(deps, "is_library_available", lambda _name: False)
     monkeypatch.setattr(
-        deps,
-        "install_library",
-        lambda _name: (_ for _ in ()).throw(AssertionError("pip must not run")),
+        deps, "install_library", lambda name: installs.append(name) or True
     )
 
     result = deps.handle_missing_library(
@@ -169,6 +152,7 @@ def test_standalone_accept_shows_manual_command_and_rechecks(monkeypatch) -> Non
     )
 
     assert result is False
+    assert installs == []
     output = "\n".join(console.output)
     assert "standalone binary" in output
     assert (
@@ -186,26 +170,16 @@ def test_standalone_accept_runs_command_after_confirm_back(monkeypatch) -> None:
     import utils.optional_dependencies as deps
 
     console = _FakeConsole(["y", ""])
-    checks = {"count": 0}
-
-    def available(_name: str) -> bool:
-        checks["count"] += 1
-        return checks["count"] > 1
-
-    monkeypatch.setattr(sys, "frozen", True, raising=False)
-    monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: True))
-    monkeypatch.setattr(
-        deps.shutil,
-        "which",
-        lambda name: "/usr/bin/python3" if name == "python3" else None,
-    )
-    monkeypatch.setattr(deps, "is_library_available", available)
+    checks = iter([False, True])
+    _standalone(monkeypatch, deps, python="/opt/python/bin/python3")
+    monkeypatch.setattr(deps, "is_library_available", lambda _name: next(checks))
 
     result = deps.handle_missing_library(
         "cv2", console=console, command="capture_webcam_image"
     )
 
     assert result is True
+    assert "/opt/python/bin/python3" in console.output[1]
     assert "Library 'cv2' is now available." in console.output
     assert not any("omitted" in line for line in console.output)
 
@@ -214,13 +188,7 @@ def test_standalone_confirm_back_omit_prints_omission(monkeypatch) -> None:
     import utils.optional_dependencies as deps
 
     console = _FakeConsole(["y", "n"])
-    monkeypatch.setattr(sys, "frozen", True, raising=False)
-    monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: True))
-    monkeypatch.setattr(
-        deps.shutil,
-        "which",
-        lambda name: "/usr/bin/python3" if name == "python3" else None,
-    )
+    _standalone(monkeypatch, deps)
     monkeypatch.setattr(deps, "is_library_available", lambda _name: False)
 
     result = deps.handle_missing_library(
@@ -248,7 +216,7 @@ def test_import_optional_library_reimports_after_confirm(monkeypatch) -> None:
         return module
 
     monkeypatch.setattr(deps.importlib, "import_module", fake_import)
-    monkeypatch.setattr(deps, "handle_missing_library", lambda *a, **k: True)
+    monkeypatch.setattr(deps, "_prompt_missing_library", lambda *a, **k: True)
 
     result = deps.import_optional_library("cv2", command="capture_webcam_image")
 
