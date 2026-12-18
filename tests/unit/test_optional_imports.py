@@ -150,13 +150,11 @@ def test_standalone_missing_library_directs_to_python_install(monkeypatch) -> No
     assert installs == []
     assert console.prompts == []
     assert console.output[0] == ("Command 'capture_webcam_image' needs library 'cv2'.")
-    guidance = console.output[1]
-    assert "standalone binary" in guidance
-    assert "cannot load packages installed in host Python" in guidance
-    assert "Use the Python 3.14 install instead" in guidance
-    assert (
-        'Install command: python3.14 -m pip install "private-agent[media] @ '
-        'git+https://github.com/ZieganWesley/Private_Agent.git@main"' in guidance
+    assert console.output[1] == (
+        "The standalone binary cannot load packages installed in host Python. "
+        "Use the Python 3.14 install instead:\n"
+        "python3.14 -m pip install 'private-agent[media] @ "
+        "git+https://github.com/ZieganWesley/Private_Agent.git@main'"
     )
     assert console.output[2] == (
         "Command 'capture_webcam_image' omitted: library 'cv2' is not installed."
@@ -177,10 +175,11 @@ def test_standalone_library_without_extra_uses_core_python_install(
     )
 
     assert result is False
-    assert (
-        "Install command: python3.14 -m pip install "
-        '"git+https://github.com/ZieganWesley/Private_Agent.git@main"'
-        in console.output[1]
+    assert console.output[1] == (
+        "The standalone binary cannot load packages installed in host Python. "
+        "Use the Python 3.14 install instead:\n"
+        "python3.14 -m pip install "
+        "git+https://github.com/ZieganWesley/Private_Agent.git@main"
     )
 
 
@@ -200,11 +199,9 @@ def test_failed_automatic_install_guides_manual_install_and_rechecks(
     )
 
     assert result is True
-    assert "Python environment" in console.output[1]
-    assert "could not complete the automatic install" in console.output[1]
-    assert (
-        "Install package 'opencv-python-headless' manually with: "
-        f"{sys.executable} -m pip install opencv-python-headless" in console.output[1]
+    assert console.output[1] == (
+        "Automatic install failed. Install 'opencv-python-headless' manually with: "
+        f"{sys.executable} -m pip install opencv-python-headless"
     )
     assert console.output[2] == "Library 'cv2' is now available."
     assert len(console.prompts) == 2

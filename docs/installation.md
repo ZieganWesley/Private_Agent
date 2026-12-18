@@ -26,9 +26,9 @@ pip install -e ".[dev]"
 
 Optional local runtime and RAG extras are `.[ollama]`, `.[rag]`, `.[media]` and
 `.[all]`. If you use `uv`, create the environment with `uv venv --python 3.14`
-and install with `uv pip install -e ".[dev]"`. The standalone binary does not
-include these extras and cannot load packages installed in host Python. Use
-the Python install when you need them.
+and install with `uv pip install -e ".[dev]"`. The standalone binary cannot
+load packages installed in host Python. Use the Python 3.14 install for these
+extras.
 
 ## Run
 

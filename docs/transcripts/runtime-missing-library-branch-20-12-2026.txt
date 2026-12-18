@@ -4,8 +4,8 @@ Runtime missing-library transcript (standalone binary)
 STANDALONE MISSING LIBRARY
 ------------------------------------------------------------
 Command 'transcribe_workspace_audio' needs library 'faster_whisper'.
-The standalone binary on Linux (x86_64) cannot load packages installed in host Python. Use the Python 3.14 install instead; then run 'private-agent' from that install.
-Install command: python3.14 -m pip install "private-agent[media] @ git+https://github.com/ZieganWesley/Private_Agent.git@main"
+The standalone binary cannot load packages installed in host Python. Use the Python 3.14 install instead:
+python3.14 -m pip install 'private-agent[media] @ git+https://github.com/ZieganWesley/Private_Agent.git@main'
 Command 'transcribe_workspace_audio' omitted: library 'faster_whisper' is not installed.
 Offline audio-file transcription unavailable: Offline transcription support is unavailable. Install media dependencies with `python -m pip install '.[media]'`.
 

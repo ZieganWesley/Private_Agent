@@ -58,32 +58,6 @@ def is_library_available(library: str) -> bool:
     return True
 
 
-def _is_frozen_runtime() -> bool:
-    """Return whether this process runs from a standalone binary."""
-    return bool(getattr(sys, "frozen", False))
-
-
-def _runtime_label() -> str:
-    """Return the detected platform and runtime kind for install guidance."""
-    from platform_support import detect_platform
-
-    info = detect_platform()
-    platform_text = f"{info.name} ({info.machine})" if info.machine else info.name
-    kind = "standalone binary" if _is_frozen_runtime() else "Python environment"
-    return f"{kind} on {platform_text}"
-
-
-def _python_command() -> str:
-    """Return the Python executable to show in a manual install command."""
-    return sys.executable or "python3"
-
-
-def _manual_install_command(library: str) -> str:
-    """Return the exact pip install command for a missing library."""
-    package = package_name_for(library)
-    return f"{shlex.quote(_python_command())} -m pip install {shlex.quote(package)}"
-
-
 def _resolve_console(console: Any) -> Any:
     if console is not None:
         return console
@@ -131,25 +105,19 @@ def install_library(library: str) -> bool:
 
 def _manual_install_message(library: str) -> str:
     package = package_name_for(library)
-    command = _manual_install_command(library)
-    return (
-        f"The {_runtime_label()} could not complete the automatic install. "
-        f"Install package '{package}' manually with: {command}"
-    )
+    command = f"{shlex.quote(sys.executable)} -m pip install {shlex.quote(package)}"
+    return f"Automatic install failed. Install '{package}' manually with: {command}"
 
 
 def _standalone_install_message(library: str) -> str:
     extra = EXTRA_BY_MODULE.get(library)
-    target = (
-        f'"private-agent[{extra}] @ {PYTHON_INSTALL_SOURCE}"'
-        if extra
-        else f'"{PYTHON_INSTALL_SOURCE}"'
-    )
+    target = PYTHON_INSTALL_SOURCE
+    if extra:
+        target = f"private-agent[{extra}] @ {target}"
     return (
-        f"The {_runtime_label()} cannot load packages installed in host Python. "
-        "Use the Python 3.14 install instead; then run 'private-agent' from "
-        "that install.\n"
-        f"Install command: python3.14 -m pip install {target}"
+        "The standalone binary cannot load packages installed in host Python. "
+        "Use the Python 3.14 install instead:\n"
+        f"python3.14 -m pip install {shlex.quote(target)}"
     )
 
 
@@ -186,7 +154,7 @@ def _prompt_missing_library(
         console.print(f"Command '{command}' needs library '{library}'.")
     if not _is_interactive():
         return False
-    if _is_frozen_runtime():
+    if getattr(sys, "frozen", False):
         console.print(_standalone_install_message(library), markup=False)
         console.print(_omit_message(library, command))
         return False
