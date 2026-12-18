@@ -73,7 +73,7 @@ class _FakeConsole:
         self.output: list[str] = []
         self.prompts: list[str] = []
 
-    def print(self, text: str) -> None:
+    def print(self, text: str, **_kwargs) -> None:
         self.output.append(text)
 
     def input(self, prompt: str) -> str:
@@ -81,14 +81,9 @@ class _FakeConsole:
         return self.answers.pop(0) if self.answers else ""
 
 
-def _standalone(monkeypatch, deps, python: str = "/usr/bin/python3") -> None:
+def _standalone(monkeypatch) -> None:
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: True))
-    monkeypatch.setattr(
-        deps.shutil,
-        "which",
-        lambda name: python if name == "python3" else None,
-    )
 
 
 def test_missing_library_prompt_can_omit_command(monkeypatch) -> None:
@@ -136,12 +131,12 @@ def test_missing_library_prompt_installs_after_confirmation(monkeypatch) -> None
     assert console.output == ["Command 'capture_webcam_image' needs library 'cv2'."]
 
 
-def test_standalone_accept_shows_manual_command_and_rechecks(monkeypatch) -> None:
+def test_standalone_missing_library_directs_to_python_install(monkeypatch) -> None:
     import utils.optional_dependencies as deps
 
-    console = _FakeConsole(["y", ""])
+    console = _FakeConsole("")
     installs: list[str] = []
-    _standalone(monkeypatch, deps)
+    _standalone(monkeypatch)
     monkeypatch.setattr(deps, "is_library_available", lambda _name: False)
     monkeypatch.setattr(
         deps, "install_library", lambda name: installs.append(name) or True
@@ -153,43 +148,75 @@ def test_standalone_accept_shows_manual_command_and_rechecks(monkeypatch) -> Non
 
     assert result is False
     assert installs == []
-    output = "\n".join(console.output)
-    assert "standalone binary" in output
+    assert console.prompts == []
+    assert console.output[0] == ("Command 'capture_webcam_image' needs library 'cv2'.")
+    guidance = console.output[1]
+    assert "standalone binary" in guidance
+    assert "cannot load packages installed in host Python" in guidance
+    assert "Use the Python 3.14 install instead" in guidance
     assert (
-        "Install package 'opencv-python-headless' manually with: "
-        "/usr/bin/python3 -m pip install opencv-python-headless" in output
+        'Install command: python3.14 -m pip install "private-agent[media] @ '
+        'git+https://github.com/ZieganWesley/Private_Agent.git@main"' in guidance
     )
-    assert "Press Enter after installing" in console.prompts[1]
-    assert (
-        "Command 'capture_webcam_image' omitted: library 'cv2' "
-        "is still not installed." in output
+    assert console.output[2] == (
+        "Command 'capture_webcam_image' omitted: library 'cv2' is not installed."
     )
 
 
-def test_standalone_accept_runs_command_after_confirm_back(monkeypatch) -> None:
+def test_standalone_library_without_extra_uses_core_python_install(
+    monkeypatch,
+) -> None:
+    import utils.optional_dependencies as deps
+
+    console = _FakeConsole("")
+    _standalone(monkeypatch)
+    monkeypatch.setattr(deps, "is_library_available", lambda _name: False)
+
+    result = deps.handle_missing_library(
+        "tree_sitter", console=console, command="index_repository"
+    )
+
+    assert result is False
+    assert (
+        "Install command: python3.14 -m pip install "
+        '"git+https://github.com/ZieganWesley/Private_Agent.git@main"'
+        in console.output[1]
+    )
+
+
+def test_failed_automatic_install_guides_manual_install_and_rechecks(
+    monkeypatch,
+) -> None:
     import utils.optional_dependencies as deps
 
     console = _FakeConsole(["y", ""])
     checks = iter([False, True])
-    _standalone(monkeypatch, deps, python="/opt/python/bin/python3")
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: True))
     monkeypatch.setattr(deps, "is_library_available", lambda _name: next(checks))
+    monkeypatch.setattr(deps, "install_library", lambda _name: False)
 
     result = deps.handle_missing_library(
         "cv2", console=console, command="capture_webcam_image"
     )
 
     assert result is True
-    assert "/opt/python/bin/python3" in console.output[1]
-    assert "Library 'cv2' is now available." in console.output
-    assert not any("omitted" in line for line in console.output)
+    assert "Python environment" in console.output[1]
+    assert "could not complete the automatic install" in console.output[1]
+    assert (
+        "Install package 'opencv-python-headless' manually with: "
+        f"{sys.executable} -m pip install opencv-python-headless" in console.output[1]
+    )
+    assert console.output[2] == "Library 'cv2' is now available."
+    assert len(console.prompts) == 2
 
 
-def test_standalone_confirm_back_omit_prints_omission(monkeypatch) -> None:
+def test_failed_automatic_install_still_missing_omits_command(monkeypatch) -> None:
     import utils.optional_dependencies as deps
 
-    console = _FakeConsole(["y", "n"])
-    _standalone(monkeypatch, deps)
+    console = _FakeConsole(["y", ""])
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: True))
     monkeypatch.setattr(deps, "is_library_available", lambda _name: False)
+    monkeypatch.setattr(deps, "install_library", lambda _name: False)
 
     result = deps.handle_missing_library(
         "cv2", console=console, command="capture_webcam_image"
@@ -197,7 +224,7 @@ def test_standalone_confirm_back_omit_prints_omission(monkeypatch) -> None:
 
     assert result is False
     assert console.output[-1] == (
-        "Command 'capture_webcam_image' omitted: library 'cv2' is not installed."
+        "Command 'capture_webcam_image' omitted: library 'cv2' is still not installed."
     )
 
 

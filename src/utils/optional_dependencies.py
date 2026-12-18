@@ -2,16 +2,15 @@
 
 When a feature needs an optional library that is missing, the application asks
 the user whether to install it now. The user can confirm the install or omit the
-command for now; nothing is installed without confirmation. In a standalone
-binary that cannot run pip, the user gets the exact manual install command and
-can confirm back to re-check availability.
+command for now; nothing is installed without confirmation. A standalone binary
+cannot load packages installed in host Python, so it points the user to the
+supported Python install instead and omits the command.
 """
 
 from __future__ import annotations
 
 import importlib
 import shlex
-import shutil
 import subprocess
 import sys
 from types import ModuleType
@@ -29,6 +28,20 @@ PACKAGE_BY_MODULE = {
     "ollama": "ollama",
     "tree_sitter": "tree-sitter",
 }
+
+EXTRA_BY_MODULE = {
+    "cv2": "media",
+    "PIL": "media",
+    "sounddevice": "media",
+    "faster_whisper": "media",
+    "langchain_chroma": "rag",
+    "pypdf": "rag",
+    "rank_bm25": "rag",
+    "langchain_ollama": "ollama",
+    "ollama": "ollama",
+}
+
+PYTHON_INSTALL_SOURCE = "git+https://github.com/ZieganWesley/Private_Agent.git@main"
 
 
 def package_name_for(library: str) -> str:
@@ -62,9 +75,7 @@ def _runtime_label() -> str:
 
 def _python_command() -> str:
     """Return the Python executable to show in a manual install command."""
-    if not _is_frozen_runtime():
-        return sys.executable or "python3"
-    return shutil.which("python3") or "python3"
+    return sys.executable or "python3"
 
 
 def _manual_install_command(library: str) -> str:
@@ -121,13 +132,24 @@ def install_library(library: str) -> bool:
 def _manual_install_message(library: str) -> str:
     package = package_name_for(library)
     command = _manual_install_command(library)
-    if _is_frozen_runtime():
-        reason = "cannot run pip automatically"
-    else:
-        reason = "could not complete the automatic install"
     return (
-        f"The {_runtime_label()} {reason}. "
+        f"The {_runtime_label()} could not complete the automatic install. "
         f"Install package '{package}' manually with: {command}"
+    )
+
+
+def _standalone_install_message(library: str) -> str:
+    extra = EXTRA_BY_MODULE.get(library)
+    target = (
+        f'"private-agent[{extra}] @ {PYTHON_INSTALL_SOURCE}"'
+        if extra
+        else f'"{PYTHON_INSTALL_SOURCE}"'
+    )
+    return (
+        f"The {_runtime_label()} cannot load packages installed in host Python. "
+        "Use the Python 3.14 install instead; then run 'private-agent' from "
+        "that install.\n"
+        f"Install command: python3.14 -m pip install {target}"
     )
 
 
@@ -164,6 +186,10 @@ def _prompt_missing_library(
         console.print(f"Command '{command}' needs library '{library}'.")
     if not _is_interactive():
         return False
+    if _is_frozen_runtime():
+        console.print(_standalone_install_message(library), markup=False)
+        console.print(_omit_message(library, command))
+        return False
     answer = _ask(
         console,
         f"Library '{library}' is not installed. "
@@ -172,7 +198,7 @@ def _prompt_missing_library(
     if answer is None or answer.strip().lower() not in {"y", "yes"}:
         console.print(_omit_message(library, command))
         return False
-    if not _is_frozen_runtime() and install_library(library):
+    if install_library(library):
         return True
     console.print(_manual_install_message(library))
     return _confirm_after_manual_install(library, console=console, command=command)

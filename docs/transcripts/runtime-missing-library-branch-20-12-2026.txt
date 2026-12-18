@@ -1,21 +1,15 @@
 Runtime missing-library transcript (standalone binary)
 ============================================================
 
-DECLINE BRANCH
+STANDALONE MISSING LIBRARY
 ------------------------------------------------------------
 Command 'transcribe_workspace_audio' needs library 'faster_whisper'.
-Library 'faster_whisper' is not installed. Install 'faster-whisper' now?  SENT n
+The standalone binary on Linux (x86_64) cannot load packages installed in host Python. Use the Python 3.14 install instead; then run 'private-agent' from that install.
+Install command: python3.14 -m pip install "private-agent[media] @ git+https://github.com/ZieganWesley/Private_Agent.git@main"
 Command 'transcribe_workspace_audio' omitted: library 'faster_whisper' is not installed.
 Offline audio-file transcription unavailable: Offline transcription support is unavailable. Install media dependencies with `python -m pip install '.[media]'`.
 
-ACCEPT BRANCH
-------------------------------------------------------------
-Command 'transcribe_workspace_audio' needs library 'faster_whisper'.
-Library 'faster_whisper' is not installed. Install 'faster-whisper' now?  SENT y
-The standalone binary on Linux (x86_64) cannot run pip automatically. Install package 'faster-whisper' manually with: /usr/bin/python3 -m pip install faster-whisper
-Press Enter after installing to check again, or type 'n' to omit:  SENT Enter
-Command 'transcribe_workspace_audio' omitted: library 'faster_whisper' is still not installed.
-Offline audio-file transcription unavailable: Offline transcription support is unavailable. Install media dependencies with `python -m pip install '.[media]'`.
-
-The confirm-back path where the library becomes available and the command runs
-is covered by tests/unit/test_optional_imports.py.
+The standalone binary does not prompt to install, because host Python packages
+are not visible to it. The prompt, automatic install, decline and confirm-back
+paths apply to the Python install and are covered by
+tests/unit/test_optional_imports.py.

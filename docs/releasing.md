@@ -191,7 +191,8 @@ Each binary is smoke tested before upload: the job runs it with `--help` inside
 the 2.4 GB memory cap. The build uses PyInstaller in one-file mode and bundles
 the source packages plus `src/resources`, so the target machine needs no Python.
 Optional extras (`.[all]`) are not bundled; local model support needs a running
-server on the machine.
+server on the machine. The binary cannot load packages installed in host
+Python, so missing optional libraries point users to the Python 3.14 install.
 
 To reproduce a binary locally:
 
