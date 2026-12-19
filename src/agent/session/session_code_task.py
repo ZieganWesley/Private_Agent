@@ -99,7 +99,7 @@ async def prepare_code_workspace(
                 "access_level": access_level,
                 "network_access": _rt._coding_allows_command_network(access_level),
             },
-            lease_seconds=_rt.TASK_LEASE_SECONDS,
+            lease_seconds=int(_rt.TASK_LEASE_SECONDS),
         )
     except (ValueError, _rt.sqlite3.Error, OSError) as exc:
         session_ui.print(

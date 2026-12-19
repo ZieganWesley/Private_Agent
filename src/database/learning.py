@@ -162,7 +162,7 @@ class LearningMixin:
         }
 
     def list_learned_items(self, *, include_disabled: bool = True) -> list[dict]:
-        query = f"SELECT {_LEARNED_ITEM_COLUMNS} FROM agent_learned_items"
+        query = f"SELECT {_LEARNED_ITEM_COLUMNS} FROM agent_learned_items"  # nosec B608 - column names are fixed
         if not include_disabled:
             query += " WHERE status = 'active'"
         query += " ORDER BY updated_at DESC LIMIT 200"
@@ -174,7 +174,7 @@ class LearningMixin:
     def get_learned_item(self, item_id: str) -> dict | None:
         with self._lock:
             row = self.conn.execute(
-                f"SELECT {_LEARNED_ITEM_COLUMNS} FROM agent_learned_items "
+                f"SELECT {_LEARNED_ITEM_COLUMNS} FROM agent_learned_items "  # nosec B608 - column names are fixed
                 "WHERE item_id = ?",
                 (item_id,),
             ).fetchone()
@@ -276,7 +276,7 @@ class LearningMixin:
             if enabled is None or enabled[0] != "1":
                 return []
             rows = self.conn.execute(
-                f"SELECT {_LEARNED_ITEM_COLUMNS} FROM agent_learned_items "
+                f"SELECT {_LEARNED_ITEM_COLUMNS} FROM agent_learned_items "  # nosec B608 - column names are fixed
                 "WHERE status = 'active' "
                 "AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP) "
                 "AND (review_at IS NULL OR review_at > CURRENT_TIMESTAMP) "

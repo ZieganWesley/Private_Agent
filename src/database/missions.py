@@ -199,7 +199,7 @@ class MissionMixin:
         self._ensure_mission_tables()
         with self._lock:
             row = self.conn.execute(
-                f"SELECT {_MISSION_COLUMNS} FROM missions WHERE mission_id = ?",
+                f"SELECT {_MISSION_COLUMNS} FROM missions WHERE mission_id = ?",  # nosec B608 - column names are fixed
                 (str(mission_id),),
             ).fetchone()
         return self._mission_from_row(row) if row is not None else None

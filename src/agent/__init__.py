@@ -31,6 +31,13 @@ def _load_heavy_module(name: str):
     return importlib.import_module(f".{name}", __name__)
 
 
+def _try_load_heavy_module(name: str):
+    try:
+        return _load_heavy_module(name)
+    except Exception:  # noqa: BLE001 - lazy module load boundary
+        return None
+
+
 __all__ = list(
     dict.fromkeys(
         [
@@ -51,12 +58,11 @@ def __getattr__(name: str):
         except AttributeError:
             continue
     for mod_name in _HEAVY_HELPER_NAMES:
-        try:
-            module = _load_heavy_module(mod_name)
-        except Exception:  # noqa: BLE001 - lazy module load boundary
+        helper = _try_load_heavy_module(mod_name)
+        if helper is None:
             continue
         try:
-            return getattr(module, name)
+            return getattr(helper, name)
         except AttributeError:
             continue
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

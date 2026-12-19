@@ -60,7 +60,7 @@ class PersonalMixin:
                 (session_id, title, notes, due_date),
             )
             row = self.conn.execute(
-                f"SELECT {', '.join(_TODO_COLUMNS)} FROM personal_todos WHERE id = ?",
+                f"SELECT {', '.join(_TODO_COLUMNS)} FROM personal_todos WHERE id = ?",  # nosec B608 - column names are fixed
                 (cursor.lastrowid,),
             ).fetchone()
         todo = _as_dict(_TODO_COLUMNS, row)
@@ -80,7 +80,7 @@ class PersonalMixin:
             where, params = "session_id = ? AND status = ?", (session_id, status)
         with self._lock:
             rows = self.conn.execute(
-                f"SELECT {', '.join(_TODO_COLUMNS)} FROM personal_todos "
+                f"SELECT {', '.join(_TODO_COLUMNS)} FROM personal_todos "  # nosec B608 - column names are fixed
                 f"WHERE {where} ORDER BY (due_date IS NULL), due_date, id LIMIT ?",
                 (*params, limit),
             ).fetchall()
@@ -112,13 +112,13 @@ class PersonalMixin:
             raise ValueError("No todo field was given to update.")
         with self._lock, self._write_transaction():
             self.conn.execute(
-                "UPDATE personal_todos SET "
+                "UPDATE personal_todos SET "  # nosec B608 - column names are fixed; values are parameterized
                 + ", ".join(assignments)
                 + ", updated_at = CURRENT_TIMESTAMP WHERE id = ? AND session_id = ?",
                 (*values, todo_id, session_id),
             )
             row = self.conn.execute(
-                f"SELECT {', '.join(_TODO_COLUMNS)} FROM personal_todos "
+                f"SELECT {', '.join(_TODO_COLUMNS)} FROM personal_todos "  # nosec B608 - column names are fixed
                 "WHERE id = ? AND session_id = ?",
                 (todo_id, session_id),
             ).fetchone()
