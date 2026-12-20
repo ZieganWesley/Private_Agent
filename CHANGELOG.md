@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.6.1 - 2026-12-20
+
+## Bug Fixes
+
+- mark expired background process timed_out after macOS reap race #119
+
+  The macOS CI run reported a background process as failed (SIGTERM) instead of timed_out when reap ran before the expiration callback set the status.
+
 ## v0.6.0 - 2026-12-20
 
 ## Features
