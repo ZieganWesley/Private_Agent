@@ -316,17 +316,28 @@ def _prune_background_history() -> None:
             os.unlink(item["output_path"])
 
 
+def _background_process_can_expire(item: dict) -> bool:
+    """Return whether a tracked process may still be marked as timed out."""
+    if item["status"] == "running":
+        return True
+    return item["status"] == "failed" and item.get("returncode") in (
+        None,
+        -signal.SIGTERM,
+        -signal.SIGKILL,
+    )
+
+
 def _expire_background_process(process_id: str) -> None:
     """Stop a background process that reached its run-time limit."""
     with _BACKGROUND_PROCESS_LOCK:
         item = _BACKGROUND_PROCESSES.get(process_id)
-        if item is None or item["status"] != "running":
+        if item is None or not _background_process_can_expire(item):
             return
         process = item["process"]
     _stop_background_group(process)
     with _BACKGROUND_PROCESS_LOCK:
         item = _BACKGROUND_PROCESSES.get(process_id)
-        if item is None or item["status"] != "running":
+        if item is None or not _background_process_can_expire(item):
             return
         item["status"] = "timed_out"
         item["returncode"] = process.returncode
