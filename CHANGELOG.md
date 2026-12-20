@@ -1,5 +1,102 @@
 # Changelog
 
+## v0.6.0 - 2026-12-20
+
+## Features
+
+- resolve startup environment and libraries in binary; fix tiktoken bundling #119
+- add runtime install/omit prompts to repository intelligence and Ollama paths #119
+- integrate runtime install/omit prompts into media and RAG tools #119
+- resolve startup environment and optional libraries with runtime install prompts #119
+- **#119:** drop calendar/email tools and harden background, consent, index and history handling (#119)
+- **tools:** make background processes non-blocking and bounded (#119)
+
+  start_background_process now returns at once, stops tasks at their time limit, caps concurrent tasks, reads only a bounded output tail, and uses real newlines in status output. Starts and stops join the shell permission sets, and code-task Git commands are blocked like the shell tool.
+- **repo:** make missing-symbol lookup explain how to build the index (#119)
+- **personal:** add consent-gated todo, calendar and email tools (#119)
+
+  Todos, events and email drafts persist in local SQLite and are scoped to the session. Sending goes through a configured SMTP account and reports the reason when it cannot run, so a draft is never lost. The new Personal pack routes on todo, calendar and email words, and send/delete calls use the existing approval and network-consent gates.
+- **debug:** dump the prompt the debug model receives
+
+  Show what context the model sees on a resumed session, and note the bounded recent-tool-calls summary in the feature docs.
+- **cli:** add a debug model that takes replies from the operator
+
+  Adds --debug-model so the real turn loop, tools, permissions and memory can be exercised without a model provider: the operator types each model reply, including TOOL: calls.
+
+## Bug Fixes
+
+- resolve CI runtime and bandit failures #119
+
+  Pass the task lease as an int when the code workspace begins an action, and suppress bandit warnings for fixed SQL column lists without hiding the lazy import boundary.
+- point standalone binary to Python install for optional libraries #119
+
+  A PyInstaller binary cannot load packages installed in host Python, so it now shows the supported Python 3.14 install command and omits the command cleanly. The prompt and confirm-back flow stays on the Python install.
+- guide manual optional-library installs in standalone binary #119
+
+  Show the exact manual install command when the standalone binary cannot run pip, re-check availability on confirm-back, and omit the command clearly when the user declines or the library is still missing.
+- make lazy import proxies hashable for event bus keys #119
+- use console input for deferred RAG prompts #119
+- resolve mypy errors with lazy type imports #119
+- report headless JSON responses and offload blocking IO #119
+
+  Fix the headless JSON response variable, escape debug-model prompt markup, move startup state reads and file/RAG checks off the event loop, and add a real debug-route memory baseline check.
+- **tools:** report finished background processes clearly (#119)
+- **repo:** make graph/map/flow tools report unbuilt index (#119)
+- **tools:** say why workspace search results stop (#119)
+
+  The searches silently stopped at the per-call limit, so a clipped list looked complete. Each result now names the reason: the result limit, the workspace scan byte budget, or the output character cap. read_local_file already reports its line range.
+
+  Document the context-window limits and the bounded resumed tool-call summary, and add tests for the limit notes plus code navigation.
+- **context:** include saved tool calls in the resumed session context
+
+  The resumed session's recent tool calls are now summarized into the startup memory context, bounded to eight calls, 1600 characters and clipped arguments/results, so the model keeps useful context after a resume (refs #119).
+- **tools:** index workspace documents and persist tool-call records
+
+  Adds index_documents so search_documents can query a workspace folder in the same session, and exposes the session vectorstore to tools. Saves every executed or blocked tool call to the SQLite tool_calls table with bounded results, status and turn id for audit and follow-up (refs #119).
+- **tools:** find the workspace by default and explain empty results
+
+  Code navigation tools now resolve the default root to the sandbox workspace instead of the launch folder, and empty lookups name the searched folder and how to search another one. Missing files suggest a close name, unknown capabilities list the available packs, and a missing document index says how to enable RAG (issue #119).
+
+## Performance
+
+- batch database listings and cache tool schemas #119
+- reduce startup imports and hot-path overhead #119
+
+## Refactors
+
+- simplify standalone missing-library guidance #119
+
+  Remove platform labels and fallback helpers from the install messages, and show one short Python 3.14 install line for the standalone binary.
+- simplify optional-library prompt flow #119
+
+  Avoid duplicate availability probes, trim unused helper exports, and share standalone test setup.
+- simplify startup and optional-library handling #119
+- **#119:** simplify personal tools and tool-call persistence (#119)
+
+  Move personal table creation into the shared SQLite schema, drop unused queries and helpers, share one memory context manager across the personal tools, and remove small redundant cases in RAG tools and memory context.
+
+## Documentation
+
+- capture runtime missing-library transcript #119
+- note startup resolution and tiktoken bundling #119
+- note binary validation and lazy-proxy fix #119
+- record verification for optional-dependency integration #119
+- add branch release notes for 20-12-2026 #119
+
+## Tests
+
+- cover workspace index status cases #119
+
+## Other Changes
+
+- Make ruff check and ruff format pass across the tree
+
+  Format the files that main also left unformatted, sort imports, drop two unused test imports, and allow the E402 shims that must follow their lazy proxies.
+
+## Merged Pull Requests
+
+- #119
+
 ## v0.5.0 - 2026-12-14
 
 ## Features
