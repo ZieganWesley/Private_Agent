@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.2 - 2026-12-21
+
+## Bug Fixes
+
+- align CLI flags, version display and debug example with docs #119
+
 ## v0.6.1 - 2026-12-20
 
 ## Bug Fixes
