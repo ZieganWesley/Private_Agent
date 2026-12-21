@@ -150,7 +150,8 @@ def main():
     parser.add_argument(
         "--config",
         metavar="PATH",
-        help="Use this configuration file instead of ~/.config/private_agent/conf "
+        help="Use this configuration file instead of "
+        "~/.config/private_agent/private_config.conf "
         "(also settable with PRIVATE_AGENT_CONFIG).",
     )
     resume_group = parser.add_mutually_exclusive_group()
@@ -162,6 +163,7 @@ def main():
     )
     resume_group.add_argument(
         "--resume",
+        "--session",
         metavar="SESSION_ID",
         help="Resume a specific saved session (see --list-sessions).",
     )
@@ -214,6 +216,8 @@ def main():
     )
     parser.add_argument(
         "--sandbox-network",
+        "--sandbox-allow-network",
+        dest="sandbox_network",
         action="store_true",
         help="Allow network access for commands run in the OS sandbox "
         "(disabled by default).",
@@ -230,6 +234,11 @@ def main():
         help="Use a light-terminal colour theme.",
     )
     parser.add_argument(
+        "--accessible",
+        action="store_true",
+        help="Use screen-reader-friendly, text-only output.",
+    )
+    parser.add_argument(
         "--doctor",
         action="store_true",
         help="Run dependency, environment and machine-resource diagnostics.",
@@ -243,6 +252,8 @@ def main():
     )
     parser.add_argument(
         "--debug",
+        "--debug-log",
+        dest="debug",
         action="store_true",
         help="Enable a redacted per-session JSONL debug log under "
         "~/.config/private_agent/logs for sharing with developers.",
@@ -259,6 +270,8 @@ def main():
     if args.light:
         os.environ["PRIVATE_AGENT_LIGHT"] = "1"
         apply_theme(light=True)
+    if args.accessible:
+        os.environ["PRIVATE_AGENT_ACCESSIBLE"] = "1"
     if args.provider:
         os.environ["PRIVATE_AGENT_PROVIDER"] = args.provider
     if args.model:

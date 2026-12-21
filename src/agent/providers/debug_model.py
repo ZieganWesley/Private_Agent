@@ -82,14 +82,14 @@ def parse_reply(raw: str) -> tuple[str, list[dict[str, Any]]]:
         if not name:
             raise ValueError(
                 "A TOOL line needs a tool name, "
-                'for example: TOOL: read_local_file {"path": "README.md"}'
+                'for example: TOOL: read_local_file {"file_path": "README.md"}'
             )
         args_text = args_text.strip()
         args = json.loads(args_text) if args_text else {}
         if not isinstance(args, dict):
             raise ValueError(
                 "TOOL arguments must be a JSON object, "
-                'for example: {"path": "README.md"}'
+                'for example: {"file_path": "README.md"}'
             )
         tool_calls.append(
             {

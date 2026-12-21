@@ -260,6 +260,45 @@ def test_ui_check_flag_is_retired(monkeypatch, capsys):
     assert "unrecognized arguments: --ui-check" in capsys.readouterr().err
 
 
+def test_documented_flag_aliases_are_accepted(monkeypatch, capsys):
+    from agent import runtime
+    from utils import run_logging
+
+    received = []
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "private-agent",
+            "--session",
+            "session_alias",
+            "--sandbox-allow-network",
+            "--accessible",
+            "--debug-log",
+        ],
+    )
+    monkeypatch.setattr(run_logging, "start_debug_logging", lambda: None)
+    monkeypatch.setattr(run_logging, "log_event", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(run_logging, "stop_debug_logging", lambda: None)
+    monkeypatch.setattr(
+        runtime, "run_agent_cli", lambda **kwargs: received.append(kwargs)
+    )
+    keys = (
+        "PRIVATE_AGENT_SANDBOX_NETWORK",
+        "PRIVATE_AGENT_ACCESSIBLE",
+        "PRIVATE_AGENT_DEBUG",
+    )
+    try:
+        cli.main()
+        assert received[0]["resume_session"] == "session_alias"
+        assert os.environ.get("PRIVATE_AGENT_SANDBOX_NETWORK") == "1"
+        assert os.environ.get("PRIVATE_AGENT_ACCESSIBLE") == "1"
+        assert os.environ.get("PRIVATE_AGENT_DEBUG") == "1"
+    finally:
+        for key in keys:
+            os.environ.pop(key, None)
+
+
 def test_small_terminal_exits_before_starting(monkeypatch, capsys):
     from agent import runtime
 

@@ -48,6 +48,16 @@ from .deferred_model import DeferredModel
 from .session.session_state import SESSION_INFO as _SESSION_INFO
 
 
+def _runtime_version() -> str:
+    """Return the installed package version, or ``dev`` in a source checkout."""
+    from importlib.metadata import PackageNotFoundError, version
+
+    try:
+        return version("private-agent")
+    except PackageNotFoundError:
+        return "dev"
+
+
 def _deferred_bind_tools(llm: Any, tools_list: list[Any]) -> Any:
     """Bind tools once a deferred model resolves, never before confirmation.
 
@@ -929,7 +939,7 @@ async def _choose_provider(
             )
         )
         console.print(
-            "[dim]Version: dev "
+            f"[dim]Version: {_runtime_version()} "
             f"· Workspace: {SandboxManager.get_root()} · Type /help for commands.[/dim]"
         )
     if configuration is not None:
