@@ -121,16 +121,50 @@ jobs:
         with:
           python-version: "3.14"
 
-      - name: Install Package
+      - name: Build and Install Wheel
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install .
+          python -m pip install --upgrade pip build
+          python -m build --wheel --outdir dist
+          python -m pip install dist/*.whl
 
       - name: Import Smoke Test
         run: |
           # RLIMIT_AS does not exist on macOS, so only cap Linux runs.
           if [ "$RUNNER_OS" = "Linux" ]; then ulimit -v 2400000; fi
           python -c "import cli, agent.runtime, config; print('core import ok')"
+
+      - name: Installed CLI Smoke Test
+        run: |
+          set -euo pipefail
+          export HOME="$(mktemp -d)"
+          export XDG_CONFIG_HOME="$HOME/.config"
+          private-agent --help > help.txt
+          grep -q -- "--debug-model" help.txt
+          private-agent --doctor --dry-run > doctor-diff.txt
+          test -s doctor-diff.txt
+          printf 'hello from debug model\n' | \
+            PRIVATE_AGENT_DEBUG_MODEL_PROMPT="$HOME/prompts.jsonl" \
+            private-agent --debug-model -p "say hello" --output json \
+            > headless.jsonl 2> headless.err
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          raw_lines = Path("headless.jsonl").read_text(encoding="utf-8").splitlines()
+          lines = [line for line in raw_lines if line.strip()]
+          assert lines, "headless JSON stdout is empty"
+          records = [json.loads(line) for line in lines]
+          assert all(record.get("schema_version") == 1 for record in records)
+          assert any(record.get("response") == "hello from debug model" for record in records)
+          prompts = Path(os.environ["HOME"]) / "prompts.jsonl"
+          rows = [
+              json.loads(line)
+              for line in prompts.read_text(encoding="utf-8").splitlines()
+              if line.strip()
+          ]
+          assert rows and rows[0]["messages"], "debug prompt dump is empty"
+          PY
 
       - name: Import Time Budget
         run: |

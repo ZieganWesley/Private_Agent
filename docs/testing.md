@@ -96,8 +96,10 @@ an assertion.
 - `python scripts/check_import_budget.py` — core import must stay within 1.5 s
   on Linux (2.5 s on macOS, whose Intel runner starts slower); it uses the
   median of five runs and also acts as the startup budget assertion
-- the smoke job on Linux, ARM and macOS, which imports the public packages and
-  runs the import-time budget on every operating system
+- the smoke job on Linux, ARM and macOS, which builds and installs the wheel,
+  imports the public packages, runs the import-time budget, and drives the
+  installed `private-agent` through `--help`, `--doctor --dry-run` and a
+  headless `--debug-model` JSON run on every operating system
 - `pytest -q` — full suite on the Linux runners
 - PTY smoke coverage (`tests/integration/test_prod_ui_pty_smoke.py`,
   `test_prod_ui_pty_menus.py`, `test_prod_ui_pty_live_input.py`)
