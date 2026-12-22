@@ -387,6 +387,7 @@ async def run_agent_cli_async(
     with _rt.contextlib.suppress(ValueError, OSError):
         _signal.signal(_signal.SIGINT, _sync_sigint_handler)
     from ui.chat_screen import terminal_capable
+    from ui.console import console_to_stderr
     from ui.terminal_shell import TerminalShell
 
     original_mcp_tools = set(_rt.MCP_TOOL_NAMES)
@@ -395,34 +396,35 @@ async def run_agent_cli_async(
         _rt.console,
         enabled=interactive and not non_interactive and terminal_capable(),
     )
-    _shell.enter()
-    try:
-        while True:
-            outcome = await _rt._run_agent_cli_session(
-                verbose_startup=verbose_startup,
-                resume_session=resume_session,
-                continue_session=continue_session,
-                prompt=prompt,
-                output=output,
-                permission_mode=permission_mode,
-                non_interactive=non_interactive,
-                interactive=interactive,
-                input_provider=input_provider,
-            )
-            if outcome != "reconfigure":
-                break
-    finally:
-        from .session.session_shutdown_session import (
-            shutdown_session as _shutdown_session_phase,
-        )
-
+    with console_to_stderr(output == "json"):
+        _shell.enter()
         try:
-            await _shutdown_session_phase(
-                original_mcp_tools=original_mcp_tools,
-                original_workspace_root=original_workspace_root,
-            )
+            while True:
+                outcome = await _rt._run_agent_cli_session(
+                    verbose_startup=verbose_startup,
+                    resume_session=resume_session,
+                    continue_session=continue_session,
+                    prompt=prompt,
+                    output=output,
+                    permission_mode=permission_mode,
+                    non_interactive=non_interactive,
+                    interactive=interactive,
+                    input_provider=input_provider,
+                )
+                if outcome != "reconfigure":
+                    break
         finally:
-            _shell.close()
+            from .session.session_shutdown_session import (
+                shutdown_session as _shutdown_session_phase,
+            )
+
+            try:
+                await _shutdown_session_phase(
+                    original_mcp_tools=original_mcp_tools,
+                    original_workspace_root=original_workspace_root,
+                )
+            finally:
+                _shell.close()
 
 
 def run_agent_cli(

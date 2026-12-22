@@ -341,6 +341,10 @@ def main():
         stop_debug_logging,
     )
 
+    json_output_mode = args.output == "json"
+    previous_console_stderr = console.stderr
+    if json_output_mode:
+        console.stderr = True
     try:
         startup_started = time.monotonic()
         log_path = start_debug_logging()
@@ -405,6 +409,8 @@ def main():
         stop_debug_logging()
         console.print("[info][Info] Goodbye.[/info]")
         console.print()
+        if json_output_mode:
+            console.stderr = previous_console_stderr
     if exit_code:
         raise SystemExit(exit_code)
 

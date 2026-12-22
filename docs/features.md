@@ -216,13 +216,13 @@ today and links to the docs that own each detail.
 
 - `private-agent -p "<prompt>" --output json` writes events and the final
   `response` as JSON objects on stdout for scripts and CI; `--output text`
-  stays the default.
+  stays the default. Stdout holds only JSON objects, one per line.
 - Every JSON object carries `schema_version: 1` (`ui/json_output.py`). Read
   it first and refuse a stream you do not understand; new keys are additive
   and keep the version, so the number changes only when an existing key
   changes meaning or is removed.
-- Human startup and `[Turn]` ribbon lines can still be printed alongside, so
-  a reader should parse the lines that begin with `{`.
+- Human startup, tool and `[Turn]` ribbon lines go to stderr, so a reader can
+  parse every stdout line as one versioned JSON object.
 - Events today: `session_start`/`session_resume`, `turn_started`,
   `iteration_finished`, `turn_finished`, the final `response`, and the bus
   events (such as tool results) written by the same module.

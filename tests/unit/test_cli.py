@@ -299,6 +299,40 @@ def test_documented_flag_aliases_are_accepted(monkeypatch, capsys):
             os.environ.pop(key, None)
 
 
+def test_headless_json_keeps_stdout_machine_readable(monkeypatch, capsys):
+    import json
+
+    from agent import runtime
+    from ui import json_output
+    from ui.console import console
+
+    def run_json(**__kwargs):
+        json_output.emit_event({"event": "session_start"})
+        console.print("human startup line")
+        json_output.emit_event({"response": "hello"})
+
+    monkeypatch.setattr(
+        sys, "argv", ["private-agent", "-p", "hello", "--output", "json"]
+    )
+    monkeypatch.setattr(runtime, "run_agent_cli", run_json)
+
+    try:
+        cli.main()
+        captured = capsys.readouterr()
+    finally:
+        console.stderr = False
+
+    stdout_lines = [line for line in captured.out.splitlines() if line.strip()]
+    records = [json.loads(line) for line in stdout_lines]
+    assert all(record["schema_version"] == 1 for record in records)
+    assert any(record.get("event") == "session_start" for record in records)
+    assert any(record.get("response") == "hello" for record in records)
+    assert "human startup line" not in captured.out
+    assert "human startup line" in captured.err
+    assert "Goodbye." in captured.err
+    assert console.stderr is False
+
+
 def test_small_terminal_exits_before_starting(monkeypatch, capsys):
     from agent import runtime
 
