@@ -17,6 +17,29 @@ from providers.selection import (
 )
 
 
+def test_runtime_version_reads_installed_metadata(monkeypatch):
+    import importlib.metadata
+
+    from agent import provider_selection
+
+    monkeypatch.setattr(importlib.metadata, "version", lambda name: "9.9.9")
+
+    assert provider_selection._runtime_version() == "9.9.9"
+
+
+def test_runtime_version_falls_back_to_dev(monkeypatch):
+    import importlib.metadata
+
+    from agent import provider_selection
+
+    def missing(name):
+        raise importlib.metadata.PackageNotFoundError(name)
+
+    monkeypatch.setattr(importlib.metadata, "version", missing)
+
+    assert provider_selection._runtime_version() == "dev"
+
+
 def test_state_path_honours_the_environment_override(monkeypatch, tmp_path):
     target = tmp_path / "provider.json"
     monkeypatch.setenv("PRIVATE_AGENT_PROVIDER_STATE", str(target))
