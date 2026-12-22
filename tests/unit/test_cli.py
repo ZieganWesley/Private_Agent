@@ -333,6 +333,22 @@ def test_headless_json_keeps_stdout_machine_readable(monkeypatch, capsys):
     assert console.stderr is False
 
 
+def test_doctor_yes_flag_is_forwarded(monkeypatch):
+    from diagnostics import doctor
+
+    seen = {}
+    monkeypatch.setattr(
+        doctor, "doctor_interactive", lambda **kwargs: seen.update(kwargs) or 0
+    )
+    monkeypatch.setattr(sys, "argv", ["private-agent", "--doctor", "--yes"])
+
+    with pytest.raises(SystemExit) as exit_info:
+        cli.main()
+
+    assert exit_info.value.code == 0
+    assert seen == {"assume_yes": True}
+
+
 def test_small_terminal_exits_before_starting(monkeypatch, capsys):
     from agent import runtime
 

@@ -7,7 +7,7 @@ today and links to the docs that own each detail.
 
 1. `src/cli.py` parses flags (`--doctor`, `--config`, `--resume`,
    `--list-sessions`, `--session`, `--sandbox-allow-network`, `--light`,
-   `--accessible`, `--debug-log`) and starts the session loop. The user
+   `--accessible`, `--debug-log`, `--yes`) and starts the session loop. The user
    configuration is section-based `private_config.conf`; project overrides stay
    JSON under `.private_agent/`.
 2. `agent/runtime.py` prepares the session and binds the provider; provider and
@@ -248,6 +248,10 @@ today and links to the docs that own each detail.
   legacy JSON migration, project `settings.json`/`settings.local.json`
   overrides, `PRIVATE_AGENT_CONFIG` and `--config`.
 - `private-agent --doctor` diagnostics and `--list-sessions` inventory.
+  `--doctor` asks before it applies the recommended profile to
+  `private_config.conf`, keeps a `.bak` of the previous file, and replaces the
+  file atomically; `--doctor --dry-run` previews the diff and `--doctor --yes`
+  applies it without prompts.
 - Opt-in redacted JSONL debug logs (`PRIVATE_AGENT_DEBUG=1` or
   `logging.debug_enabled`), owner-only under
   `~/.config/private_agent/logs`.

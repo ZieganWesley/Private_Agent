@@ -251,6 +251,12 @@ def main():
         "without writing it.",
     )
     parser.add_argument(
+        "--yes",
+        action="store_true",
+        help="With --doctor, accept the detected machine information and apply "
+        "the recommended profile without prompts.",
+    )
+    parser.add_argument(
         "--debug",
         "--debug-log",
         dest="debug",
@@ -328,7 +334,7 @@ def main():
             raise SystemExit(doctor_dry_run())
         from diagnostics.doctor import doctor_interactive
 
-        raise SystemExit(doctor_interactive())
+        raise SystemExit(doctor_interactive(assume_yes=args.yes))
     originals = []
     exit_code = 0
     from config import DEBUG_LOG_ENABLED

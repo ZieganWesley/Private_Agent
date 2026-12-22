@@ -14,9 +14,12 @@ new format. JSON is still accepted when `PRIVATE_AGENT_CONFIG` or `--config`
 points at a `.json` file, and project files stay JSON.
 
 Run `private-agent --doctor` for platform, dependency, endpoint and path
-diagnostics. The application also warns and falls back to defaults when the
-user file cannot be parsed, so a malformed configuration does not prevent the
-session from starting.
+diagnostics. After confirmation it can apply the recommended profile to the
+user file, keeping the previous file as `private_config.conf.bak` and replacing
+it atomically. `--doctor --dry-run` shows the proposed diff without writing,
+and `--doctor --yes` applies without prompts for scripts. The application also
+warns and falls back to defaults when the user file cannot be parsed, so a
+malformed configuration does not prevent the session from starting.
 
 ## File locations
 
