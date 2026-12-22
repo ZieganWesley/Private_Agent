@@ -369,8 +369,26 @@ def test_small_terminal_exits_before_starting(monkeypatch, capsys):
     assert started == []
 
 
+def test_small_terminal_height_exits_before_starting(monkeypatch, capsys):
+    monkeypatch.setattr(cli, "resolve_terminal_size", lambda: (80, 23))
+
+    with pytest.raises(SystemExit) as exit_info:
+        cli.ensure_supported_terminal_size()
+
+    assert exit_info.value.code == 1
+    output = " ".join(capsys.readouterr().out.split())
+    assert "at least 80 columns by 24 rows" in output
+    assert "found 80 by 23" in output
+
+
 def test_minimum_terminal_size_is_accepted(monkeypatch):
     monkeypatch.setattr(cli, "resolve_terminal_size", lambda: (80, 24))
+
+    assert cli.ensure_supported_terminal_size() is None
+
+
+def test_terminal_above_minimum_is_accepted(monkeypatch):
+    monkeypatch.setattr(cli, "resolve_terminal_size", lambda: (120, 40))
 
     assert cli.ensure_supported_terminal_size() is None
 

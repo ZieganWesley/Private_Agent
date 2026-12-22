@@ -365,3 +365,53 @@ def test_tuple_sized_console_does_not_crash_chat_screen_or_provider_selection():
     from agent.provider_selection import _console_size
 
     assert _console_size(console)[0] == 80
+
+
+def test_chat_screen_draws_at_minimum_and_degrades_below_it(monkeypatch):
+    """80x24 is exact, and a later shrink repaints safely at the new size."""
+    import os
+    from io import StringIO
+
+    from rich.console import Console
+
+    from ui import chat_screen as chat_screen_mod
+    from ui.chat_screen import ChatScreenUI
+
+    current = {"size": (80, 24)}
+
+    def terminal_size(fallback=(80, 24)):
+        return os.terminal_size(current["size"])
+
+    monkeypatch.setattr(chat_screen_mod.shutil, "get_terminal_size", terminal_size)
+    console = Console(file=StringIO(), width=80, height=24, no_color=True)
+    screen = ChatScreenUI(console)
+    screen.add_user("hello at minimum")
+    screen.add_assistant("reply at minimum")
+
+    def rendered(width, height):
+        output = StringIO()
+        Console(file=output, width=width, height=height, no_color=True).print(
+            screen.render()
+        )
+        return output.getvalue()
+
+    minimum = rendered(80, 24)
+    assert "Conversation" in minimum
+    assert "Status" in minimum
+    assert "hello at minimum" in minimum
+    assert {len(line) for line in minimum.splitlines()} == {80}
+
+    current["size"] = (60, 15)
+    screen.resize()
+    small = rendered(60, 15)
+    assert "Conversation" in small
+    assert "Status" in small
+    assert "reply at minimum" in small
+    assert "READY" in small
+    assert {len(line) for line in small.splitlines()} == {60}
+
+    current["size"] = (80, 24)
+    screen.resize()
+    restored = rendered(80, 24)
+    assert "hello at minimum" in restored
+    assert {len(line) for line in restored.splitlines()} == {80}
