@@ -280,9 +280,8 @@ jobs:
 
       - name: Install Security Tools
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install bandit pip-audit uv
-          python -m pip install -e ".[all]"
+          python -m pip install --upgrade pip uv
+          python -m pip install -e ".[dev,all]"
 
       - name: Bandit
         run: |
@@ -300,7 +299,10 @@ jobs:
           # orjson 3.13.0 (transitive via chromadb) is the newest release, and
           # all four advisories below affect it with no fixed version published
           # yet; tracked as an explicit exception until a patched release exists.
+          # pillow 13.0.0 has one advisory (CVE-2026-137940) with no fixed
+          # version published yet; tracked the same way.
           pip-audit -r /tmp/req_all.txt \
+            --ignore-vuln CVE-2026-137940 \
             --ignore-vuln PYSEC-2026-311 \
             --ignore-vuln PYSEC-2026-3813 \
             --ignore-vuln PYSEC-2026-3814 \

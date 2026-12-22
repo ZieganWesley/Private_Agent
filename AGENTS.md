@@ -98,6 +98,11 @@ ulimit -v 2400000 && pytest -q
 
 Supplementary checks:
 
+- `python scripts/validate.py` — run the CI checks and installed-CLI smoke flows
+  from one local command (use `--skip-perf`, `--skip-tests`, `--skip-audit`,
+  `--skip-static` or `--skip-smoke` to shorten a run).
+- `bandit -r src -c .bandit` and `pip-audit` are part of the dev extras as
+  well as the CI audit job.
 - `python scripts/ui_check.py` — UI-only self-check (development aid, not shipped).
 - `python scripts/regenerate_deep_profiling_baseline.py` — refresh the deep
   profiling metrics after an intended workload change.

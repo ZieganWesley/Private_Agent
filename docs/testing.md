@@ -113,6 +113,12 @@ an assertion.
 `.github/workflows/perf.yml` runs the performance benchmark gate on a weekly
 schedule and on demand.
 
+`python scripts/validate.py` runs the CI checks locally in one pass: Ruff,
+MyPy, the import budget, pytest, Bandit, pip-audit (when `uv` is available),
+the performance gate and the installed-CLI smoke flows. Skip slow or optional
+parts with `--skip-perf`, `--skip-tests`, `--skip-audit`, `--skip-static` or
+`--skip-smoke`.
+
 ## Baselines
 
 - `scripts/perf_baseline.json` — recorded performance ratios. Update it only
