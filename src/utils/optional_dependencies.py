@@ -152,10 +152,13 @@ def _prompt_missing_library(
     console = _resolve_console(console)
     if command:
         console.print(f"Command '{command}' needs library '{library}'.")
-    if not _is_interactive():
-        return False
     if getattr(sys, "frozen", False):
+        # A standalone binary cannot install into host Python. Show the Python
+        # 3.14 install path in both interactive and scripted runs, then omit.
         console.print(_standalone_install_message(library), markup=False)
+        console.print(_omit_message(library, command))
+        return False
+    if not _is_interactive():
         console.print(_omit_message(library, command))
         return False
     answer = _ask(

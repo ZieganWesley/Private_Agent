@@ -183,6 +183,57 @@ def test_standalone_library_without_extra_uses_core_python_install(
     )
 
 
+def test_non_interactive_missing_library_omits_without_prompt(monkeypatch) -> None:
+    import utils.optional_dependencies as deps
+
+    console = _FakeConsole("")
+    installs: list[str] = []
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: False))
+    monkeypatch.setattr(deps, "is_library_available", lambda _name: False)
+    monkeypatch.setattr(
+        deps, "install_library", lambda name: installs.append(name) or True
+    )
+
+    result = deps.handle_missing_library(
+        "cv2", console=console, command="capture_webcam_image"
+    )
+
+    assert result is False
+    assert installs == []
+    assert console.prompts == []
+    assert console.output == [
+        "Command 'capture_webcam_image' needs library 'cv2'.",
+        "Command 'capture_webcam_image' omitted: library 'cv2' is not installed.",
+    ]
+
+
+def test_standalone_non_interactive_still_gives_python_install_message(
+    monkeypatch,
+) -> None:
+    import utils.optional_dependencies as deps
+
+    console = _FakeConsole("")
+    installs: list[str] = []
+    _standalone(monkeypatch)
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: False))
+    monkeypatch.setattr(deps, "is_library_available", lambda _name: False)
+    monkeypatch.setattr(
+        deps, "install_library", lambda name: installs.append(name) or True
+    )
+
+    result = deps.handle_missing_library(
+        "cv2", console=console, command="capture_webcam_image"
+    )
+
+    assert result is False
+    assert installs == []
+    assert console.prompts == []
+    assert "Use the Python 3.14 install instead" in console.output[1]
+    assert console.output[-1] == (
+        "Command 'capture_webcam_image' omitted: library 'cv2' is not installed."
+    )
+
+
 def test_failed_automatic_install_guides_manual_install_and_rechecks(
     monkeypatch,
 ) -> None:
