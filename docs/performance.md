@@ -40,11 +40,12 @@ Calibration on that run: 0.6012 s in process, 0.6460 s in a child process;
 601 offline tokens counted.
 
 Host note: on container filesystems with slow per-file reads (for example,
-some overlayfs setups), `rag_refresh` can exceed the 20% gate without an app
-change. Profiling shows most of that time in the benchmark's own `read_text`
-calls over the 300-file corpus, not in RAG code. Re-run on the CI runner before
-treating that ratio as a code regression, and do not raise the baseline for a
-host filesystem effect.
+some overlayfs setups), profiling showed most of `rag_refresh` time in the
+benchmark's own `read_text` calls over the 300-file corpus, not in RAG code.
+The benchmark now reads the corpus once during setup and times chunking and
+indexing only. The corpus read time is reported in `reference_seconds` as
+`rag_corpus_read` and never gates, so a slow host filesystem stays visible
+without failing the gate or raising the baseline.
 
 The baseline uses the slower of two consecutive CI runs. The first run
 measured UI ratios of `0.0029` and scroll `0.0048`; the second run's
