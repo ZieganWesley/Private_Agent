@@ -53,6 +53,10 @@ pytest tests/integration/test_prod_ui_pty_smoke.py -q
 - `tests/unit/test_deep_profiling.py` and
   `tests/unit/deep_profiling_baseline.json` — deep RAG/tools/sandbox
   profiling coverage with recorded deterministic metrics.
+- `tests/unit/test_rag_refresh_reads.py` — deterministic guard that runs the
+  real RAG indexer on a fixed corpus and checks that each new or changed file
+  gets exactly one content read. It covers the read count that the timed
+  `rag_refresh` chunking/indexing gate excludes.
 - `tests/unit/test_turn_limits.py` — local caps, online consent and skill
   iteration bounds.
 - `tests/unit/test_agent_metrics_wiring.py` — best-effort tool and turn
@@ -96,20 +100,28 @@ an assertion.
 - `python scripts/check_import_budget.py` — core import must stay within 1.5 s
   on Linux (2.5 s on macOS, whose Intel runner starts slower); it uses the
   median of five runs and also acts as the startup budget assertion
-- the smoke job on Linux, ARM and macOS, which imports the public packages and
-  runs the import-time budget on every operating system
+- the smoke job on Linux, ARM and macOS, which builds and installs the wheel,
+  imports the public packages, runs the import-time budget, and drives the
+  installed `private-agent` through `--help`, `--doctor --dry-run` and a
+  headless `--debug-model` JSON run on every operating system
 - `pytest -q` — full suite on the Linux runners
 - PTY smoke coverage (`tests/integration/test_prod_ui_pty_smoke.py`,
   `test_prod_ui_pty_menus.py`, `test_prod_ui_pty_live_input.py`)
 - `bandit -r src -ll` and `pip-audit`
 - `python scripts/perf_check.py --check` — performance benchmark gate
-  (startup, RAG refresh, scroll render, completion, tool evaluation, sandbox
-  validation, keystroke latency and repaint). The gate uploads
+  (startup, RAG chunking and indexing, scroll render, completion, tool
+  evaluation, sandbox validation, keystroke latency and repaint). The gate uploads
   `perf-report.txt` so a failure can be diagnosed from the exact ratios, and
   allows 20% growth over the recorded baseline before failing.
 
 `.github/workflows/perf.yml` runs the performance benchmark gate on a weekly
 schedule and on demand.
+
+`python scripts/validate.py` runs the CI checks locally in one pass: Ruff,
+MyPy, the import budget, pytest, Bandit, pip-audit (when `uv` is available),
+the performance gate and the installed-CLI smoke flows. Skip slow or optional
+parts with `--skip-perf`, `--skip-tests`, `--skip-audit`, `--skip-static` or
+`--skip-smoke`.
 
 ## Baselines
 

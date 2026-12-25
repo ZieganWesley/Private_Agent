@@ -251,6 +251,12 @@ def main():
         "without writing it.",
     )
     parser.add_argument(
+        "--yes",
+        action="store_true",
+        help="With --doctor, accept the detected machine information and apply "
+        "the recommended profile without prompts.",
+    )
+    parser.add_argument(
         "--debug",
         "--debug-log",
         dest="debug",
@@ -328,7 +334,7 @@ def main():
             raise SystemExit(doctor_dry_run())
         from diagnostics.doctor import doctor_interactive
 
-        raise SystemExit(doctor_interactive())
+        raise SystemExit(doctor_interactive(assume_yes=args.yes))
     originals = []
     exit_code = 0
     from config import DEBUG_LOG_ENABLED
@@ -341,6 +347,10 @@ def main():
         stop_debug_logging,
     )
 
+    json_output_mode = args.output == "json"
+    previous_console_stderr = console.stderr
+    if json_output_mode:
+        console.stderr = True
     try:
         startup_started = time.monotonic()
         log_path = start_debug_logging()
@@ -405,6 +415,8 @@ def main():
         stop_debug_logging()
         console.print("[info][Info] Goodbye.[/info]")
         console.print()
+        if json_output_mode:
+            console.stderr = previous_console_stderr
     if exit_code:
         raise SystemExit(exit_code)
 

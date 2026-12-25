@@ -197,6 +197,8 @@ class _FakeConsole:
 
     def input(self, prompt=""):
         self.output.append(prompt)
+        if isinstance(self.answer, list):
+            return self.answer.pop(0) if self.answer else ""
         return self.answer
 
 
@@ -222,21 +224,96 @@ def _doctor_setup(monkeypatch, answer):
     return doctor, fake
 
 
-def test_doctor_interactive_recommends_on_confirmation(monkeypatch):
+def test_doctor_interactive_recommends_on_confirmation(monkeypatch, tmp_path):
     doctor, fake = _doctor_setup(monkeypatch, "y")
+    config_path = tmp_path / "private_config.conf"
+    monkeypatch.setattr(doctor, "_config_path", lambda: config_path)
 
     assert doctor.doctor_interactive() == 0
     joined = "\n".join(fake.output)
     assert "Recommended profile" in joined
+    assert config_path.exists()
+    assert "Applied recommended profile" in joined
 
 
-def test_doctor_interactive_manual_fallback_on_decline(monkeypatch):
+def test_doctor_interactive_manual_fallback_on_decline(monkeypatch, tmp_path):
     doctor, fake = _doctor_setup(monkeypatch, "n")
+    config_path = tmp_path / "private_config.conf"
+    monkeypatch.setattr(doctor, "_config_path", lambda: config_path)
 
     assert doctor.doctor_interactive() == 0
     joined = "\n".join(fake.output)
     assert "Manual config changes" in joined
     assert "private_config.conf" in joined
+    assert not config_path.exists()
+
+
+def test_doctor_interactive_applies_with_backup(monkeypatch, tmp_path):
+    doctor, fake = _doctor_setup(monkeypatch, ["y", "y"])
+    config_path = tmp_path / "private_config.conf"
+    original = "[agent]\nmax_tool_iterations = 5\n"
+    config_path.write_text(original, encoding="utf-8")
+    monkeypatch.setattr(doctor, "_config_path", lambda: config_path)
+
+    assert doctor.doctor_interactive() == 0
+
+    assert config_path.read_text(encoding="utf-8") != original
+    assert (tmp_path / "private_config.conf.bak").read_text(
+        encoding="utf-8"
+    ) == original
+    joined = "\n".join(fake.output)
+    assert "Applied recommended profile" in joined
+    assert "Previous configuration saved to" in joined
+
+
+def test_doctor_interactive_declining_apply_keeps_the_file(monkeypatch, tmp_path):
+    doctor, fake = _doctor_setup(monkeypatch, ["y", "n"])
+    config_path = tmp_path / "private_config.conf"
+    original = "[agent]\nmax_tool_iterations = 5\n"
+    config_path.write_text(original, encoding="utf-8")
+    monkeypatch.setattr(doctor, "_config_path", lambda: config_path)
+
+    assert doctor.doctor_interactive() == 0
+
+    assert config_path.read_text(encoding="utf-8") == original
+    assert not (tmp_path / "private_config.conf.bak").exists()
+    joined = "\n".join(fake.output)
+    assert "Apply these values" in joined
+
+
+def test_doctor_interactive_yes_flag_applies_without_a_second_prompt(
+    monkeypatch, tmp_path
+):
+    doctor, fake = _doctor_setup(monkeypatch, ["y"])
+    config_path = tmp_path / "private_config.conf"
+    monkeypatch.setattr(doctor, "_config_path", lambda: config_path)
+
+    assert doctor.doctor_interactive(assume_yes=True) == 0
+
+    prompts = [entry for entry in fake.output if "Apply this profile" in entry]
+    assert prompts == []
+    assert config_path.exists()
+    assert not (tmp_path / "private_config.conf.bak").exists()
+
+
+def test_apply_recommended_config_replaces_atomically(tmp_path, monkeypatch):
+    from diagnostics import doctor
+
+    monkeypatch.setattr(
+        doctor,
+        "analyze_machine",
+        lambda: {"cpu_count": 8, "memory_gb": 16.0},
+    )
+    path = tmp_path / "private_config.conf"
+    path.write_text("[agent]\nmax_tool_iterations = 5\n", encoding="utf-8")
+
+    target, backup = doctor.apply_recommended_config(path)
+
+    assert target == path
+    assert backup == tmp_path / "private_config.conf.bak"
+    assert backup.read_text(encoding="utf-8").startswith("[agent]")
+    assert "max_context_tokens" in path.read_text(encoding="utf-8")
+    assert [entry.name for entry in tmp_path.iterdir() if entry.suffix == ".tmp"] == []
 
 
 def test_run_doctor_fails_when_the_configuration_has_errors(monkeypatch):

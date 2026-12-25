@@ -1,3 +1,4 @@
+import contextlib
 import importlib.util
 import pathlib
 import tempfile
@@ -94,6 +95,29 @@ def pytest_terminal_summary(terminalreporter):
         terminalreporter.write_sep("!", "Failed tests")
         for nodeid in failures:
             terminalreporter.write_line(nodeid)
+
+
+@pytest.fixture(autouse=True)
+def _guard_repo_root():
+    """Fail a test that leaves new files or folders in the repo root.
+
+    Tests must keep workspace writes inside ``tmp_path`` or the sandbox
+    workspace. Mock objects used as paths used to create empty
+    ``<MagicMock ...>`` folders in the checkout; this guard catches any new
+    leak at once and removes empty generated folders so later tests stay clean.
+    """
+    root = pathlib.Path(__file__).resolve().parents[1]
+    before = {entry.name for entry in root.iterdir()}
+    yield
+    new_entries = sorted({entry.name for entry in root.iterdir()} - before)
+    if not new_entries:
+        return
+    for name in new_entries:
+        path = root / name
+        if path.is_dir() and name.startswith("<MagicMock"):
+            with contextlib.suppress(OSError):
+                path.rmdir()
+    pytest.fail(f"test left new entries in the repo root: {new_entries}")
 
 
 @pytest.fixture(autouse=True)

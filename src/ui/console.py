@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 from contextlib import nullcontext
 from typing import Any
 
@@ -103,6 +104,23 @@ def apply_theme(light: bool | None = None) -> None:
     console.push_theme(build_theme(light))
 
 
+@contextlib.contextmanager
+def console_to_stderr(enabled: bool = True):
+    """Send shared console output to stderr for machine-readable runs.
+
+    Headless JSON mode reserves stdout for one versioned JSON object per
+    line. Human startup, tool and ribbon output goes to stderr instead, and
+    the previous stream is restored when the run ends.
+    """
+    previous = console.stderr
+    if enabled:
+        console.stderr = True
+    try:
+        yield
+    finally:
+        console.stderr = previous
+
+
 def _level_function(level: str):
     def printer(*args: Any, console: Any = None, **kwargs: Any) -> None:
         target = console if console is not None else console_global
@@ -152,6 +170,7 @@ __all__ = [
     "apply_theme",
     "build_console",
     "console",
+    "console_to_stderr",
     "console_global",
     "error",
     "info",

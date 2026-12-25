@@ -111,6 +111,56 @@ def test_compare_flags_growth_over_the_limit_per_benchmark(current, expected):
     assert [problem.split(" grew")[0] for problem in problems] == expected
 
 
+def test_borderline_growth_is_retryable_but_large_growth_is_not():
+    baseline = {"rag_refresh": 0.04}
+
+    assert perf_check._within_retry_margin({"rag_refresh": 0.048}, baseline) is True
+    assert perf_check._within_retry_margin({"rag_refresh": 0.07}, baseline) is False
+
+
+def test_calibration_corpus_uses_the_shared_work_root(tmp_path):
+    perf_check._reset_calibration_corpus()
+    original_root = perf_check._CALIBRATION_CORPUS_ROOT
+    perf_check._CALIBRATION_CORPUS_ROOT = tmp_path / "calibration"
+    try:
+        files = perf_check._ensure_calibration_corpus()
+
+        assert files
+        assert all(path.parent == tmp_path / "calibration" for path in files)
+    finally:
+        perf_check._reset_calibration_corpus()
+        perf_check._CALIBRATION_CORPUS_ROOT = original_root
+
+
+def test_rag_refresh_uses_preloaded_contents_without_reading_files(
+    tmp_path, monkeypatch
+):
+    import pathlib
+
+    import rag.indexing as indexing
+    import rag.retrieval as retrieval
+
+    split_inputs: list[str] = []
+    created: list[object] = []
+
+    def fake_split(content, extension=""):
+        split_inputs.append(content)
+        return [content]
+
+    class FakeRetriever:
+        def __init__(self, vectorstore, documents):
+            created.extend(documents)
+
+    monkeypatch.setattr(indexing, "_split_into_chunks", fake_split)
+    monkeypatch.setattr(retrieval, "HybridRAGRetriever", FakeRetriever)
+    missing = pathlib.Path(tmp_path) / "missing.md"
+
+    perf_check._rag_refresh([missing], {missing: "preloaded body"})
+
+    assert split_inputs == ["preloaded body"]
+    assert [document.page_content for document in created] == ["preloaded body"]
+
+
 def test_main_accepts_check_and_rejects_combining_it_with_update(capsys):
     with pytest.raises(SystemExit) as excinfo:
         perf_check.main(["--check", "--update-baseline"])

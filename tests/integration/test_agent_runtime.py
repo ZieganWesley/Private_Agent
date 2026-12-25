@@ -5103,8 +5103,10 @@ async def test_f_runtime_integration_emits_timeline_and_json(
     out = capsys.readouterr().out
     assert "turn_started" in out
     assert "turn_finished" in out
-    # Every headless JSON object is versioned, including the final response.
-    lines = [json.loads(line) for line in out.splitlines() if line.startswith("{")]
+    # Headless JSON stdout holds only JSON objects, one per line; human
+    # startup and ribbon lines go to stderr.
+    stdout_lines = [line for line in out.splitlines() if line.strip()]
+    lines = [json.loads(line) for line in stdout_lines]
     assert lines
     assert all(line["schema_version"] == 1 for line in lines)
     assert any(line.get("response") == "done" for line in lines)

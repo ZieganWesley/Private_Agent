@@ -35,13 +35,19 @@ def test_parse_reply_builds_tool_calls_with_json_arguments():
 
 
 def test_parse_reply_rejects_arguments_that_are_not_a_json_object():
-    with pytest.raises(ValueError, match="JSON object"):
+    with pytest.raises(ValueError, match="JSON object") as exc_info:
         debug_model.parse_reply("TOOL: read_local_file [1, 2]")
+
+    assert '{"file_path": "README.md"}' in str(exc_info.value)
+    assert '{"path":' not in str(exc_info.value)
 
 
 def test_parse_reply_rejects_a_tool_line_without_a_name():
-    with pytest.raises(ValueError, match="tool name"):
+    with pytest.raises(ValueError, match="tool name") as exc_info:
         debug_model.parse_reply("TOOL: ")
+
+    assert '{"file_path": "README.md"}' in str(exc_info.value)
+    assert '{"path":' not in str(exc_info.value)
 
 
 @pytest.mark.asyncio

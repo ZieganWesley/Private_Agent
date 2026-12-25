@@ -71,11 +71,13 @@ disabled-command UX.
 - Prefer bounded queues/deques and explicit cleanup for caches.
 - Profile with `python -X importtime` and `cProfile` before optimizing.
 - Measure against the recorded baselines rather than claiming a speedup:
-  `python scripts/perf_check.py` (startup, RAG refresh, scroll render,
-  completion, tool evaluation, sandbox validation, keystroke latency and
-  repaint; adaptive power and responsive ribbon are recorded as references)
+  `python scripts/perf_check.py` (startup, RAG chunking and indexing, scroll
+  render, completion, tool evaluation, sandbox validation, keystroke latency
+  and repaint; adaptive power and responsive ribbon are recorded as references)
   and `tests/unit/test_deep_profiling.py` (RAG/tools/sandbox deterministic
-  workloads).
+  workloads). `tests/unit/test_rag_refresh_reads.py` guards the real RAG
+  indexer's content-read count, since the timed `rag_refresh` gate covers
+  chunking and indexing only.
 
 ## Developer Checks
 Install the development extras once:
@@ -98,6 +100,11 @@ ulimit -v 2400000 && pytest -q
 
 Supplementary checks:
 
+- `python scripts/validate.py` — run the CI checks and installed-CLI smoke flows
+  from one local command (use `--skip-perf`, `--skip-tests`, `--skip-audit`,
+  `--skip-static` or `--skip-smoke` to shorten a run).
+- `bandit -r src -c .bandit` and `pip-audit` are part of the dev extras as
+  well as the CI audit job.
 - `python scripts/ui_check.py` — UI-only self-check (development aid, not shipped).
 - `python scripts/regenerate_deep_profiling_baseline.py` — refresh the deep
   profiling metrics after an intended workload change.

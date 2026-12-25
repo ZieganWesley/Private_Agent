@@ -12,6 +12,7 @@ import os
 import platform
 import shutil
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -588,22 +589,12 @@ def run_doctor() -> int:
     return 0
 
 
-def doctor_dry_run(path: Path | None = None) -> int:
-    """Print the config diff the doctor would apply, without writing it.
-
-    Computes the recommended profile for the current machine and shows a unified
-    diff between the existing configuration file and the file that would result
-    from applying those recommendations. Nothing is written to disk.
-    """
-    target = _config_path() if path is None else Path(path)
-    console_obj = console
-
+def _config_proposal(target: Path) -> tuple[str, str]:
+    """Return the current config text and the recommended replacement text."""
     current_text = ""
     if target.exists() and target.is_file():
-        try:
+        with contextlib.suppress(OSError):
             current_text = target.read_text(encoding="utf-8")
-        except OSError:
-            current_text = ""
 
     try:
         from config import parse_config_text
@@ -641,6 +632,18 @@ def doctor_dry_run(path: Path | None = None) -> int:
         proposed_text += "\n"
     if not current_text.endswith("\n") and current_text:
         current_text = current_text + "\n"
+    return current_text, proposed_text
+
+
+def doctor_dry_run(path: Path | None = None) -> int:
+    """Print the config diff the doctor would apply, without writing it.
+
+    Computes the recommended profile for the current machine and shows a unified
+    diff between the existing configuration file and the file that would result
+    from applying those recommendations. Nothing is written to disk.
+    """
+    target = _config_path() if path is None else Path(path)
+    current_text, proposed_text = _config_proposal(target)
 
     diff = list(
         difflib.unified_diff(
@@ -651,13 +654,45 @@ def doctor_dry_run(path: Path | None = None) -> int:
         )
     )
     if not diff:
-        console_obj.print(
-            "No changes; configuration already matches the recommendation."
-        )
+        console.print("No changes; configuration already matches the recommendation.")
         return 0
     for line in diff:
-        console_obj.print(line, end="", markup=False)
+        console.print(line, end="", markup=False)
     return 0
+
+
+def apply_recommended_config(path: Path | None = None) -> tuple[Path, Path | None]:
+    """Write the recommended profile with a backup and an atomic replace.
+
+    Returns ``(target, backup_path)``; ``backup_path`` is None when no file
+    existed before. A read or write failure raises ``OSError`` without
+    replacing the current configuration file.
+    """
+    target = _config_path() if path is None else Path(path)
+    original_text = ""
+    if target.exists() and target.is_file():
+        with contextlib.suppress(OSError):
+            original_text = target.read_text(encoding="utf-8")
+    _, proposed_text = _config_proposal(target)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    backup: Path | None = None
+    if target.exists():
+        backup = target.with_name(target.name + ".bak")
+        backup.write_text(original_text, encoding="utf-8")
+    descriptor, temporary_name = tempfile.mkstemp(
+        dir=target.parent, prefix=f".{target.name}.", suffix=".tmp", text=True
+    )
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            handle.write(proposed_text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary_name, target)
+    except BaseException:  # noqa: BLE001 - clean up the temp file, then re-raise
+        with contextlib.suppress(OSError):
+            os.unlink(temporary_name)
+        raise
+    return target, backup
 
 
 # Backwards/alternative names for callers and tests.
@@ -666,37 +701,60 @@ doctor_dry_run_report = doctor_dry_run
 dry_run_doctor = doctor_dry_run
 
 
-def doctor_interactive() -> int:
+def _read_answer(prompt: str) -> str:
+    try:
+        return console.input(prompt).strip().lower()
+    except EOFError, KeyboardInterrupt:
+        return ""
+
+
+def doctor_interactive(
+    path: Path | None = None,
+    *,
+    assume_yes: bool = False,
+) -> int:
     run_doctor()
     info = analyze_machine()
     console.print("\n[bold]Detected machine information:[/bold]")
     for key, value in info.items():
         console.print(f"  {key}: {value}")
-    try:
-        answer = (
-            console.input(
-                confirm_prompt_text(
-                    "Is this information correct?", default=False, level="info"
-                )
-            )
-            .strip()
-            .lower()
-        )
-    except EOFError, KeyboardInterrupt:
-        answer = ""
+    answer = _read_answer(
+        confirm_prompt_text("Is this information correct?", default=False, level="info")
+    )
+    target = _config_path() if path is None else Path(path)
     if answer not in {"y", "yes"}:
         console.print(
             "[warning]Manual config changes cannot be performed from the application. "
             "Please edit the configuration file directly at "
-            f"{_config_path()}.[/warning]"
+            f"{target}.[/warning]"
         )
         return 0
     rec = recommend_config(info)
     console.print(f"\n[success]Recommended profile:[/success] {rec['profile']}")
     for key, value in rec["settings"].items():
         console.print(f"  {key}: {value}")
-    console.print(
-        "[info]Apply these values under the appropriate sections of "
-        f"{_config_path()}.[/info]"
-    )
+    if not assume_yes:
+        confirm = _read_answer(
+            confirm_prompt_text(
+                f"Apply this profile to {target}?", default=False, level="info"
+            )
+        )
+        if confirm not in {"y", "yes"}:
+            console.print(
+                "[info]Apply these values under the appropriate sections of "
+                f"{target}.[/info]"
+            )
+            return 0
+    current_text, proposed_text = _config_proposal(target)
+    if current_text.rstrip("\n") == proposed_text.rstrip("\n"):
+        console.print("No changes; configuration already matches the recommendation.")
+        return 0
+    try:
+        applied_path, backup = apply_recommended_config(target)
+    except OSError as exc:
+        console.print(f"[error]Could not write {target}: {exc}[/error]")
+        return 1
+    console.print(f"[success]Applied recommended profile to {applied_path}.[/success]")
+    if backup is not None:
+        console.print(f"[info]Previous configuration saved to {backup}.[/info]")
     return 0

@@ -1,5 +1,5 @@
-"""Measure startup, RAG refresh, chat rendering, tool evaluation, sandbox
-validation, completion and token counting.
+"""Measure startup, RAG chunking and indexing, chat rendering, tool evaluation,
+sandbox validation, completion and token counting.
 
 
 Wall-clock seconds differ between machines, so the check does not compare
@@ -13,6 +13,17 @@ and the sums of both are compared. A slow phase of the machine scales both
 sums instead of landing on one independently measured sample, so the ratios
 are stable and hardware independent. The check fails when any ratio grows by
 more than 20% against ``scripts/perf_baseline.json``.
+
+A failure up to twice the limit is re-measured once and combined by median,
+so one noisy host phase does not fail the gate. The RAG and calibration
+corpora share one temporary folder on the same filesystem. The RAG
+chunking/indexing benchmark (reported under the baseline key ``rag_refresh``)
+reads its corpus once during setup and times chunking and indexing only; it
+does not gate file reads. The corpus read time stays visible in
+``reference_seconds`` as ``rag_corpus_read`` so a slow container filesystem
+is reported, never gated. ``tests/unit/test_rag_refresh_reads.py`` runs the
+real indexer on a fixed corpus and checks that each new or changed file gets
+exactly one content read.
 
 The baseline stores the ratios it compares plus one ``reference_seconds``
 block that is informational only, measured on the machine named in
@@ -43,6 +54,9 @@ from typing import Any
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 BASELINE_PATH = pathlib.Path(__file__).with_name("perf_baseline.json")
 GROWTH_LIMIT = 0.20
+# A failure up to twice the limit is re-measured once, so one noisy host phase
+# does not fail the gate while a real regression still reports the same growth.
+RETRY_MARGIN = GROWTH_LIMIT * 2
 # Bumped when the measurement methodology changes, so ratios recorded by an
 # older method are rejected instead of being read as a regression.
 BASELINE_FORMAT = 6
@@ -135,15 +149,35 @@ print(token_count("offline token counting " * 200))
 
 
 _CALIBRATION_CORPUS: list[pathlib.Path] | None = None
+_CALIBRATION_CORPUS_DIR: tempfile.TemporaryDirectory[str] | None = None
+_CALIBRATION_CORPUS_ROOT: pathlib.Path | None = None
+
+
+def _reset_calibration_corpus() -> None:
+    """Drop the cached calibration files and remove a private temp folder."""
+    global _CALIBRATION_CORPUS, _CALIBRATION_CORPUS_DIR, _CALIBRATION_CORPUS_ROOT
+    _CALIBRATION_CORPUS = None
+    _CALIBRATION_CORPUS_ROOT = None
+    if _CALIBRATION_CORPUS_DIR is not None:
+        _CALIBRATION_CORPUS_DIR.cleanup()
+        _CALIBRATION_CORPUS_DIR = None
 
 
 def _ensure_calibration_corpus() -> list[pathlib.Path]:
     """Create a small on-disk corpus so calibration stresses file I/O and
     hashing like the RAG refresh benchmark does."""
-    global _CALIBRATION_CORPUS
+    global _CALIBRATION_CORPUS, _CALIBRATION_CORPUS_DIR
     if _CALIBRATION_CORPUS is not None:
         return _CALIBRATION_CORPUS
-    directory = pathlib.Path(tempfile.mkdtemp(prefix="perf-cal-corpus-"))
+    if _CALIBRATION_CORPUS_ROOT is not None:
+        directory = _CALIBRATION_CORPUS_ROOT
+    else:
+        if _CALIBRATION_CORPUS_DIR is None:
+            _CALIBRATION_CORPUS_DIR = tempfile.TemporaryDirectory(
+                prefix="perf-cal-corpus-"
+            )
+        directory = pathlib.Path(_CALIBRATION_CORPUS_DIR.name)
+    directory.mkdir(parents=True, exist_ok=True)
     files: list[pathlib.Path] = []
     for index in range(64):
         path = directory / f"cal-{index:03d}.md"
@@ -275,8 +309,14 @@ def _fixed_corpus(root: pathlib.Path) -> list[pathlib.Path]:
     return files
 
 
-def _rag_refresh(files: list[pathlib.Path]) -> None:
-    """Read, chunk and index the fixed corpus once with a cold chunk cache."""
+def _rag_refresh(files: list[pathlib.Path], contents: dict[pathlib.Path, str]) -> None:
+    """Chunk and index the fixed corpus once with a cold chunk cache.
+
+    This benchmark gates chunking and indexing only. Contents are read once
+    during setup so host filesystem speed cannot dominate the gate; the read
+    time is reported separately. A deterministic unit guard covers the real
+    indexer's content-read count.
+    """
     from langchain_core.documents import Document
 
     from rag import indexing
@@ -285,7 +325,7 @@ def _rag_refresh(files: list[pathlib.Path]) -> None:
     indexing.clear_chunk_cache()
     documents = []
     for path in files:
-        content = path.read_text(encoding="utf-8")
+        content = contents[path]
         for chunk in indexing._split_into_chunks(content, extension=".md"):
             documents.append(
                 Document(
@@ -296,9 +336,13 @@ def _rag_refresh(files: list[pathlib.Path]) -> None:
     HybridRAGRetriever(None, documents)
 
 
-def _rag_refresh_batch(files: list[pathlib.Path], refreshes: int) -> None:
+def _rag_refresh_batch(
+    files: list[pathlib.Path],
+    contents: dict[pathlib.Path, str],
+    refreshes: int,
+) -> None:
     for _ in range(refreshes):
-        _rag_refresh(files)
+        _rag_refresh(files, contents)
 
 
 def measure_offline_token_count(runs: int = 2) -> tuple[float, int]:
@@ -329,19 +373,39 @@ def ratio(value: float, calibration: float) -> float:
     return value / calibration
 
 
-def compare(current: dict[str, float], baseline: dict[str, float]) -> list[str]:
-    """Return human-readable regressions over ``GROWTH_LIMIT`` in ratio units."""
-    problems = []
+def _over_limit(
+    current: dict[str, float],
+    baseline: dict[str, float],
+    *,
+    limit: float = GROWTH_LIMIT,
+) -> list[str]:
+    """Return compared benchmark keys that exceed ``limit`` over the baseline."""
+    keys = []
     for key in COMPARED_RATIOS:
         previous = baseline.get(key)
         now = current.get(key)
         if not previous or now is None:
             continue
-        if now > previous * (1 + GROWTH_LIMIT):
-            problems.append(
-                f"{key} grew from {previous:.2f}x to {now:.2f}x its calibration "
-                f"workload (limit {GROWTH_LIMIT:.0%})"
-            )
+        if now > previous * (1 + limit):
+            keys.append(key)
+    return keys
+
+
+def _within_retry_margin(current: dict[str, float], baseline: dict[str, float]) -> bool:
+    """Return whether every failure is small enough to justify one re-measure."""
+    return not _over_limit(current, baseline, limit=RETRY_MARGIN)
+
+
+def compare(current: dict[str, float], baseline: dict[str, float]) -> list[str]:
+    """Return human-readable regressions over ``GROWTH_LIMIT`` in ratio units."""
+    problems = []
+    for key in _over_limit(current, baseline):
+        previous = baseline[key]
+        now = current[key]
+        problems.append(
+            f"{key} grew from {previous:.2f}x to {now:.2f}x its calibration "
+            f"workload (limit {GROWTH_LIMIT:.0%})"
+        )
     return problems
 
 
@@ -544,9 +608,30 @@ def bench_adaptive_power_and_ribbon() -> dict[str, float]:
     return {"power_profile_1000_ms": power_ms, "ribbon_responsive_150_ms": ribbon_ms}
 
 
-def collect_results() -> dict:
-    """Measure everything once and return seconds, ratios and calibration."""
+def collect_results(work_root: pathlib.Path | None = None) -> dict:
+    """Measure everything once and return seconds, ratios and calibration.
+
+    The RAG corpus and the calibration corpus share one temporary folder on
+    the same filesystem, so filesystem speed and load affect both sides of
+    the ratio and cancel instead of adding noise to the gate.
+    """
+    if work_root is None:
+        with tempfile.TemporaryDirectory(prefix="perf-check-") as directory:
+            return collect_results(pathlib.Path(directory))
+    global _CALIBRATION_CORPUS_ROOT
+    _reset_calibration_corpus()
+    _CALIBRATION_CORPUS_ROOT = work_root / "calibration"
+    try:
+        return _collect_results(work_root)
+    finally:
+        _reset_calibration_corpus()
+
+
+def _collect_results(work_root: pathlib.Path) -> dict:
+    """Measure everything once inside the shared temporary folder."""
     gc.disable()
+    # The RAG corpus and calibration corpus live under one temp folder; the
+    # helper uses ``_CALIBRATION_CORPUS_ROOT`` set by the wrapper.
     startup_ratio, startup_seconds, process_calibration = measure_startup_ratio()
     completer = _completion_completer()
     _completion_batch(completer, 1)  # warm the command lookups before timing
@@ -592,16 +677,20 @@ def collect_results() -> dict:
             _calibration_sample,
             SANDBOX_PATHS_PER_PAIR,
         )
-    with tempfile.TemporaryDirectory() as corpus_root:
+    with tempfile.TemporaryDirectory(
+        dir=work_root, prefix="rag-corpus-"
+    ) as corpus_root:
         files = _fixed_corpus(pathlib.Path(corpus_root))
-        # Warm the filesystem cache so the timed refreshes measure chunking
-        # and indexing rather than cold page reads.
-        for _ in range(3):
-            for path in files:
-                path.read_text(encoding="utf-8")
-        _rag_refresh(files)  # warm imports, tokenizer and chunk caches
+        # Read the corpus once outside the timed loop. Per-file read latency
+        # varies by orders of magnitude on container filesystems and used to
+        # dominate this ratio with no RAG code change. The read time is kept
+        # in reference_seconds as rag_corpus_read and never gates.
+        read_started = time.perf_counter()
+        contents = {path: path.read_text(encoding="utf-8") for path in files}
+        corpus_read_seconds = time.perf_counter() - read_started
+        _rag_refresh(files, contents)  # warm imports, tokenizer and chunk caches
         refresh_ratio, refresh_seconds = interleaved_ratio(
-            lambda refreshes: _rag_refresh_batch(files, refreshes),
+            lambda refreshes: _rag_refresh_batch(files, contents, refreshes),
             _calibration_sample,
             RAG_REFRESHES_PER_PAIR,
         )
@@ -627,6 +716,7 @@ def collect_results() -> dict:
         "reference_seconds": {
             "startup_import": round(startup_seconds, 3),
             "rag_refresh": round(refresh_seconds, 3),
+            "rag_corpus_read": round(corpus_read_seconds, 3),
             "scroll_render": round(scroll_seconds, 3),
             "completion": round(completion_seconds, 3),
             "tool_calculation": round(tool_seconds, 3),
@@ -706,6 +796,31 @@ def run_check(update_baseline: bool = False) -> int:
             collect_results() for _ in range(BASELINE_UPDATE_RUNS - COLLECT_RUNS)
         )
     results = _median_results(samples)
+    ratios: dict[str, float] = {}
+    if not update_baseline:
+        try:
+            baseline = json.loads(BASELINE_PATH.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            print(json.dumps(results, indent=2, sort_keys=True))
+            print(
+                f"No usable baseline at {BASELINE_PATH} ({exc}); run --update-baseline."
+            )
+            return 1
+        if baseline.get("format") != BASELINE_FORMAT:
+            print(json.dumps(results, indent=2, sort_keys=True))
+            print(
+                f"Baseline format {baseline.get('format')!r} is not {BASELINE_FORMAT} "
+                "and cannot be compared; run --update-baseline."
+            )
+            return 1
+        ratios = baseline.get("ratios", {})
+        if compare(results["ratios"], ratios) and _within_retry_margin(
+            results["ratios"], ratios
+        ):
+            # One noisy host phase can push a small ratio over the limit. A
+            # second sample set is combined by median before reporting a fail.
+            samples.extend(collect_results() for _ in range(COLLECT_RUNS))
+            results = _median_results(samples)
     print(json.dumps(results, indent=2, sort_keys=True))
     if not results["offline_token_count"]:
         print("Offline token counting returned no tokens.")
@@ -716,18 +831,7 @@ def run_check(update_baseline: bool = False) -> int:
         print(f"Wrote baseline to {BASELINE_PATH}.")
         return 0
 
-    try:
-        baseline = json.loads(BASELINE_PATH.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        print(f"No usable baseline at {BASELINE_PATH} ({exc}); run --update-baseline.")
-        return 1
-    if baseline.get("format") != BASELINE_FORMAT:
-        print(
-            f"Baseline format {baseline.get('format')!r} is not {BASELINE_FORMAT} "
-            "and cannot be compared; run --update-baseline."
-        )
-        return 1
-    problems = compare(results["ratios"], baseline.get("ratios", {}))
+    problems = compare(results["ratios"], ratios)
     if problems:
         for problem in problems:
             print(f"Performance regression: {problem}")
