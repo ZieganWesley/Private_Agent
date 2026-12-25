@@ -26,7 +26,7 @@ on 2026-12-06:
 | Benchmark | Current CI ratio | Gate baseline | Reference |
 |---|---:|---:|---:|
 | Startup import (`import agent.runtime`, child process) | 1.5559 | 1.5559 | 0.994 s |
-| RAG refresh (300-file corpus) | 0.0197 | 0.0197 | 0.012 s |
+| RAG chunking and indexing (300-file corpus, `rag_refresh`; file reads excluded) | 0.0197 | 0.0197 | 0.012 s |
 | Scroll render (populated screen) | 0.0055 | 0.0055 | 0.003 s |
 | Completion (large slash catalogue) | 0.0000 | 0.0030 | ~0 s |
 | Calculator/tool evaluation | 0.0005 | 0.0005 | ~0 s |
@@ -43,9 +43,12 @@ Host note: on container filesystems with slow per-file reads (for example,
 some overlayfs setups), profiling showed most of `rag_refresh` time in the
 benchmark's own `read_text` calls over the 300-file corpus, not in RAG code.
 The benchmark now reads the corpus once during setup and times chunking and
-indexing only. The corpus read time is reported in `reference_seconds` as
-`rag_corpus_read` and never gates, so a slow host filesystem stays visible
-without failing the gate or raising the baseline.
+indexing only. The `rag_refresh` gate therefore covers chunking and indexing
+only; it does not catch extra file reads. The corpus read time is reported in
+`reference_seconds` as `rag_corpus_read` and never gates, so a slow host
+filesystem stays visible without failing the gate or raising the baseline.
+`tests/unit/test_rag_refresh_reads.py` runs the real indexer on a fixed corpus
+and checks that each new or changed file gets exactly one content read.
 
 The baseline uses the slower of two consecutive CI runs. The first run
 measured UI ratios of `0.0029` and scroll `0.0048`; the second run's
@@ -98,7 +101,7 @@ tracemalloc pass slows the traced child runs.
 
 | Baseline | File | What it records | Verify |
 |---|---|---|---|
-| Performance ratios | `scripts/perf_baseline.json` | Startup, RAG refresh, UI and tool ratios relative to a calibration workload | `python scripts/perf_check.py --check` |
+| Performance ratios | `scripts/perf_baseline.json` | Startup, RAG chunking and indexing, UI and tool ratios relative to a calibration workload | `python scripts/perf_check.py --check` |
 | Deep profiling | `tests/unit/deep_profiling_baseline.json` | Deterministic work counts for RAG, tools and sandbox paths | `python scripts/regenerate_deep_profiling_baseline.py --check` |
 | Debug-route memory | `scripts/memory_baseline.json` | Peak RSS, `tracemalloc` heap and interpreter counts from the real CLI debug route | `python scripts/bench_debug_route.py --check` |
 | Import budget | measured per run (1.50 s Linux, 2.50 s macOS) | Median seconds to import `cli`, `agent.runtime` and `config` | `python scripts/check_import_budget.py` |
@@ -107,8 +110,9 @@ tracemalloc pass slows the traced child runs.
 
 - `python scripts/perf_check.py --check` (the default comparison) compares all
   eight gated ratios against `scripts/perf_baseline.json`: startup import, RAG
-  refresh, scroll render, completion, calculator/tool evaluation, sandbox path
-  validation, keystroke latency and populated repaint. The gate fails when a
+  chunking and indexing (`rag_refresh`, file reads excluded), scroll render,
+  completion, calculator/tool evaluation, sandbox path validation, keystroke
+  latency and populated repaint. The gate fails when a
   ratio grows by more than `GROWTH_LIMIT` (20%). `--check` and the plain run are
   the same comparison, and `--check` cannot be combined with
   `--update-baseline`. Adaptive power and responsive ribbon are measured into

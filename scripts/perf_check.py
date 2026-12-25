@@ -1,5 +1,5 @@
-"""Measure startup, RAG refresh, chat rendering, tool evaluation, sandbox
-validation, completion and token counting.
+"""Measure startup, RAG chunking and indexing, chat rendering, tool evaluation,
+sandbox validation, completion and token counting.
 
 
 Wall-clock seconds differ between machines, so the check does not compare
@@ -16,10 +16,14 @@ more than 20% against ``scripts/perf_baseline.json``.
 
 A failure up to twice the limit is re-measured once and combined by median,
 so one noisy host phase does not fail the gate. The RAG and calibration
-corpora share one temporary folder on the same filesystem. The RAG refresh
-benchmark reads its corpus once during setup and times chunking and indexing
-only; the corpus read time stays visible in ``reference_seconds`` as
-``rag_corpus_read`` so a slow container filesystem is reported, never gated.
+corpora share one temporary folder on the same filesystem. The RAG
+chunking/indexing benchmark (reported under the baseline key ``rag_refresh``)
+reads its corpus once during setup and times chunking and indexing only; it
+does not gate file reads. The corpus read time stays visible in
+``reference_seconds`` as ``rag_corpus_read`` so a slow container filesystem
+is reported, never gated. ``tests/unit/test_rag_refresh_reads.py`` runs the
+real indexer on a fixed corpus and checks that each new or changed file gets
+exactly one content read.
 
 The baseline stores the ratios it compares plus one ``reference_seconds``
 block that is informational only, measured on the machine named in
@@ -308,8 +312,10 @@ def _fixed_corpus(root: pathlib.Path) -> list[pathlib.Path]:
 def _rag_refresh(files: list[pathlib.Path], contents: dict[pathlib.Path, str]) -> None:
     """Chunk and index the fixed corpus once with a cold chunk cache.
 
-    Contents are read once during benchmark setup so host filesystem speed
-    cannot dominate the gate; the read time is reported separately.
+    This benchmark gates chunking and indexing only. Contents are read once
+    during setup so host filesystem speed cannot dominate the gate; the read
+    time is reported separately. A deterministic unit guard covers the real
+    indexer's content-read count.
     """
     from langchain_core.documents import Document
 

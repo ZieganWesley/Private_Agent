@@ -53,6 +53,10 @@ pytest tests/integration/test_prod_ui_pty_smoke.py -q
 - `tests/unit/test_deep_profiling.py` and
   `tests/unit/deep_profiling_baseline.json` — deep RAG/tools/sandbox
   profiling coverage with recorded deterministic metrics.
+- `tests/unit/test_rag_refresh_reads.py` — deterministic guard that runs the
+  real RAG indexer on a fixed corpus and checks that each new or changed file
+  gets exactly one content read. It covers the read count that the timed
+  `rag_refresh` chunking/indexing gate excludes.
 - `tests/unit/test_turn_limits.py` — local caps, online consent and skill
   iteration bounds.
 - `tests/unit/test_agent_metrics_wiring.py` — best-effort tool and turn
@@ -105,8 +109,8 @@ an assertion.
   `test_prod_ui_pty_menus.py`, `test_prod_ui_pty_live_input.py`)
 - `bandit -r src -ll` and `pip-audit`
 - `python scripts/perf_check.py --check` — performance benchmark gate
-  (startup, RAG refresh, scroll render, completion, tool evaluation, sandbox
-  validation, keystroke latency and repaint). The gate uploads
+  (startup, RAG chunking and indexing, scroll render, completion, tool
+  evaluation, sandbox validation, keystroke latency and repaint). The gate uploads
   `perf-report.txt` so a failure can be diagnosed from the exact ratios, and
   allows 20% growth over the recorded baseline before failing.
 

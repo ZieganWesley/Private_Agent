@@ -108,7 +108,7 @@ that slower run and leaves 20% headroom while still failing real regressions.
 | Benchmark | Current CI ratio | Gate baseline | Command |
 |---|---:|---:|---|
 | Startup import (`import agent.runtime` in a child) | 1.5559 | 1.5559 | `scripts/perf_check.py --check` |
-| RAG refresh (300-file corpus) | 0.0197 | 0.0197 | `scripts/perf_check.py --check` |
+| RAG chunking and indexing (300-file corpus, `rag_refresh`; file reads excluded) | 0.0197 | 0.0197 | `scripts/perf_check.py --check` |
 | Scroll render (populated screen) | 0.0055 | 0.0055 | `scripts/perf_check.py --check` |
 | Slash completion (large catalogue) | 0.0000 | 0.0030 | `scripts/perf_check.py --check` |
 | Calculator/tool evaluation | 0.0005 | 0.0005 | `scripts/perf_check.py --check` |

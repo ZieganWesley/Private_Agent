@@ -71,11 +71,13 @@ disabled-command UX.
 - Prefer bounded queues/deques and explicit cleanup for caches.
 - Profile with `python -X importtime` and `cProfile` before optimizing.
 - Measure against the recorded baselines rather than claiming a speedup:
-  `python scripts/perf_check.py` (startup, RAG refresh, scroll render,
-  completion, tool evaluation, sandbox validation, keystroke latency and
-  repaint; adaptive power and responsive ribbon are recorded as references)
+  `python scripts/perf_check.py` (startup, RAG chunking and indexing, scroll
+  render, completion, tool evaluation, sandbox validation, keystroke latency
+  and repaint; adaptive power and responsive ribbon are recorded as references)
   and `tests/unit/test_deep_profiling.py` (RAG/tools/sandbox deterministic
-  workloads).
+  workloads). `tests/unit/test_rag_refresh_reads.py` guards the real RAG
+  indexer's content-read count, since the timed `rag_refresh` gate covers
+  chunking and indexing only.
 
 ## Developer Checks
 Install the development extras once:
