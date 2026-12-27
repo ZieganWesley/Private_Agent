@@ -1,5 +1,36 @@
 # Changelog
 
+## v0.7.0 - 2026-12-27
+
+## Features
+
+- let doctor apply the recommended profile safely #119
+
+## Bug Fixes
+
+- explain standalone optional-library installs in scripted runs #119
+- keep headless JSON stdout machine readable #119
+
+## Performance
+
+- stabilize the gate with shared corpus, preloaded RAG reads and retry #119
+
+## Tests
+
+- guard RAG indexer content reads and scope the perf gate #119
+- cover terminal size limits and resize below 80x24 #119
+- guard docs parity, version footer and debug examples #119
+- guard the repo root against test-created files #119
+
+## Build & Maintenance
+
+- add dev audit tools and one local CI validation command #119
+- smoke-test the installed wheel CLI end to end #119
+
+## Merged Pull Requests
+
+- #120
+
 ## v0.6.2 - 2026-12-21
 
 ## Bug Fixes
